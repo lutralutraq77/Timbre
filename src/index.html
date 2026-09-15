@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://i.ytimg.com; media-src musical:; connect-src 'self' musical:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Musical</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><img src="icon.svg" alt=""><span>Musical<span class="brand-dot">.</span></span></div>
+    <div class="side-label">YOUR MUSIC</div>
+    <nav aria-label="Music library">
+      <button class="nav active" data-view="search"><span>⌕</span> Discover</button>
+      <button class="nav" data-view="library"><span>♫</span> Local music <small id="library-count">0</small></button>
+      <button class="nav" data-view="favourites"><span>♡</span> Favourites <small id="favourites-count">0</small></button>
+    </nav>
+    <div class="side-heading"><span class="side-label">PLAYLISTS</span><button id="new-playlist" class="icon-button" aria-label="Create playlist">+</button></div>
+    <div id="playlists"></div>
+    <div class="sidebar-bottom"><button id="import-files" class="import-button">+ Add music files</button><button id="import-folder" class="text-button">Add a folder</button><p>Just you and the music.</p></div>
+  </aside>
+  <main>
+    <header><div class="search-box"><form id="search-form"><span aria-hidden="true">⌕</span><input id="search" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="search-options" aria-expanded="false" maxlength="300" placeholder="Search songs, artists, or paste a YouTube link" aria-label="Search songs, artists, or YouTube link"><button type="submit">Search</button></form><div id="search-options" role="listbox" aria-label="Search suggestions" hidden></div></div><span class="desktop-label">DESKTOP PLAYER</span></header>
+    <section id="intro"><div class="eyebrow">A LITTLE LESS NOISE. A LOT MORE MUSIC.</div><h1>Find your next<br><em>on repeat.</em></h1><p>Search for a favourite. Let the next song find you.</p><div class="sound-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></section>
+    <section class="collection">
+      <div class="collection-heading"><div><div id="section-kicker" class="eyebrow">MAKE YOURSELF AT HOME</div><h2 id="section-title">Start listening</h2></div><div class="collection-actions"><span id="result-count"></span><button id="play-all" class="pill" hidden>▶ Play all</button><button id="delete-playlist" class="text-button" hidden>Delete playlist</button></div></div>
+      <div id="notice" role="status" aria-live="polite" hidden></div>
+      <div id="empty" class="empty"><div class="empty-note">♫</div><h3>Your next favourite is out there.</h3><p>Search above, or add music from your laptop.</p><div class="suggestions"><button data-search="Khruangbin songs">Khruangbin</button><button data-search="Nina Simone songs">Nina Simone</button><button data-search="Nujabes songs">Nujabes</button></div></div>
+      <div id="search-loading" role="status" hidden>Searching music…</div><div id="downloads" aria-live="polite"></div><div id="tracks" class="tracks"></div>
+    </section>
+  </main>
+  <aside class="queue-panel"><div class="queue-heading"><h2>Up next</h2><span id="queue-count">0 tracks</span></div><div class="autoplay-card"><div><strong>Keep it going</strong><p>Autoplay related songs</p></div><label class="switch"><input id="autoplay" type="checkbox" checked aria-label="Autoplay related songs"><span></span></label></div><p id="autoplay-status" class="muted" aria-live="polite">The next song, taken care of.</p><div id="queue-empty" class="queue-empty">Your queue starts<br>with a song.</div><div id="queue"></div></aside>
+  <footer class="player"><div class="now-playing"><div id="now-art" class="now-art">♫</div><div class="now-copy"><strong id="now-title">Nothing playing yet</strong><span id="now-artist">Find something you love.</span></div><button id="like-current" class="icon-button" aria-label="Favourite current song" disabled>♡</button></div><div class="transport"><div class="transport-buttons"><button id="shuffle" class="icon-button" title="Shuffle" aria-label="Shuffle" aria-pressed="false">⤨</button><button id="previous" class="icon-button" aria-label="Previous track">❮</button><button id="play" class="play-button" aria-label="Play" disabled>▶</button><button id="next" class="icon-button" aria-label="Next track">❯</button><button id="repeat" class="icon-button" aria-label="Repeat: off" title="Repeat: off" aria-pressed="false">↻</button></div><div class="timeline"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Playback position" disabled><span id="duration">0:00</span></div></div><div class="volume"><button id="retry" class="text-button" title="Reload the current track">Retry</button><span aria-hidden="true">♪</span><input id="volume" type="range" min="0" max="1" step="0.01" value="0.7" aria-label="Volume"></div></footer>
+  <dialog id="playlist-dialog"><form id="playlist-form"><h2>New playlist</h2><label for="playlist-name">Give your music a home</label><input id="playlist-name" maxlength="100" required placeholder="Evening favourites"><div><button id="cancel-playlist" type="button" class="text-button">Cancel</button><button type="submit" class="pill">Create playlist</button></div></form></dialog>
+  <audio id="audio" preload="metadata"></audio><script src="player.js"></script><script src="renderer.js"></script>
+</body></html>

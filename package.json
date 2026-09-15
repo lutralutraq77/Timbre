@@ -1,0 +1,16 @@
+{
+  "name": "musical",
+  "productName": "Musical",
+  "version": "1.0.0",
+  "description": "A music-focused Linux desktop port inspired by N-Zik",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "check": "node scripts/check.cjs",
+    "install-desktop": "node scripts/install-desktop.cjs"
+  },
+  "devDependencies": { "electron": "44.3.0" }
+}
