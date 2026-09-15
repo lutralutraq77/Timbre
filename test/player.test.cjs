@@ -1,0 +1,127 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { Player } = require('../src/player.js');
+class Audio extends EventTarget {
+  constructor() { super(); this.paused = true; this.currentTime = 0; this.src = ''; this.error = null; }
+  async play() { this.paused = false; this.dispatchEvent(new Event('play')); }
+  pause() { this.paused = true; this.dispatchEvent(new Event('pause')); }
+  removeAttribute() { this.src = ''; }
+  load() {}
+}
+const track = id => ({ id, title: id, kind: 'youtube' });
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
+function setup(options = {}) {
+  const errors = [], audio = new Audio();
+  const player = new Player({ audio, resolve: async song => `audio:${song.id}`, related: async () => [], report: message => errors.push(message), ...options });
+  return { player, audio, errors };
+}
+test('single-song queue automatically fills and continues when audio ends', async () => {
+  const { player, audio } = setup({ related: async () => [track('a'), track('b'), track('b'), track('c')] });
+  await player.playQueue([track('a')]); await tick();
+  assert.deepEqual(player.queue.map(t => t.id), ['a', 'b', 'c']);
+  audio.dispatchEvent(new Event('ended')); await tick();
+  assert.equal(player.current.id, 'b'); assert.equal(audio.paused, false);
+});
+test('end of track waits for a single in-flight recommendation request', async () => {
+  const pending = deferred(); let calls = 0;
+  const { player, audio } = setup({ related: () => { calls++; return pending.promise; } });
+  await player.playQueue([track('a')]);
+  const next = player.next(true); assert.equal(calls, 1);
+  pending.resolve([track('b')]); await next;
+  assert.equal(player.current.id, 'b'); assert.equal(audio.paused, false);
+});
+test('failed autoplay releases loading state and can be retried', async () => {
+  let calls = 0;
+  const { player, errors } = setup({ related: async () => { if (++calls === 1) throw new Error('offline'); return [track('b')]; } });
+  await player.playQueue([track('a')]); await tick();
+  assert.equal(player.filling, null); assert.match(errors[0], /offline/);
+  await player.fill(); assert.equal(player.queue.length, 2);
+});
+test('switching queues ignores stale autoplay results', async () => {
+  const pending = deferred();
+  const { player } = setup({ related: song => song.id === 'a' ? pending.promise : Promise.resolve([]) });
+  await player.playQueue([track('a')]); await player.playQueue([track('x')]);
+  pending.resolve([track('b')]); await tick();
+  assert.deepEqual(player.queue.map(t => t.id), ['x']);
+});
+test('a slow stream never replaces a newer song', async () => {
+  const pending = deferred();
+  const { player, audio } = setup({ resolve: song => song.id === 'a' ? pending.promise : Promise.resolve('audio:b') });
+  player.autoplay = false;
+  const first = player.playQueue([track('a')]); await player.playQueue([track('b')]);
+  pending.resolve('audio:a'); await first;
+  assert.equal(audio.src, 'audio:b'); assert.equal(player.current.id, 'b');
+});
+test('pause during stream resolution does not unexpectedly start audio', async () => {
+  const pending = deferred(); const { player, audio } = setup({ resolve: () => pending.promise });
+  const first = player.playQueue([track('a')]); await player.toggle();
+  pending.resolve('audio:a'); await first; assert.equal(audio.paused, true);
+});
+test('autoplay off stops at the end without any network requests', async () => {
+  let calls = 0; const { player } = setup({ related: async () => { calls++; return []; } });
+  player.autoplay = false; await player.playQueue([track('a')]); await player.next(true);
+  assert.equal(calls, 0); assert.equal(player.intent, false);
+});
+test('disabling autoplay discards an in-flight result', async () => {
+  const pending = deferred(); const { player } = setup({ related: () => pending.promise });
+  await player.playQueue([track('a')]); player.autoplay = false;
+  pending.resolve([track('b')]); await tick(); assert.equal(player.queue.length, 1);
+});
+test('repeat one replays on natural end; next still moves forward', async () => {
+  const { player, audio } = setup(); player.repeat = 'one';
+  await player.playQueue([track('a'), track('b')]); audio.currentTime = 30;
+  await player.next(true); assert.equal(player.current.id, 'a'); assert.equal(audio.currentTime, 0);
+  await player.next(false); assert.equal(player.current.id, 'b');
+});
+test('repeat all wraps the queue', async () => {
+  const { player } = setup(); player.repeat = 'all';
+  await player.playQueue([track('a'), track('b')], 1); await player.next(true);
+  assert.equal(player.current.id, 'a');
+});
+test('shuffle plays each queued track once before stopping', async () => {
+  const { player } = setup(); player.autoplay = false; player.shuffle = true;
+  await player.playQueue(['a', 'b', 'c', 'd'].map(track)); const played = [player.current.id];
+  for (let n = 0; n < 3; n++) { await player.next(); played.push(player.current.id); }
+  assert.equal(new Set(played).size, 4); await player.next(true); assert.equal(player.intent, false);
+});
+test('removing a queue entry before the current song preserves that song', async () => {
+  const { player } = setup(); player.autoplay = false;
+  await player.playQueue(['a', 'b', 'c'].map(track), 1); player.remove(0);
+  assert.equal(player.current.id, 'b'); assert.equal(player.index, 0);
+});
+test('stopping invalidates an outstanding stream', async () => {
+  const pending = deferred(); const { player, audio } = setup({ resolve: () => pending.promise });
+  const start = player.playQueue([track('a')]); player.stop(); pending.resolve('audio:a'); await start;
+  assert.equal(audio.src, ''); assert.equal(audio.paused, true);
+});
+test('the next song is warmed while the current song is playing', async () => {
+  const warmed = []; const { player, audio } = setup({ warm: async song => { warmed.push(song.id); return true; } });
+  player.autoplay = false; await player.playQueue(['a', 'b', 'c'].map(track)); await player.warmNext();
+  assert.deepEqual(warmed, ['b']); assert.equal(audio.src, 'audio:a');
+  await player.next(); await player.warmNext(); assert.deepEqual(warmed, ['b', 'c']);
+});
+test('shuffle actually plays its preloaded choice and replaces removed choices', async () => {
+  const warmed = []; const { player } = setup({ warm: async song => { warmed.push(song.id); return true; } });
+  player.autoplay = false; player.shuffle = true;
+  await player.playQueue(['a', 'b', 'c', 'd'].map(track)); await player.warmNext();
+  const planned = player.nextIndex(); assert.equal(player.queue[planned].id, warmed.at(-1));
+  player.remove(planned); await player.warmNext(); const expected = warmed.at(-1);
+  await player.next(); assert.equal(player.current.id, expected);
+});
+test('new autoplay recommendations are warmed before the original song ends', async () => {
+  const warmed = []; const { player } = setup({ warm: async song => { warmed.push(song.id); return true; }, related: async () => [track('b'), track('c')] });
+  await player.playQueue([track('a')]); await tick(); await player.warmNext();
+  assert.deepEqual(warmed, ['b']); assert.equal(player.current.id, 'a');
+});
+test('prefetch failure never interrupts current playback', async () => {
+  const { player, audio, errors } = setup({ warm: async () => { throw new Error('offline'); } });
+  player.autoplay = false; await player.playQueue(['a', 'b'].map(track)); await player.warmNext();
+  assert.equal(audio.paused, false); assert.deepEqual(errors, []);
+});
+test('long-playing tracks can refresh an aged next-song preload', async () => {
+  let calls = 0; const { player } = setup({ warm: async () => { calls++; return true; } });
+  player.autoplay = false; await player.playQueue(['a', 'b'].map(track)); await player.warmNext();
+  assert.equal(calls, 1); player.warmTarget.expires = 0; await player.warmNext();
+  assert.equal(calls, 2); assert.equal(player.current.id, 'a');
+});

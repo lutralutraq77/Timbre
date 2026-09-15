@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+test-output/
+dist/
+AGENTS.md
+SESSION_NOTES.md
+.env
+.env.*
+*.log
+*.part
