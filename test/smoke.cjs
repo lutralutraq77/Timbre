@@ -16,6 +16,8 @@ module.exports = async ({ win, root, localResponse, dialog }) => {
   assert.equal(await run('typeof require'), 'undefined');
   assert.equal(await run('typeof window.musical.stream'), 'function');
   assert.equal(await run('state.library.length'), 2);
+  assert.equal((await run('api.updateStatus()')).status, 'unavailable');
+  assert.equal(await run(`$('check-updates').disabled`), true);
   await run("audio.muted = true; setView('library'); document.querySelector('.track-main').click()");
   await waitFor('!audio.paused && audio.currentTime > 0 && player.index === 0');
   console.log('PASS: local audio decodes and advances in Electron');
@@ -52,10 +54,17 @@ module.exports = async ({ win, root, localResponse, dialog }) => {
   const image = await win.webContents.capturePage(); await fs.writeFile(path.join(root, 'test-output/musical-library.png'), image.toPNG());
   await run("setView('search')"); await sleep(150);
   await fs.writeFile(path.join(root, 'test-output/musical-home.png'), (await win.webContents.capturePage()).toPNG());
-  if (process.argv.includes('--search-download-smoke')) {
+  if (process.argv.includes('--search-download-smoke') || process.argv.includes('--search-smoke')) {
     const searchStart = Date.now();
     await run(`$('search').focus(); $('search').value = 'khru'; $('search').dispatchEvent(new Event('input'));`);
     await waitFor(`searchOptions.some(option => option.query === 'khruangbin') && !$('search-options').hidden`, 20000);
+    console.log(`PERFORMANCE: first live suggestions ${Date.now() - searchStart} ms including 200 ms debounce`);
+    await run(`$('search').value = 'khr'; $('search').dispatchEvent(new Event('input')); $('search').value = 'khru'; const started = performance.now(); $('search').dispatchEvent(new Event('input')); globalThis.cachedSuggestionTime = performance.now() - started;`);
+    assert.ok(await run(`searchOptions.some(option => option.query === 'khruangbin') && !$('search-options').hidden`));
+    console.log(`PERFORMANCE: cached suggestions rendered synchronously in ${await run('cachedSuggestionTime')} ms`);
+    win.focus();
+    await run(`$('play').focus(); $('search').focus()`);
+    assert.ok(await run(`searchOptions.some(option => option.query === 'khruangbin') && !$('search-options').hidden`));
     await fs.writeFile(path.join(root, 'test-output/musical-suggestions.png'), (await win.webContents.capturePage()).toPNG());
     await run(`$('search').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); $('search-form').requestSubmit();`);
     await waitFor(`!searchBusy && results.length > 0 && searchTitle.includes('khruangbin')`, 15000);
@@ -73,6 +82,7 @@ module.exports = async ({ win, root, localResponse, dialog }) => {
     await sleep(1200); assert.equal(await run(`$('search-options').hidden`), true);
     await run(`search('Nina Simone')`);
     console.log('PASS: rapid typing, clear, IME composition, Escape, and cached results');
+    if (process.argv.includes('--search-download-smoke')) {
     const nativeSaveDialog = dialog.showSaveDialog; let destination;
     try {
       dialog.showSaveDialog = async () => ({ canceled: true });
@@ -106,6 +116,7 @@ module.exports = async ({ win, root, localResponse, dialog }) => {
       await sleep(200);
       await fs.writeFile(path.join(root, 'test-output/musical-download.png'), (await win.webContents.capturePage()).toPNG());
     } finally { dialog.showSaveDialog = nativeSaveDialog; win.webContents.session.disableNetworkEmulation(); }
+    }
   }
   if (process.argv.includes('--online-smoke')) {
     console.log('Testing live YouTube search and playback…');
@@ -123,7 +134,7 @@ module.exports = async ({ win, root, localResponse, dialog }) => {
     console.log(`PASS: related-song provider returned ${related.length} tracks`);
     await run('player.autoplay = true; player.attempted.clear(); void player.fill()');
     await waitFor('player.queue.length > 1 && !player.filling', 60000);
-    assert.equal(await run('player.warmNext()'), true, 'Next online track has a real audio start buffer');
+    assert.equal(await run('player.warmNext()'), true, `Next online track ${await run('player.queue[player.nextIndex()]?.id')} has a real audio start buffer`);
     await run(`globalThis.transitionStarted = 0; globalThis.transitionMs = null;
       audio.addEventListener('ended', () => { transitionStarted = performance.now(); }, { once: true });
       audio.addEventListener('playing', function measureTransition() {
@@ -141,8 +152,30 @@ module.exports = async ({ win, root, localResponse, dialog }) => {
     await waitFor('!audio.paused && !player.buffering && audio.currentTime >= 79', 15000);
     await run('audio.pause()');
     console.log('PASS: seeking beyond the preloaded start continues playing');
+    if (process.argv.includes('--recovery-smoke')) {
+      const song = await run('player.current.id');
+      await run('void player.recover()');
+      await waitFor('!player.loading && !audio.paused && audio.currentTime >= 78', 150000);
+      assert.equal(await run('player.current.id'), song);
+      assert.equal(await run('player.recoveryAttempts'), 1);
+      await run('audio.pause()');
+      console.log('PASS: rejected-stream recovery re-resolves through InnerTubeX and resumes the same song and position');
+    }
     await sleep(150);
     await fs.writeFile(path.join(root, 'test-output/musical-search.png'), (await win.webContents.capturePage()).toPNG());
+  }
+  if (process.argv.includes('--loading-smoke')) {
+    await run(`player.stop(); player.queue = [{id:'5Y0da_fSK8I', title:'Loading test', artist:'Test', kind:'youtube'}]; player.index = 0; player.autoplay = false; window.musical.save(snapshot())`);
+    win.webContents.reload(); await sleep(200); await waitFor('ready');
+    assert.equal(await run('audio.paused && !audio.getAttribute("src") && !player.intent'), true, 'restoring a prepared song must stay paused');
+    assert.equal(await run('player.warmCurrent()'), true, 'restored online selection is buffered');
+    const start = Date.now();
+    await run('audio.muted = true; document.getElementById("play").click()');
+    await waitFor('!player.loading && !audio.paused && audio.currentTime > 0', 15000);
+    const restoredStartMs = Date.now() - start;
+    await run('audio.pause()');
+    console.log(`PASS: prepared restored song starts playing in ${restoredStartMs} ms without autoplaying on restore`);
+    await fs.writeFile(path.join(root, 'test-output/loading-restored.json'), JSON.stringify({ restoredStartMs }, null, 2));
   }
   // The deliberate private-source 404 above is the only expected console error.
   assert.deepEqual(failures.filter(message => !/404|ERR_FILE_NOT_FOUND/.test(message)), []);

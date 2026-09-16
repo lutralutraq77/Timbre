@@ -45,3 +45,25 @@ test('clearing search aborts both results and suggestions', async () => {
   await new Promise(resolve => setImmediate(resolve)); search.cancel(); await checks;
   assert.ok(signals.every(signal => signal.aborted)); assert.equal(search.active.size, 0);
 });
+
+test('N-Zik recommended songs use the renderer watch endpoint', () => {
+  const recommended = { ...item, playlistItemData: undefined, navigationEndpoint: { watchEndpoint: { videoId: 'dQw4w9WgXcQ' } } };
+  const result = parseSuggestions({ contents: [{ musicResponsiveListItemRenderer: recommended }, {
+    searchSuggestionRenderer: { navigationEndpoint: { searchEndpoint: { query: 'Rick Astley' } } }
+  }] });
+  assert.equal(result.songs[0].id, 'dQw4w9WgXcQ');
+  assert.deepEqual(result.terms, ['Rick Astley']);
+});
+test('startup preparation shares bootstrap with typing and retries after failure', async () => {
+  let calls = 0;
+  const search = new MusicSearch(async () => {
+    calls++;
+    if (calls === 1) return new Response('', { status: 503 });
+    return new Response('"INNERTUBE_CLIENT_VERSION":"test-version"');
+  });
+  await assert.rejects(search.client(), /unavailable/);
+  const [first, second] = await Promise.all([search.client(), search.client()]);
+  assert.equal(first, second);
+  assert.equal(first.client.clientVersion, 'test-version');
+  await search.client(); assert.equal(calls, 2);
+});

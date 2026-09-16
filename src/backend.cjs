@@ -1,6 +1,29 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
+const { InnerTubeEngine } = require('./innertubex.cjs');
 const VIDEO_ID = /^[a-zA-Z0-9_-]{11}$/;
+
+function requestError(stderr, timedOut = false) {
+  let message, retryable = false;
+  if (timedOut) {
+    message = 'The music service took too long. Please retry.'; retryable = true;
+  } else if (/confirm.{0,20}(?:not a bot|you.re not a bot)|not a bot|HTTP Error 429|too many requests/i.test(stderr)) {
+    message = 'YouTube is temporarily blocking music requests. Wait a little, then press Retry. Local music still works.';
+    retryable = true;
+  } else if (/sign in|confirm your age|login required/i.test(stderr)) {
+    message = 'This track requires a YouTube account or age verification. Musical does not support sign-in; choose another song.';
+  } else if (/resolve|network|connection|timed out|HTTP Error 5\d\d/i.test(stderr)) {
+    message = 'Cannot reach YouTube. Check your connection and retry.'; retryable = true;
+  } else if (/unavailable|private|removed|not available/i.test(stderr)) {
+    message = 'This track is unavailable. Choose another song.';
+  } else {
+    message = 'YouTube could not provide this track. Try again or update the music backend (see README).';
+  }
+  return Object.assign(new Error(message), {
+    retryable,
+    fallbackAllowed: retryable || /requested format.*not available|no video formats|only images/i.test(stderr)
+  });
+}
 
 function youtubeId(value) {
   if (VIDEO_ID.test(value)) return value;
@@ -22,11 +45,26 @@ function trackFrom(entry) {
     artwork: `https://i.ytimg.com/vi/${entry.id}/hqdefault.jpg` };
 }
 class Backend {
-  constructor(root) { this.python = path.join(root, '.venv/bin/python'); this.jobs = new Set(); this.cache = new Map(); this.pendingStreams = new Map(); }
-  run(args, timeout = 45000) {
+  constructor(root, { delay = ms => new Promise(resolve => setTimeout(resolve, ms)), engine = null, tokens = null, metadataExecutable = null } = {}) {
+    this.python = metadataExecutable || path.join(root, '.venv/bin/python'); this.metadataArgs = metadataExecutable ? [] : ['-m', 'yt_dlp']; this.jobs = new Set(); this.cache = new Map(); this.pendingStreams = new Map();
+    this.delay = delay; this.closed = false; this.failedClients = new Map();
+    this.engine = engine || new InnerTubeEngine(root, { tokens });
+  }
+  async run(args, timeout = 45000) {
+    try { return await this.runOnce(args, timeout); }
+    catch (error) {
+      if (!error.retryable || this.closed) throw error;
+      // A single delayed retry handles intermittent service failures without looping.
+      await this.delay(1500);
+      if (this.closed) throw error;
+      return this.runOnce(args, timeout);
+    }
+  }
+  runOnce(args, timeout = 45000) {
+    if (this.closed) return Promise.reject(new Error('Music backend is closed.'));
     if (this.jobs.size >= 6) return Promise.reject(new Error('Several music requests are still loading. Try again in a moment.'));
     return new Promise((resolve, reject) => {
-      const child = spawn(this.python, ['-m', 'yt_dlp', '--ignore-config', '--no-warnings',
+      const child = spawn(this.python, [...this.metadataArgs, '--ignore-config', '--no-warnings',
         '--no-progress', '--socket-timeout', '12', '--retries', '1', '--extractor-retries', '1',
         '--js-runtimes', 'node:/usr/bin/node', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
       this.jobs.add(child); let out = '', err = '', timedOut = false;
@@ -37,12 +75,7 @@ class Backend {
       child.on('close', code => {
         clearTimeout(timer); this.jobs.delete(child);
         if (code !== 0) {
-          const message = timedOut ? 'The music service took too long. Please retry.' :
-            /sign in|confirm you|bot/i.test(err) ? 'YouTube requires sign-in for this request. Try another track; local music still works.' :
-            /resolve|network|connection|timed out/i.test(err) ? 'Cannot reach YouTube. Check your connection and retry.' :
-            /unavailable|private|removed|not available/i.test(err) ? 'This track is unavailable. Choose another song.' :
-            'YouTube could not provide this track. Try again or update the music backend (see README).';
-          reject(new Error(message)); return;
+          reject(requestError(err, timedOut)); return;
         }
         try { resolve(JSON.parse(out)); } catch { reject(new Error('The music service returned an invalid response. Please retry.')); }
       });
@@ -64,26 +97,39 @@ class Backend {
   }
   async stream(id, refresh = false) {
     if (!VIDEO_ID.test(id)) throw new Error('Invalid song.');
-    if (refresh) this.cache.delete(id);
+    const previous = refresh ? this.cache.get(id) : null;
+    if (refresh) {
+      this.cache.delete(id);
+      const client = previous?.profile || previous?.client;
+      if (client) {
+        const failed = this.failedClients.get(id) || new Map();
+        failed.set(client, Date.now() + 5 * 60 * 1000); this.failedClients.set(id, failed);
+        if (this.failedClients.size > 100) this.failedClients.delete(this.failedClients.keys().next().value);
+      }
+    }
+    const failed = this.failedClients.get(id);
+    if (failed) for (const [client, expires] of failed) if (expires <= Date.now()) failed.delete(client);
+    const excludedClients = failed ? [...failed.keys()] : [];
     const cached = this.cache.get(id);
     if (cached && cached.expires > Date.now()) return cached;
     // Hover, queue preloading, and Play share the same extraction instead of competing.
     if (this.pendingStreams.has(id)) return this.pendingStreams.get(id);
-    const pending = this.extractStream(id).finally(() => this.pendingStreams.delete(id));
+    const pending = this.extractStream(id, refresh, excludedClients).finally(() => this.pendingStreams.delete(id));
     this.pendingStreams.set(id, pending); return pending;
   }
-  async extractStream(id) {
-    const data = await this.run(['--no-playlist', '--dump-single-json', '-f', 'bestaudio[ext=m4a]/bestaudio', '--',
-      `https://www.youtube.com/watch?v=${id}`], 60000);
+  async extractStream(id, refresh = false, excludedClients = []) {
+    const data = await this.engine.extract(id, refresh, excludedClients);
+    if (data.configRefreshed) this.failedClients.clear();
     const url = new URL(data.url);
-    if (url.protocol !== 'https:' || !url.hostname.endsWith('.googlevideo.com')) throw new Error('The music service returned an unsupported stream.');
+    if (url.protocol !== 'https:' || !url.hostname.endsWith('.googlevideo.com')) throw new Error('The playback engine returned an unsupported stream.');
     const serverExpiry = Number(url.searchParams.get('expire')) * 1000;
-    const expires = Math.min(Date.now() + 30 * 60 * 1000, serverExpiry > 0 ? serverExpiry - 60000 : Infinity);
-    const extension = ['m4a', 'webm', 'opus', 'ogg', 'mp3'].includes(data.ext) ? data.ext : 'm4a';
-    const stream = { url: url.href, headers: data.http_headers || {}, expires, extension };
+    const expires = Math.min(Date.now() + 30 * 60 * 1000, Number(data.expires) || Infinity,
+      serverExpiry > 0 ? serverExpiry - 60000 : Infinity);
+    const extension = /webm|opus/.test(data.mimeType || '') ? 'webm' : 'm4a';
+    const stream = { ...data, url: url.href, headers: data.headers || {}, expires, extension };
     if (this.cache.size > 100) this.cache.delete(this.cache.keys().next().value);
     this.cache.set(id, stream); return stream;
   }
-  close() { for (const job of this.jobs) job.kill('SIGKILL'); }
+  close() { this.closed = true; this.engine.close(); for (const job of this.jobs) job.kill('SIGKILL'); }
 }
-module.exports = { Backend, youtubeId, trackFrom, VIDEO_ID };
+module.exports = { Backend, youtubeId, trackFrom, VIDEO_ID, requestError };

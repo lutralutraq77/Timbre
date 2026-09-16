@@ -1,0 +1,1919 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="_ds/nocturne-e47c106b-30b3-4ecf-8f0e-135daf853a64/styles.css">
+<script src="_ds/nocturne-e47c106b-30b3-4ecf-8f0e-135daf853a64/_ds_bundle.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#1e1e1e}
+
+  /* macOS system appearance — Aqua (light) and Dark. Window, sidebar and
+     toolbar materials, system blue accent, SF type stacks. */
+  #shell{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-body:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-heading:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-num:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+    --radius-sm:5px; --radius-md:6px; --radius-lg:10px;
+    font-variant-numeric:tabular-nums;
+  }
+  #shell[data-theme="Paper"]{
+    --color-bg:#ffffff; --color-surface:#f6f6f8; --color-text:#000000;
+    --color-accent:#0068da; --color-divider:rgba(0,0,0,.11);
+    --sidebar:rgba(246,246,248,.86); --chrome:rgba(246,246,248,.9);
+    --bezel:#ffffff; --bezel-shadow:0 0 0 .5px rgba(0,0,0,.17),0 1px 1px rgba(0,0,0,.05);
+    --focus:rgba(0,104,218,.45); --color-danger:#d70015;
+    --color-neutral-100:#ffffff; --color-neutral-200:#000000;
+    --color-neutral-300:rgba(0,0,0,.85); --color-neutral-400:rgba(0,0,0,.7);
+    --color-neutral-500:rgba(0,0,0,.58); --color-neutral-600:rgba(0,0,0,.38);
+    --color-neutral-700:rgba(0,0,0,.2); --color-neutral-800:rgba(0,0,0,.1);
+    --color-neutral-900:rgba(0,0,0,.045);
+    --color-accent-100:#eaf3ff; --color-accent-200:#ffffff; --color-accent-300:#0058bd;
+    --color-accent-400:#0068da; --color-accent-500:#0068da; --color-accent-600:#0068da;
+    --color-accent-700:#0068da; --color-accent-800:rgba(0,104,218,.14);
+    --color-accent-900:#0068da;
+    --shadow-sm:0 0 0 .5px rgba(0,0,0,.13);
+    --shadow-md:0 0 0 .5px rgba(0,0,0,.17),0 8px 24px rgba(0,0,0,.14);
+    --shadow-lg:0 0 0 .5px rgba(0,0,0,.17),0 22px 60px rgba(0,0,0,.26);
+    --art-bg:#e6e6eb; --art-edge:rgba(0,0,0,.07); --art-ink:rgba(0,0,0,.26);
+  }
+  #shell[data-theme="Dark"]{
+    --color-bg:#1e1e1e; --color-surface:#2c2c2e; --color-text:#ffffff;
+    --color-accent:#0a84ff; --color-divider:rgba(255,255,255,.13);
+    --sidebar:rgba(42,42,44,.82); --chrome:rgba(48,48,50,.9);
+    --bezel:rgba(255,255,255,.11); --bezel-shadow:0 0 0 .5px rgba(255,255,255,.14),0 1px 1px rgba(0,0,0,.3);
+    --focus:rgba(10,132,255,.5); --color-danger:#ff6961;
+    --color-neutral-100:#ffffff; --color-neutral-200:#ffffff;
+    --color-neutral-300:rgba(255,255,255,.9); --color-neutral-400:rgba(255,255,255,.7);
+    --color-neutral-500:rgba(255,255,255,.55); --color-neutral-600:rgba(255,255,255,.42);
+    --color-neutral-700:rgba(255,255,255,.24); --color-neutral-800:rgba(255,255,255,.13);
+    --color-neutral-900:rgba(255,255,255,.06);
+    --color-accent-100:#d9e9ff; --color-accent-200:#ffffff; --color-accent-300:#7cb8ff;
+    --color-accent-400:#0a84ff; --color-accent-500:#0a84ff; --color-accent-600:#0a84ff;
+    --color-accent-700:#0a84ff; --color-accent-800:rgba(10,132,255,.2);
+    --color-accent-900:#0a84ff;
+    --shadow-sm:0 0 0 .5px rgba(255,255,255,.1);
+    --shadow-md:0 0 0 .5px rgba(0,0,0,.5),0 10px 30px rgba(0,0,0,.45);
+    --shadow-lg:0 0 0 .5px rgba(0,0,0,.5),0 24px 64px rgba(0,0,0,.6);
+    --art-bg:#33333a; --art-edge:rgba(255,255,255,.07); --art-ink:rgba(255,255,255,.3);
+  }
+  /* Toolbar and player bar share the window's chrome material. */
+  #shell [data-bar]{
+    background:var(--chrome);
+    backdrop-filter:saturate(180%) blur(20px); -webkit-backdrop-filter:saturate(180%) blur(20px);
+  }
+  body{font-family:var(--font-body);color:var(--color-text);-webkit-font-smoothing:antialiased}
+  a{color:var(--color-accent-300);text-decoration:none}
+  a:hover{color:var(--color-accent-200)}
+  input,button{font:inherit;color:inherit}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:rgba(140,140,145,.55);border-radius:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:1px;border-radius:5px}
+  #shell [data-shelf]{scrollbar-width:none}
+  #shell [data-shelf]::-webkit-scrollbar{height:0;width:0}
+  @keyframes fade{from{opacity:0}}
+
+  /* Phone sizing, keyed off the shell's measured width so it always agrees with
+     the JS layout switch (a viewport media query would not, inside a host frame). */
+  #shell[data-narrow="1"] footer{gap:8px;padding-left:10px;padding-right:10px}
+  #shell[data-narrow="1"] header button,
+  #shell[data-narrow="1"] footer button{min-width:44px;min-height:44px}
+  #shell[data-narrow="1"] [data-seg] button{min-height:32px;padding-left:14px;padding-right:14px}
+  /* beats the element's own inline min-width:0 */
+  #shell[data-narrow="1"] [data-transport]{min-width:140px !important}
+  #shell[data-narrow="1"] [data-touch]{min-height:44px !important}
+  /* iOS switch metrics rather than a 44px-tall pill */
+  #shell[data-narrow="1"] [data-switch]{width:51px !important;height:31px !important}
+  #shell[data-narrow="1"] [data-switch] > span{width:27px !important;height:27px !important}
+  /* !important throughout: these elements carry their desktop geometry inline,
+     and an inline declaration outranks a stylesheet rule without it. */
+  #shell[data-narrow="1"] [data-sheet-wrap]{align-items:flex-end !important}
+  #shell[data-narrow="1"] [data-sheet]{
+    width:100% !important;max-width:none !important;max-height:88vh !important;
+    border-radius:var(--radius-lg) var(--radius-lg) 0 0 !important;
+    animation:rise .2s cubic-bezier(.32,.72,0,1);
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}}
+  @keyframes sheet{from{opacity:0;transform:translateY(-22px)}}
+</style>
+</helmet>
+
+<div id="shell" data-theme="{{ theme }}" data-narrow="{{ narrowFlag }}" style="position:relative;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:var(--color-bg);color:var(--color-text);font-size:14px;line-height:1.45">
+
+  <header style="flex:none;display:flex;align-items:center;gap:14px;height:52px;padding:0 14px;box-shadow:inset 0 -.5px 0 var(--color-divider);background:var(--chrome);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);z-index:30">
+    <span style="flex:none;font-size:19px;font-weight:600;letter-spacing:-.02em;color:var(--color-text);white-space:nowrap">Timbre</span>
+
+    <sc-if value="{{ topNav }}" hint-placeholder-val="{{ false }}">
+      <nav data-seg="1" style="display:flex;gap:2px;padding:2px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow)">
+        <sc-for list="{{ browseTabs }}" as="t" hint-placeholder-count="2">
+          <button onClick="{{ t.go }}" style="padding:4px 14px;border:0;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;background:{{ t.bg }};color:{{ t.fg }};box-shadow:{{ t.mark }}">{{ t.label }}</button>
+        </sc-for>
+      </nav>
+    </sc-if>
+
+    <div style="flex:1;min-width:90px;position:relative;display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;background:var(--bezel);border:0;box-shadow:var(--bezel-shadow);border-radius:6px">
+      <i class="bi bi-search" style="font-size:14px;color:var(--color-neutral-500)"></i>
+      <input value="{{ q }}" onInput="{{ onSearch }}" onFocus="{{ onSearchFocus }}" ref="{{ searchRef }}" type="search" placeholder="Search tracks, albums, artists…" spellcheck="false" style="flex:1;min-width:0;border:0;background:none;outline:none;font-size:13px;color:var(--color-text)">
+    </div>
+
+    <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
+      <div style="position:relative">
+        <button data-menu="1" onClick="{{ toggleSettings }}" title="Settings" aria-label="Settings" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:{{ settingsBg }};color:{{ settingsFg }};cursor:pointer"><i class="bi bi-gear" style="font-size:17px"></i></button>
+        <sc-if value="{{ settingsOpen }}" hint-placeholder-val="{{ false }}">
+          <div data-menu="1" style="position:absolute;top:36px;right:0;min-width:216px;padding:4px;background:var(--color-surface);border-radius:6px;box-shadow:var(--shadow-md);z-index:60;animation:fade .09s ease-out">
+            <div style="padding:5px 8px 4px;font-size:11px;font-weight:600;color:var(--color-neutral-500)">Settings</div>
+            <sc-for list="{{ settingsItems }}" as="g" hint-placeholder-count="3">
+              <button onClick="{{ g.go }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border:0;border-radius:4px;background:{{ g.bg }};color:{{ g.fg }};font-size:13px;text-align:left;cursor:pointer">
+                <i class="{{ g.icon }}" style="font-size:15px;width:16px"></i><span style="flex:1">{{ g.label }}</span>
+              </button>
+            </sc-for>
+            <div style="height:1px;margin:4px 6px;background:var(--color-divider)"></div>
+            <button onClick="{{ openExport }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border:0;border-radius:4px;background:transparent;color:var(--color-text);font-size:13px;text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+              <i class="bi bi-file-earmark-zip" style="font-size:15px;width:16px"></i><span style="flex:1">Export library…</span>
+            </button>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </header>
+
+  <div style="flex:1;display:flex;min-height:0">
+
+    <sc-if value="{{ sideNav }}" hint-placeholder-val="{{ true }}">
+      <aside style="flex:none;width:206px;display:flex;flex-direction:column;gap:2px;padding:14px 10px 10px;overflow:auto;background:var(--sidebar);box-shadow:inset -.5px 0 0 var(--color-divider)">
+        <div style="padding:0 8px 7px;font-size:11px;font-weight:600;color:var(--color-neutral-500)">Library</div>
+        <sc-for list="{{ browseItems }}" as="b" hint-placeholder-count="2">
+          <button onClick="{{ b.go }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:0 8px;min-height:28px;border:0;border-radius:6px;cursor:pointer;font-size:13px;text-align:left;background:{{ b.bg }};color:{{ b.fg }};box-shadow:{{ b.mark }}">
+            <i class="{{ b.icon }}" style="font-size:15px;width:16px;color:{{ b.ico }}"></i><span style="flex:1">{{ b.label }}</span>
+          </button>
+        </sc-for>
+
+        <div style="padding:16px 8px 7px;font-size:11px;font-weight:600;color:var(--color-neutral-500)">Playlists</div>
+        <sc-for list="{{ playlistItems }}" as="pl" hint-placeholder-count="3">
+          <button onClick="{{ pl.go }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:0 8px;min-height:28px;border:0;border-radius:6px;cursor:pointer;font-size:13px;text-align:left;background:{{ pl.bg }};color:{{ pl.fg }};box-shadow:{{ pl.mark }}">
+            <i class="{{ pl.icon }}" style="font-size:15px;width:16px;color:{{ pl.ico }}"></i><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ pl.name }}</span>
+          </button>
+        </sc-for>
+        <button onClick="{{ newPlaylist }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:0 8px;min-height:28px;border:0;border-radius:6px;cursor:pointer;font-size:13px;text-align:left;background:transparent;color:var(--color-neutral-500)">
+          <i class="bi bi-plus-lg" style="font-size:16px;width:16px"></i>New playlist
+        </button>
+      </aside>
+    </sc-if>
+
+    <main style="flex:1;min-width:0;overflow:auto;padding:20px 22px 26px;background:var(--color-bg)">
+
+      <sc-if value="{{ isMusic }}" hint-placeholder-val="{{ true }}">
+        <section data-screen-label="Music" style="max-width:1180px;margin:0 auto">
+          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;row-gap:10px;margin-bottom:16px">
+            <h1 style="margin:0;font-family:var(--font-heading);font-weight:500;font-size:22px;letter-spacing:-.02em">Music</h1>
+            <span style="font-size:12px;color:var(--color-neutral-500)">{{ albumCount }} albums · {{ trackCount }} tracks</span>
+            <div style="flex:1"></div>
+            <div data-seg="1" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--color-neutral-900);box-shadow:inset 0 0 0 .5px var(--color-divider)">
+              <sc-for list="{{ musicTabs }}" as="mt" hint-placeholder-count="3">
+                <button onClick="{{ mt.go }}" style="padding:3px 12px;border:0;border-radius:5px;font-size:12px;font-weight:500;cursor:pointer;background:{{ mt.bg }};color:{{ mt.fg }};box-shadow:{{ mt.ring }}">{{ mt.label }}</button>
+              </sc-for>
+            </div>
+            <div style="position:relative">
+              <button data-menu="1" data-touch="1" onClick="{{ toggleSort }}" style="display:flex;align-items:center;gap:6px;min-height:26px;padding:0 9px;border:0;border-radius:var(--radius-sm);background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font-size:12px;cursor:pointer">{{ sort }}<i class="bi bi-chevron-down" style="font-size:9px;opacity:.7"></i></button>
+              <sc-if value="{{ sortOpen }}" hint-placeholder-val="{{ false }}">
+                <div data-menu="1" style="position:absolute;top:32px;right:0;min-width:150px;padding:4px;background:var(--color-surface);border-radius:6px;box-shadow:var(--shadow-md);z-index:40;animation:fade .09s ease-out">
+                  <sc-for list="{{ sorts }}" as="so" hint-placeholder-count="3">
+                    <button onClick="{{ so.go }}" style="display:flex;align-items:center;gap:8px;width:100%;padding:5px 8px;border:0;border-radius:4px;background:transparent;color:var(--color-text);font-size:13px;text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+                      <i class="{{ so.check }}" style="font-size:13px;width:13px;color:var(--color-accent-300)"></i>{{ so.label }}
+                    </button>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+          </div>
+
+          <sc-if value="{{ showAlbums }}" hint-placeholder-val="{{ true }}">
+            <sc-for list="{{ shelves }}" as="sh" hint-placeholder-count="2">
+              <div style="margin-bottom:22px">
+                <div style="font-size:13px;font-weight:600;margin-bottom:9px">{{ sh.title }}</div>
+                <div data-shelf="1" style="display:flex;gap:14px;overflow-x:auto;padding-bottom:2px">
+                  <sc-for list="{{ sh.items }}" as="it" hint-placeholder-count="6">
+                    <button onClick="{{ it.open }}" style="flex:none;width:132px;border:0;background:none;padding:0;text-align:left;cursor:pointer;color:var(--color-text)">
+                      <span style="display:flex;width:132px;height:132px;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
+                        <i class="bi bi-music-note-beamed" style="font-size:26px;color:var(--art-ink)"></i>
+                      </span>
+                      <span style="display:block;margin-top:7px;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ it.title }}</span>
+                      <span style="display:block;font-size:11px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ it.meta }}</span>
+                    </button>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-for>
+
+            <div style="font-size:13px;font-weight:600;margin:24px 0 10px">All albums</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:16px">
+              <sc-for list="{{ albums }}" as="a" hint-placeholder-count="8">
+                <div onClick="{{ a.open }}" style="cursor:pointer">
+                  <div style="position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset {{ a.ring }},inset 0 0 0 .5px var(--art-edge)">
+                    <i class="bi bi-music-note-beamed" style="font-size:28px;color:var(--art-ink)"></i>
+                    <button onClick="{{ a.play }}" title="Play" style="position:absolute;right:7px;bottom:7px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:var(--color-accent);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:pointer"><i class="bi bi-play-fill" style="font-size:15px"></i></button>
+                  </div>
+                  <div style="margin-top:8px;font-size:13px;font-weight:500;color:{{ a.titleFg }};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.title }}</div>
+                  <div style="font-size:12px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.artist }} · {{ a.year }}</div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ showPhonePlaylists }}" hint-placeholder-val="{{ false }}">
+            <div style="font-size:13px;font-weight:600;margin:24px 0 8px">Playlists</div>
+            <div style="display:flex;flex-direction:column;gap:1px;margin-bottom:6px">
+              <sc-for list="{{ playlistItems }}" as="pl" hint-placeholder-count="3">
+                <button onClick="{{ pl.go }}" data-touch="1" style="display:flex;align-items:center;gap:11px;width:100%;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--color-text);font-size:13px;text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+                  <i class="{{ pl.icon }}" style="font-size:15px;width:16px;color:{{ pl.ico }}"></i>
+                  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ pl.name }}</span>
+                  <i class="bi bi-chevron-right" style="font-size:11px;color:var(--color-neutral-500)"></i>
+                </button>
+              </sc-for>
+              <button onClick="{{ newPlaylist }}" data-touch="1" style="display:flex;align-items:center;gap:11px;width:100%;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--color-neutral-500);font-size:13px;text-align:left;cursor:pointer">
+                <i class="bi bi-plus-lg" style="font-size:16px;width:16px"></i>New playlist
+              </button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ showTracks }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex;flex-direction:column">
+              <sc-for list="{{ allTrackRows }}" as="r" hint-placeholder-count="10">
+                <div onClick="{{ r.play }}" onContextMenu="{{ r.context }}" style="position:relative;display:flex;align-items:center;gap:12px;min-height:34px;padding:0 8px;border-radius:var(--radius-sm);border-top:1px solid var(--color-neutral-900);cursor:pointer;background:{{ r.bg }};color:{{ r.fg }}">
+                  <span style="flex:none;width:22px;text-align:right;font:12px/1 var(--font-num);color:{{ r.numFg }}">{{ r.num }}</span>
+                  <span style="flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.title }}</span>
+                  <span style="flex:1;min-width:0;font-size:12px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.artist }}</span>
+                  <span style="flex:none;padding:1px 6px;border:1px solid {{ r.tagBd }};border-radius:4px;font:10px/1.6 var(--font-num);color:{{ r.tagFg }}">{{ r.fmt }}</span>
+                  <span style="flex:none;width:46px;text-align:right;font:12px/1 var(--font-num);color:var(--color-neutral-500)">{{ r.dur }}</span>
+                  <button onClick="{{ r.toggleMenu }}" title="More" style="flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:{{ r.menuBg }};color:var(--color-neutral-400);cursor:pointer"><i class="bi bi-three-dots" style="font-size:14px"></i></button>
+                  <sc-if value="{{ r.menuOpen }}" hint-placeholder-val="{{ false }}">
+                    <div data-menu="1" style="position:absolute;top:30px;right:6px;min-width:214px;padding:4px;background:var(--color-surface);border-radius:6px;box-shadow:var(--shadow-md);z-index:45;animation:fade .09s ease-out">
+                      <sc-for list="{{ r.actions }}" as="ac" hint-placeholder-count="5">
+                        <button onClick="{{ ac.run }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border:0;border-radius:4px;background:transparent;color:{{ ac.fg }};font-size:13px;text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+                          <i class="{{ ac.icon }}" style="font-size:14px;width:15px"></i><span style="flex:1">{{ ac.label }}</span>
+                        </button>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+            <sc-if value="{{ tracksMore }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ showMoreTracks }}" style="margin-top:14px;padding:6px 13px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font-size:12px;cursor:pointer">{{ tracksMoreLabel }}</button>
+            </sc-if>
+          </sc-if>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isAlbum }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Album" style="max-width:1000px;margin:0 auto">
+          <button onClick="{{ goMusic }}" style="display:flex;align-items:center;gap:5px;margin-bottom:14px;padding:3px 8px 3px 5px;border:0;border-radius:5px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="bi bi-chevron-left" style="font-size:11px"></i>Music</button>
+          <div style="display:flex;flex-wrap:wrap;gap:20px;margin-bottom:22px">
+            <div style="flex:none;width:168px;height:168px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
+              <i class="bi bi-music-note-beamed" style="font-size:34px;color:var(--art-ink)"></i>
+            </div>
+            <div style="flex:1;min-width:220px;display:flex;flex-direction:column;justify-content:flex-end">
+              <h1 style="margin:0 0 4px;font-family:var(--font-heading);font-weight:500;font-size:26px;letter-spacing:-.02em;text-wrap:pretty">{{ album.title }}</h1>
+              <button onClick="{{ openArtistOfAlbum }}" style="align-self:flex-start;margin-bottom:3px;padding:0;border:0;background:none;color:var(--color-accent-300);font-size:14px;cursor:pointer">{{ album.artist }}</button>
+              <div style="font-size:12px;color:var(--color-neutral-500);margin-bottom:14px">{{ album.meta }}</div>
+              <div style="display:flex;gap:8px">
+                <button onClick="{{ album.play }}" style="display:flex;align-items:center;gap:6px;padding:6px 15px;border:0;border-radius:6px;background:var(--color-accent);box-shadow:0 .5px 1px rgba(0,0,0,.3);color:#fff;font-size:13px;font-weight:500;cursor:pointer"><i class="bi bi-play-fill" style="font-size:15px"></i>Play</button>
+                <button onClick="{{ album.shuffle }}" style="display:flex;align-items:center;gap:6px;padding:6px 13px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font-size:13px;cursor:pointer"><i class="bi bi-shuffle" style="font-size:14px"></i>Shuffle</button>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;overflow:{{ tableOverflow }}">
+            <sc-for list="{{ albumRows }}" as="r" hint-placeholder-count="8">
+              <div onClick="{{ r.play }}" onContextMenu="{{ r.context }}" style="position:relative;display:flex;align-items:center;gap:12px;min-height:34px;padding:0 8px;border-radius:var(--radius-sm);border-top:1px solid var(--color-neutral-900);cursor:pointer;background:{{ r.bg }};color:{{ r.fg }}">
+                <span style="flex:none;width:22px;text-align:right;font:12px/1 var(--font-num);color:{{ r.numFg }}">{{ r.num }}</span>
+                <span style="flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.title }}</span>
+                <span style="flex:none;padding:1px 6px;border:1px solid {{ r.tagBd }};border-radius:4px;font:10px/1.6 var(--font-num);color:{{ r.tagFg }}">{{ r.fmt }}</span>
+                <span style="flex:none;width:46px;text-align:right;font:12px/1 var(--font-num);color:var(--color-neutral-500)">{{ r.dur }}</span>
+                <button onClick="{{ r.toggleMenu }}" title="More" style="flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:{{ r.menuBg }};color:var(--color-neutral-400);cursor:pointer"><i class="bi bi-three-dots" style="font-size:14px"></i></button>
+                <sc-if value="{{ r.menuOpen }}" hint-placeholder-val="{{ false }}">
+                  <div data-menu="1" style="position:absolute;top:30px;right:6px;min-width:214px;padding:4px;background:var(--color-surface);border-radius:6px;box-shadow:var(--shadow-md);z-index:45;animation:fade .09s ease-out">
+                    <sc-for list="{{ r.actions }}" as="ac" hint-placeholder-count="5">
+                      <button onClick="{{ ac.run }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border:0;border-radius:4px;background:transparent;color:{{ ac.fg }};font-size:13px;text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+                        <i class="{{ ac.icon }}" style="font-size:14px;width:15px"></i><span style="flex:1">{{ ac.label }}</span>
+                      </button>
+                    </sc-for>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isPlaylist }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Playlist" style="max-width:1000px;margin:0 auto">
+          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;row-gap:10px;margin-bottom:16px">
+            <h1 style="margin:0;font-family:var(--font-heading);font-weight:500;font-size:22px;letter-spacing:-.02em">{{ playlist.name }}</h1>
+            <span style="font-size:12px;color:var(--color-neutral-500)">{{ playlist.meta }}</span>
+            <div style="flex:1"></div>
+            <button onClick="{{ playlist.play }}" style="display:flex;align-items:center;gap:6px;padding:5px 14px;border:0;border-radius:6px;background:var(--color-accent);box-shadow:0 .5px 1px rgba(0,0,0,.3);color:#fff;font-size:13px;font-weight:500;cursor:pointer"><i class="bi bi-play-fill" style="font-size:15px"></i>Play</button>
+            <sc-if value="{{ playlist.notVirtual }}" hint-placeholder-val="{{ true }}">
+              <button onClick="{{ playlist.remove }}" style="padding:5px 12px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-danger);font-size:13px;cursor:pointer">Delete</button>
+            </sc-if>
+          </div>
+          <div style="display:flex;flex-direction:column">
+            <sc-for list="{{ playlist.rows }}" as="r" hint-placeholder-count="6">
+              <div onClick="{{ r.play }}" onContextMenu="{{ r.context }}" style="position:relative;display:flex;align-items:center;gap:12px;min-height:34px;padding:0 8px;border-radius:var(--radius-sm);border-top:1px solid var(--color-neutral-900);cursor:pointer;background:{{ r.bg }};color:{{ r.fg }}">
+                <span style="flex:none;width:22px;text-align:right;font:12px/1 var(--font-num);color:{{ r.numFg }}">{{ r.num }}</span>
+                <span style="flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.title }}</span>
+                <span style="flex:1;min-width:0;font-size:12px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.artist }}</span>
+                <span style="flex:none;width:46px;text-align:right;font:12px/1 var(--font-num);color:var(--color-neutral-500)">{{ r.dur }}</span>
+                <button onClick="{{ r.toggleMenu }}" title="More" style="flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:{{ r.menuBg }};color:var(--color-neutral-400);cursor:pointer"><i class="bi bi-three-dots" style="font-size:14px"></i></button>
+                <sc-if value="{{ r.menuOpen }}" hint-placeholder-val="{{ false }}">
+                  <div data-menu="1" style="position:absolute;top:30px;right:6px;min-width:214px;padding:4px;background:var(--color-surface);border-radius:6px;box-shadow:var(--shadow-md);z-index:45;animation:fade .09s ease-out">
+                    <sc-for list="{{ r.actions }}" as="ac" hint-placeholder-count="5">
+                      <button onClick="{{ ac.run }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border:0;border-radius:4px;background:transparent;color:{{ ac.fg }};font-size:13px;text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+                        <i class="{{ ac.icon }}" style="font-size:14px;width:15px"></i><span style="flex:1">{{ ac.label }}</span>
+                      </button>
+                    </sc-for>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+          <sc-if value="{{ playlist.empty }}" hint-placeholder-val="{{ false }}">
+            <p style="margin:6px 0 0;font-size:13px;color:var(--color-neutral-500)">Nothing here yet. Add tracks from any list with the ··· menu.</p>
+          </sc-if>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isBooks }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Audiobooks" style="max-width:1080px;margin:0 auto">
+          <h1 style="margin:0 0 16px;font-family:var(--font-heading);font-weight:500;font-size:22px;letter-spacing:-.02em">Audiobooks</h1>
+          <div style="display:flex;flex-wrap:wrap;gap:16px;padding:16px;margin-bottom:26px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
+            <div style="flex:none;width:76px;height:76px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-sm);background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
+              <i class="bi bi-book" style="font-size:24px;color:var(--art-ink)"></i>
+            </div>
+            <div style="flex:1;min-width:200px">
+              <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500);margin-bottom:4px">Continue listening</div>
+              <button onClick="{{ current.open }}" data-touch="1" style="padding:0;border:0;background:none;color:var(--color-text);font-size:15px;font-weight:500;text-align:left;cursor:pointer">{{ current.title }}</button>
+              <div style="font-size:12px;color:var(--color-neutral-500);margin:2px 0 8px">{{ current.author }} · read by {{ current.narrator }}</div>
+              <div style="display:flex;align-items:center;gap:10px">
+                <span style="flex:1;max-width:280px;height:3px;border-radius:2px;background:var(--color-neutral-800);position:relative">
+                  <span style="position:absolute;left:0;top:0;height:3px;border-radius:2px;background:var(--color-accent);width:{{ current.pct }}%"></span>
+                </span>
+                <span style="font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ current.chapter }} · {{ current.left }}</span>
+              </div>
+            </div>
+            <button onClick="{{ current.resume }}" style="flex:none;align-self:center;display:flex;align-items:center;gap:6px;padding:7px 15px;border:0;border-radius:6px;background:var(--color-accent);box-shadow:0 .5px 1px rgba(0,0,0,.3);color:#fff;font-size:13px;font-weight:500;cursor:pointer"><i class="bi bi-play-fill" style="font-size:15px"></i>Resume</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px">
+            <sc-for list="{{ bookCards }}" as="bc" hint-placeholder-count="6">
+              <div onClick="{{ bc.open }}" style="cursor:pointer">
+                <div style="aspect-ratio:2/3;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
+                  <i class="bi bi-book" style="font-size:30px;color:var(--art-ink)"></i>
+                </div>
+                <div style="margin-top:9px;font-size:13px;font-weight:500;text-wrap:pretty">{{ bc.title }}</div>
+                <div style="font-size:12px;color:var(--color-neutral-500);margin-bottom:6px">{{ bc.author }}</div>
+                <div style="height:3px;border-radius:2px;background:var(--color-neutral-800);position:relative;margin-bottom:5px">
+                  <span style="position:absolute;left:0;top:0;height:3px;border-radius:2px;background:{{ bc.barFg }};width:{{ bc.pct }}%"></span>
+                </div>
+                <div style="font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ bc.meta }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isBook }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Audiobook" style="max-width:940px;margin:0 auto">
+          <button onClick="{{ goBooks }}" style="display:flex;align-items:center;gap:5px;margin-bottom:14px;padding:3px 8px 3px 5px;border:0;border-radius:5px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="bi bi-chevron-left" style="font-size:11px"></i>Audiobooks</button>
+          <div style="display:flex;flex-wrap:wrap;gap:20px;margin-bottom:24px">
+            <div style="flex:none;width:132px;height:198px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
+              <i class="bi bi-book" style="font-size:30px;color:var(--art-ink)"></i>
+            </div>
+            <div style="flex:1;min-width:240px">
+              <h1 style="margin:0 0 4px;font-family:var(--font-heading);font-weight:500;font-size:24px;letter-spacing:-.02em;text-wrap:pretty">{{ book.title }}</h1>
+              <div style="font-size:14px;color:var(--color-neutral-400)">{{ book.author }}</div>
+              <div style="font-size:12px;color:var(--color-neutral-500);margin:2px 0 10px">Read by {{ book.narrator }} · {{ book.meta }}</div>
+              <p style="margin:0 0 14px;max-width:58ch;font-size:13px;line-height:1.6;color:var(--color-neutral-400);text-wrap:pretty">{{ book.blurb }}</p>
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+                <span style="flex:1;max-width:300px;height:3px;border-radius:2px;background:var(--color-neutral-800);position:relative">
+                  <span style="position:absolute;left:0;top:0;height:3px;border-radius:2px;background:var(--color-accent);width:{{ book.pct }}%"></span>
+                </span>
+                <span style="font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ book.left }}</span>
+              </div>
+              <button onClick="{{ book.resume }}" style="display:flex;align-items:center;gap:6px;padding:7px 15px;border:0;border-radius:6px;background:var(--color-accent);box-shadow:0 .5px 1px rgba(0,0,0,.3);color:#fff;font-size:13px;font-weight:500;cursor:pointer"><i class="bi bi-play-fill" style="font-size:15px"></i>{{ book.resumeLabel }}</button>
+            </div>
+          </div>
+          <div style="font-size:13px;font-weight:600;margin-bottom:8px">Chapters</div>
+          <div style="display:flex;flex-direction:column">
+            <sc-for list="{{ book.chapters }}" as="c" hint-placeholder-count="8">
+              <div onClick="{{ c.play }}" style="display:flex;align-items:center;gap:12px;min-height:36px;padding:0 9px;border-radius:var(--radius-sm);border-top:1px solid var(--color-neutral-900);cursor:pointer;background:{{ c.bg }};color:{{ c.fg }}">
+                <span style="flex:none;width:22px;text-align:right;font:12px/1 var(--font-num);color:var(--color-neutral-500)">{{ c.n }}</span>
+                <span style="flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ c.title }}</span>
+                <span style="flex:none;font:12px/1 var(--font-num);color:var(--color-neutral-500)">{{ c.dur }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isArtists }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Artists" style="max-width:1080px;margin:0 auto">
+          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;row-gap:10px;margin-bottom:16px">
+            <h1 style="margin:0;font-family:var(--font-heading);font-weight:500;font-size:22px;letter-spacing:-.02em">Artists</h1>
+            <div style="flex:1"></div>
+            <div data-seg="1" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--color-neutral-900);box-shadow:inset 0 0 0 .5px var(--color-divider)">
+              <sc-for list="{{ musicTabs }}" as="mt" hint-placeholder-count="3">
+                <button onClick="{{ mt.go }}" style="padding:3px 12px;border:0;border-radius:5px;font-size:12px;font-weight:500;cursor:pointer;background:{{ mt.bg }};color:{{ mt.fg }};box-shadow:{{ mt.ring }}">{{ mt.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:18px">
+            <sc-for list="{{ artistCards }}" as="ac" hint-placeholder-count="6">
+              <div onClick="{{ ac.open }}" style="cursor:pointer;text-align:center">
+                <div style="aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--art-bg);box-shadow:inset {{ ac.ring }}">
+                  <i class="bi bi-mic" style="font-size:28px;color:var(--art-ink)"></i>
+                </div>
+                <div style="margin-top:10px;font-size:13px;font-weight:500;text-wrap:pretty">{{ ac.name }}</div>
+                <div style="font-size:12px;color:var(--color-neutral-500)">{{ ac.meta }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isArtist }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Artist" style="max-width:1000px;margin:0 auto">
+          <button onClick="{{ goArtists }}" style="display:flex;align-items:center;gap:5px;margin-bottom:14px;padding:3px 8px 3px 5px;border:0;border-radius:5px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="bi bi-chevron-left" style="font-size:11px"></i>Artists</button>
+          <div style="display:flex;flex-wrap:wrap;gap:20px;margin-bottom:26px">
+            <div style="flex:none;width:120px;height:120px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
+              <i class="bi bi-mic" style="font-size:30px;color:var(--art-ink)"></i>
+            </div>
+            <div style="flex:1;min-width:240px;display:flex;flex-direction:column;justify-content:center">
+              <h1 style="margin:0 0 3px;font-family:var(--font-heading);font-weight:500;font-size:26px;letter-spacing:-.02em">{{ artist.name }}</h1>
+              <div style="font-size:12px;color:var(--color-neutral-500);margin-bottom:8px">{{ artist.meta }}</div>
+              <p style="margin:0 0 14px;max-width:58ch;font-size:13px;line-height:1.6;color:var(--color-neutral-400);text-wrap:pretty">{{ artist.bio }}</p>
+              <div style="display:flex;gap:8px">
+                <button onClick="{{ artist.play }}" style="display:flex;align-items:center;gap:6px;padding:6px 15px;border:0;border-radius:6px;background:var(--color-accent);box-shadow:0 .5px 1px rgba(0,0,0,.3);color:#fff;font-size:13px;font-weight:500;cursor:pointer"><i class="bi bi-play-fill" style="font-size:15px"></i>Play</button>
+                <button onClick="{{ artist.shuffle }}" style="display:flex;align-items:center;gap:6px;padding:6px 13px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font-size:13px;cursor:pointer"><i class="bi bi-shuffle" style="font-size:14px"></i>Shuffle</button>
+              </div>
+            </div>
+          </div>
+          <div style="font-size:13px;font-weight:600;margin-bottom:9px">Albums</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:16px;margin-bottom:26px">
+            <sc-for list="{{ artist.albums }}" as="aa" hint-placeholder-count="3">
+              <div onClick="{{ aa.open }}" style="cursor:pointer">
+                <div style="aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
+                  <i class="bi bi-music-note-beamed" style="font-size:26px;color:var(--art-ink)"></i>
+                </div>
+                <div style="margin-top:8px;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ aa.title }}</div>
+                <div style="font-size:12px;color:var(--color-neutral-500)">{{ aa.year }} · {{ aa.meta }}</div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="font-size:13px;font-weight:600;margin-bottom:8px">Top tracks</div>
+          <div style="display:flex;flex-direction:column">
+            <sc-for list="{{ artistRows }}" as="r" hint-placeholder-count="5">
+              <div onClick="{{ r.play }}" style="display:flex;align-items:center;gap:12px;min-height:34px;padding:0 8px;border-radius:var(--radius-sm);border-top:1px solid var(--color-neutral-900);cursor:pointer;background:{{ r.bg }};color:{{ r.fg }}">
+                <span style="flex:none;width:22px;text-align:right;font:12px/1 var(--font-num);color:{{ r.numFg }}">{{ r.num }}</span>
+                <span style="flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.title }}</span>
+                <span style="flex:1;min-width:0;font-size:12px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.album }}</span>
+                <span style="flex:none;width:46px;text-align:right;font:12px/1 var(--font-num);color:var(--color-neutral-500)">{{ r.dur }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isLocal }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Local files" style="max-width:1000px;margin:0 auto">
+          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;row-gap:10px;margin-bottom:6px">
+            <h1 style="margin:0;font-family:var(--font-heading);font-weight:500;font-size:22px;letter-spacing:-.02em">Local files</h1>
+            <span style="font-size:12px;color:var(--color-neutral-500);font-family:var(--font-num)">{{ localCount }}</span>
+            <div style="flex:1"></div>
+            <button onClick="{{ chooseFolder }}" data-touch="1" style="padding:4px 11px;border:0;border-radius:5px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font-size:12px;cursor:pointer">Choose folder…</button>
+            <button onClick="{{ addFolder }}" data-touch="1" style="padding:4px 11px;border:0;border-radius:5px;background:var(--color-accent);box-shadow:0 .5px 1px rgba(0,0,0,.3);color:#fff;font-size:12px;font-weight:500;cursor:pointer">Add to library</button>
+          </div>
+          <p style="margin:0 0 14px;max-width:62ch;font-size:13px;line-height:1.6;color:var(--color-neutral-500);text-wrap:pretty">Folders on this Mac, read where they sit. Playing from here does not copy or move anything; adding to the library only records where the files are.</p>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:12px">
+            <sc-for list="{{ localCrumbs }}" as="c" hint-placeholder-count="2">
+              <button onClick="{{ c.go }}" data-touch="1" style="padding:3px 5px;border:0;border-radius:4px;background:transparent;color:{{ c.fg }};font:12px/1 var(--font-num);cursor:pointer" style-hover="background:var(--color-neutral-900)">{{ c.label }}</button>
+              <sc-if value="{{ c.sep }}" hint-placeholder-val="{{ true }}">
+                <span style="color:var(--color-neutral-500)">/</span>
+              </sc-if>
+            </sc-for>
+          </div>
+          <div style="display:grid;grid-template-columns:{{ localCols }};gap:22px;align-items:start">
+            <sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}">
+              <nav aria-label="Folders" style="display:flex;flex-direction:column;gap:1px;font-size:13px">
+                <sc-for list="{{ localFolders }}" as="n" hint-placeholder-count="6">
+                  <button onClick="{{ n.go }}" style="display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding-right:8px;padding-left:{{ n.indent }};border:0;border-radius:6px;cursor:pointer;text-align:left;background:{{ n.bg }};color:{{ n.fg }};box-shadow:{{ n.mark }}">
+                    <i class="bi bi-folder" style="font-size:15px;width:16px;color:{{ n.icoFg }}"></i><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ n.label }}</span>
+                    <span style="font:11px/1 var(--font-num);color:{{ n.nFg }}">{{ n.n }}</span>
+                  </button>
+                </sc-for>
+              </nav>
+            </sc-if>
+            <div style="min-width:0;display:flex;flex-direction:column;gap:1px">
+              <sc-for list="{{ localRows }}" as="r" hint-placeholder-count="5">
+                <button onClick="{{ r.open }}" style="display:flex;align-items:center;gap:11px;width:100%;min-height:36px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:{{ r.fg }};font-size:13px;text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+                  <i class="{{ r.icon }}" style="font-size:15px;width:16px;color:{{ r.ico }}"></i>
+                  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.name }}</span>
+                  <span style="flex:none;font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ r.kind }}</span>
+                  <span style="flex:none;width:72px;text-align:right;font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ r.size }}</span>
+                  <i class="{{ r.chev }}" style="font-size:11px;width:11px;color:var(--color-neutral-500)"></i>
+                </button>
+              </sc-for>
+              <sc-if value="{{ localEmpty }}" hint-placeholder-val="{{ false }}">
+                <p style="margin:8px 0 0;font-size:13px;color:var(--color-neutral-500)">This folder is empty.</p>
+              </sc-if>
+            </div>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isTrack }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Track" style="max-width:860px;margin:0 auto">
+          <button onClick="{{ trackBack }}" style="display:flex;align-items:center;gap:5px;margin-bottom:14px;padding:3px 8px 3px 5px;border:0;border-radius:5px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="bi bi-chevron-left" style="font-size:11px"></i>{{ trackBackLabel }}</button>
+          <h1 style="margin:0 0 3px;font-family:var(--font-heading);font-weight:500;font-size:24px;letter-spacing:-.02em;text-wrap:pretty">{{ tp.title }}</h1>
+          <div style="font-size:13px;color:var(--color-neutral-500);margin-bottom:22px">{{ tp.sub }}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:26px">
+            <sc-for list="{{ tp.cards }}" as="c" hint-placeholder-count="4">
+              <div style="padding:13px 14px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
+                <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500);margin-bottom:5px">{{ c.k }}</div>
+                <div style="font:18px/1.2 var(--font-num);font-weight:500;margin-bottom:3px">{{ c.v }}</div>
+                <div style="font-size:11px;color:var(--color-neutral-500)">{{ c.sub }}</div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="font-size:13px;font-weight:600;margin-bottom:8px">File</div>
+          <dl style="display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0">
+            <sc-for list="{{ tp.fields }}" as="fl" hint-placeholder-count="6">
+              <dt style="font-size:12px;color:var(--color-neutral-500)">{{ fl.k }}</dt>
+              <dd style="margin:0;font:12px/1.5 var(--font-mono);color:var(--color-neutral-300);overflow-wrap:anywhere">{{ fl.v }}</dd>
+            </sc-for>
+          </dl>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ isSettings }}" hint-placeholder-val="{{ false }}">
+        <section data-screen-label="Settings" style="max-width:820px;margin:0 auto">
+          <h1 style="margin:0 0 4px;font-family:var(--font-heading);font-weight:500;font-size:22px;letter-spacing:-.02em">Settings</h1>
+          <p style="margin:0 0 16px;font-size:13px;color:var(--color-neutral-500)">Appearance and playback preferences for this device.</p>
+          <nav style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:28px">
+            <sc-for list="{{ settingsJumps }}" as="j" hint-placeholder-count="6">
+              <button onClick="{{ j.go }}" data-touch="1" style="padding:4px 11px;border:0;border-radius:999px;background:var(--color-neutral-900);color:var(--color-neutral-400);font-size:12px;cursor:pointer" style-hover="background:var(--bezel);color:var(--color-text)">{{ j.label }}</button>
+            </sc-for>
+          </nav>
+
+          <h2 id="settings-appearance" tabindex="-1" style="margin:0 0 10px;font-family:var(--font-heading);font-weight:500;font-size:15px;letter-spacing:-.01em;outline:none">Appearance</h2>
+          <div style="max-width:560px;padding:16px;margin-bottom:34px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:16px">
+              <div style="flex:1;min-width:150px">
+                <div style="font-size:13px">Window appearance</div>
+                <div style="font-size:12px;color:var(--color-neutral-500)">Dark or Paper, independent of the system setting.</div>
+              </div>
+              <div data-seg="1" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--color-neutral-900);box-shadow:inset 0 0 0 .5px var(--color-divider)">
+                <sc-for list="{{ themeChoices }}" as="tc" hint-placeholder-count="2">
+                  <button onClick="{{ tc.go }}" style="padding:3px 12px;border:0;border-radius:5px;font-size:12px;font-weight:500;cursor:pointer;background:{{ tc.bg }};color:{{ tc.fg }};box-shadow:{{ tc.ring }}">{{ tc.label }}</button>
+                </sc-for>
+              </div>
+            </div>
+            <div style="height:1px;margin:0 0 14px;background:var(--color-divider)"></div>
+            <div style="font-size:13px;margin-bottom:4px">Custom CSS</div>
+            <div style="font-size:12px;color:var(--color-neutral-500);margin-bottom:8px;text-wrap:pretty">Injected into this window only, and kept on this device.</div>
+            <textarea value="{{ cssDraft }}" onInput="{{ onCss }}" spellcheck="false" aria-label="Custom CSS" style="width:100%;height:104px;padding:9px 11px;border:0;border-radius:var(--radius-sm);background:var(--color-neutral-900);box-shadow:inset 0 0 0 .5px var(--color-divider);color:var(--color-neutral-300);font:12px/1.55 var(--font-mono);resize:vertical;outline:none"></textarea>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:10px">
+              <button onClick="{{ applyCss }}" data-touch="1" style="padding:5px 13px;border:0;border-radius:6px;background:var(--color-accent);box-shadow:0 .5px 1px rgba(0,0,0,.3);color:#fff;font-size:12px;font-weight:500;cursor:pointer">Apply</button>
+              <button onClick="{{ resetCss }}" data-touch="1" style="padding:5px 12px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font-size:12px;cursor:pointer">Reset</button>
+            </div>
+          </div>
+
+          <h2 id="settings-sound" tabindex="-1" style="margin:0 0 10px;font-family:var(--font-heading);font-weight:500;font-size:15px;letter-spacing:-.01em;outline:none">Sound output</h2>
+          <div style="max-width:560px;padding:8px;margin-bottom:34px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
+            <sc-for list="{{ outputs }}" as="o" hint-placeholder-count="5">
+              <button onClick="{{ o.go }}" style="display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:0 9px;border:0;border-radius:var(--radius-sm);background:{{ o.bg }};color:{{ o.fg }};font-size:13px;text-align:left;cursor:pointer">
+                <i class="{{ o.icon }}" style="font-size:15px;width:16px"></i><span style="flex:1">{{ o.label }}</span>
+              </button>
+            </sc-for>
+            <div style="height:1px;margin:8px 6px;background:var(--color-divider)"></div>
+            <div style="display:flex;align-items:center;gap:12px;padding:4px 9px 8px">
+              <div style="flex:1;min-width:0">
+                <div style="font-size:13px">Autoplay</div>
+                <div style="font-size:12px;color:var(--color-neutral-500);text-wrap:pretty">{{ autoplayLabel }}</div>
+              </div>
+              <button onClick="{{ toggleAutoplay }}" role="switch" data-switch="1" style="flex:none;width:39px;height:23px;padding:2px;display:flex;justify-content:{{ autoplayKnob }};border:0;border-radius:999px;background:{{ autoplayTrack }};cursor:pointer">
+                <span style="width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35)"></span>
+              </button>
+            </div>
+          </div>
+
+          <h2 id="settings-connections" tabindex="-1" style="margin:0 0 10px;font-family:var(--font-heading);font-weight:500;font-size:15px;letter-spacing:-.01em;outline:none">Last.fm</h2>
+          <div style="max-width:560px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px;margin-bottom:34px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
+            <i class="bi bi-broadcast" style="font-size:18px;color:{{ lastfmIconFg }}"></i>
+            <div style="flex:1;min-width:160px">
+              <div style="font-size:13px">Scrobbling</div>
+              <div style="font-size:12px;color:var(--color-neutral-500);text-wrap:pretty">{{ lastfmState }}</div>
+            </div>
+            <button onClick="{{ toggleLastfm }}" data-touch="1" style="flex:none;padding:5px 14px;border:0;border-radius:6px;background:{{ lastfmBtnBg }};box-shadow:{{ lastfmBtnRing }};color:{{ lastfmBtnFg }};font-size:12px;font-weight:500;cursor:pointer">{{ lastfmBtn }}</button>
+          </div>
+
+          <h2 id="settings-discord" tabindex="-1" style="margin:0 0 10px;font-family:var(--font-heading);font-weight:500;font-size:15px;letter-spacing:-.01em;outline:none">Discord</h2>
+          <div style="max-width:560px;padding:16px;margin-bottom:34px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px">
+              <div style="flex:1;min-width:160px">
+                <div style="font-size:13px">Rich presence</div>
+                <div style="font-size:12px;color:{{ discordStateFg }}">{{ discordState }}</div>
+              </div>
+              <button onClick="{{ toggleDiscord }}" role="switch" data-switch="1" style="flex:none;width:39px;height:23px;padding:2px;display:flex;justify-content:{{ discordKnob }};border:0;border-radius:999px;background:{{ discordTrack }};cursor:pointer">
+                <span style="width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35)"></span>
+              </button>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+              <div style="flex:1;min-width:160px">
+                <div style="font-size:13px">Keep audiobooks private</div>
+                <div style="font-size:12px;color:var(--color-neutral-500);text-wrap:pretty">Shares a fixed string instead of the title.</div>
+              </div>
+              <button onClick="{{ toggleDiscordHide }}" role="switch" data-switch="1" style="flex:none;width:39px;height:23px;padding:2px;display:flex;justify-content:{{ discordHideKnob }};border:0;border-radius:999px;background:{{ discordHideTrack }};cursor:pointer">
+                <span style="width:19px;height:19px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35)"></span>
+              </button>
+            </div>
+            <div style="margin-top:14px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-neutral-900);font:12px/1.5 var(--font-mono);color:var(--color-neutral-400)">{{ discordPreview }}</div>
+            <details style="margin-top:14px">
+              <summary style="font-size:12px;color:var(--color-accent-300);cursor:pointer">How this is wired — implementation notes</summary>
+              <div style="margin-top:10px;font-size:12px;line-height:1.6;color:var(--color-neutral-400);text-wrap:pretty">
+                <p style="margin:0 0 10px">Modelled on <b style="font-weight:500;color:var(--color-neutral-300)">tidal-hifi</b> (<span style="font-family:var(--font-mono)">src/scripts/discord.ts</span>). Discord presence is an IPC socket, not an HTTP API: the desktop client listens on a local socket and a library speaks the RPC protocol to it. There is no web equivalent — this only works from the desktop shell.</p>
+                <dl style="display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0 0 10px">
+                  <dt style="color:var(--color-neutral-500)">Library</dt>
+                  <dd style="margin:0;font-family:var(--font-mono)">@xhayper/discord-rpc</dd>
+                  <dt style="color:var(--color-neutral-500)">Client</dt>
+                  <dd style="margin:0;font-family:var(--font-mono)">new Client({ transport: { type: 'ipc' }, clientId })</dd>
+                  <dt style="color:var(--color-neutral-500)">Activity type</dt>
+                  <dd style="margin:0;font-family:var(--font-mono)">2 — “Listening to”, not “Playing”</dd>
+                  <dt style="color:var(--color-neutral-500)">Push</dt>
+                  <dd style="margin:0;font-family:var(--font-mono)">rpc.user.setActivity(payload)</dd>
+                  <dt style="color:var(--color-neutral-500)">Clear</dt>
+                  <dd style="margin:0;font-family:var(--font-mono)">rpc.user.clearActivity()</dd>
+                  <dt style="color:var(--color-neutral-500)">Retry</dt>
+                  <dd style="margin:0;font-family:var(--font-mono)">5 attempts, 10 s apart</dd>
+                  <dt style="color:var(--color-neutral-500)">Seek tolerance</dt>
+                  <dd style="margin:0;font-family:var(--font-mono)">2 s</dd>
+                </dl>
+                <p style="margin:0 0 6px;color:var(--color-neutral-300)">Payload, playing a track</p>
+                <pre style="margin:0 0 10px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--color-neutral-900);font:11px/1.6 var(--font-mono);color:var(--color-neutral-400);overflow-x:auto">{
+  type: 2,                          // Listening
+  details: prefix + track.title,    // "Listening to Ferrous"
+  state: artists.padEnd(2, ' '),    // Discord rejects &lt; 2 chars
+  largeImageKey: artworkUrl,        // or an asset key you uploaded
+  largeImageText: track.album,
+  startTimestamp: now - elapsed,    // trunc((Date.now()+500)/1000)
+  endTimestamp: startTimestamp + duration,
+  buttons: [{ label: 'Play in Timbre', url: trackUrl }],
+  instance: false
+}</pre>
+                <p style="margin:0 0 4px;color:var(--color-neutral-300)">The four rules that are easy to miss</p>
+                <ol style="margin:0;padding-left:18px">
+                  <li style="margin-bottom:5px"><b style="font-weight:500;color:var(--color-neutral-300)">Rate limit is 5 updates per 20 seconds.</b> tidal-hifi polls playback every 500 ms; pushing on each tick would be about 7,200 calls an hour. Dedupe: build a key from the whole payload with the two timestamps collapsed to <i>booleans</i> — excluding their shifting values but still keying on whether they are present — and skip the send when the key is unchanged.</li>
+                  <li style="margin-bottom:5px"><b style="font-weight:500;color:var(--color-neutral-300)">But a seek must still get through.</b> During steady playback <span style="font-family:var(--font-mono)">now − elapsed</span> is constant, so the dedupe key never changes; scrubbing shifts it. Track the last start separately and re-send when it moves more than 2&nbsp;s (<span style="font-family:var(--font-mono)">SEEK_TOLERANCE_SECONDS</span>), which ignores rounding jitter but catches a scrub.</li>
+                  <li style="margin-bottom:5px"><b style="font-weight:500;color:var(--color-neutral-300)">Omit timestamps until duration is real.</b> Mid-track-change a media element reports <span style="font-family:var(--font-mono)">NaN</span>; sending it paints a frozen 00:00 / 00:00 for the rest of the track. Gate on <span style="font-family:var(--font-mono)">duration &gt; 0</span>.</li>
+                  <li><b style="font-weight:500;color:var(--color-neutral-300)">Connect with retry, tear down in order.</b> The socket is absent whenever Discord isn't running — tidal-hifi retries 5 times, 10 seconds apart, rather than failing once. On disconnect, remove the event listeners <i>first</i>, then clear the activity, then destroy the client, then reset the dedupe key so reconnecting republishes. Clearing can throw if the connection already closed — catch it and carry on with teardown.</li>
+                </ol>
+                <p style="margin:10px 0 0">Paused and the toggle above off → <span style="font-family:var(--font-mono)">clearActivity()</span>. Paused with it on → idle text. Playing with “Keep audiobooks private” on → a fixed string instead of the title, so the shape of the payload never leaks the book.</p>
+              </div>
+            </details>
+          </div>
+
+          <h2 id="settings-storage" tabindex="-1" style="margin:0 0 10px;font-family:var(--font-heading);font-weight:500;font-size:15px;letter-spacing:-.01em;outline:none">Storage</h2>
+          <div style="max-width:560px;padding:16px;margin-bottom:34px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
+            <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:9px">
+              <div style="flex:1;font-size:13px">Offline cache</div>
+              <span style="font:12px/1 var(--font-num);color:var(--color-neutral-500)">{{ cacheHeld }}</span>
+            </div>
+            <div style="height:4px;border-radius:2px;background:var(--color-neutral-900);position:relative;margin-bottom:12px">
+              <span style="position:absolute;left:0;top:0;height:4px;border-radius:2px;background:var(--color-accent);width:{{ cachePct }}%"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:11px">
+              <input type="range" min="128" max="4096" step="128" value="{{ cacheMb }}" onInput="{{ setCacheMb }}" aria-label="Cache limit in megabytes" style="flex:1;accent-color:var(--color-accent);cursor:pointer">
+              <span style="flex:none;width:76px;text-align:right;font:12px/1 var(--font-num);color:var(--color-neutral-400)">{{ cacheMb }} MB</span>
+            </div>
+          </div>
+
+          <h2 id="settings-keyboard" tabindex="-1" style="margin:0 0 10px;font-family:var(--font-heading);font-weight:500;font-size:15px;letter-spacing:-.01em;outline:none">Keyboard</h2>
+          <dl style="max-width:560px;display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:0 0 10px;padding:16px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
+            <sc-for list="{{ shortcuts }}" as="k" hint-placeholder-count="10">
+              <dt style="font:12px/1.5 var(--font-mono);color:var(--color-neutral-300)">{{ k.k }}</dt>
+              <dd style="margin:0;font-size:12px;color:var(--color-neutral-500)">{{ k.v }}</dd>
+            </sc-for>
+          </dl>
+        </section>
+      </sc-if>
+
+    </main>
+  </div>
+
+  <footer data-bar="1" style="flex:none;display:flex;align-items:center;gap:16px;height:{{ playerH }};padding:0 12px;box-shadow:inset 0 .5px 0 var(--color-divider);z-index:35">
+    <div style="display:flex;align-items:center;gap:11px;width:{{ trackW }};min-width:0;flex:{{ trackFlex }}">
+      <div onClick="{{ openNp }}" style="width:44px;height:44px;flex:none;border-radius:6px;display:flex;align-items:center;justify-content:center;background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge);cursor:pointer">
+        <i class="bi bi-music-note-beamed" style="font-size:16px;color:var(--art-ink)"></i>
+      </div>
+      <div style="min-width:0;flex:1">
+        <div style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ nowTitle }}</div>
+        <div style="font-size:12px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ nowArtist }}</div>
+      </div>
+      <button onClick="{{ toggleFav }}" title="Favourite" style="width:30px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:{{ favFg }};cursor:pointer"><i class="{{ favIcon }}" style="font-size:16px"></i></button>
+    </div>
+
+    <div data-transport="1" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0">
+      <div style="display:flex;align-items:center;gap:4px">
+        <sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}">
+          <button onClick="{{ toggleShuffle }}" title="Shuffle" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:{{ shuffleFg }};cursor:pointer"><i class="bi bi-shuffle" style="font-size:16px"></i></button>
+        </sc-if>
+        <button onClick="{{ prev }}" title="Previous" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:var(--color-neutral-300);cursor:pointer"><i class="bi bi-rewind-fill" style="font-size:15px"></i></button>
+        <button onClick="{{ toggle }}" title="Play/pause" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:transparent;color:var(--color-text);cursor:pointer"><i class="{{ playIcon }}" style="font-size:16px"></i></button>
+        <button onClick="{{ next }}" title="Next" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:var(--color-neutral-300);cursor:pointer"><i class="bi bi-fast-forward-fill" style="font-size:15px"></i></button>
+        <sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}">
+          <button onClick="{{ toggleRepeat }}" title="{{ repeatTitle }}" style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:{{ repeatFg }};cursor:pointer"><i class="{{ repeatIcon }}" style="font-size:16px"></i></button>
+        </sc-if>
+      </div>
+      <div style="display:flex;align-items:center;gap:9px;width:100%;max-width:520px">
+        <sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}">
+          <span style="font:11px/1 var(--font-num);color:var(--color-neutral-500);min-width:32px">{{ elapsedLabel }}</span>
+        </sc-if>
+        <div onClick="{{ seek }}" style="flex:1;height:14px;display:flex;align-items:center;position:relative;cursor:pointer">
+          <span style="position:absolute;left:0;right:0;height:3px;border-radius:2px;background:var(--color-neutral-800)"></span>
+          <span style="position:absolute;left:0;height:3px;border-radius:2px;background:var(--color-accent);width:{{ progress }}%"></span>
+          <span style="position:absolute;width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 .5px 2px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.14);left:{{ progress }}%;margin-left:-4.5px"></span>
+        </div>
+        <sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}">
+          <span style="font:11px/1 var(--font-num);color:var(--color-neutral-500);min-width:32px">{{ totalLabel }}</span>
+        </sc-if>
+      </div>
+    </div>
+
+    <sc-if value="{{ wide }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;align-items:center;gap:4px;position:relative">
+        <div style="position:relative;margin-left:4px">
+          <button data-menu="1" onClick="{{ toggleSleep }}" title="Sleep timer" aria-label="Sleep timer" style="display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border:1px solid {{ sleepBd }};border-radius:var(--radius-sm);background:transparent;color:{{ sleepFg }};font:11px/1 var(--font-num);cursor:pointer"><i class="bi bi-moon" style="font-size:14px"></i>{{ sleepLabel }}</button>
+          <sc-if value="{{ sleepOpen }}" hint-placeholder-val="{{ false }}">
+            <div data-menu="1" style="position:absolute;right:0;bottom:38px;min-width:186px;padding:4px;background:var(--color-surface);border-radius:6px;box-shadow:var(--shadow-md);z-index:60;animation:fade .09s ease-out">
+              <div style="padding:5px 8px 4px;font-size:11px;font-weight:600;color:var(--color-neutral-500)">Sleep timer</div>
+              <sc-for list="{{ sleepOptions }}" as="so" hint-placeholder-count="6">
+                <button onClick="{{ so.go }}" style="display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border:0;border-radius:4px;background:{{ so.bg }};color:{{ so.fg }};font-size:13px;text-align:left;cursor:pointer">
+                  <i class="{{ so.icon }}" style="font-size:15px;width:15px"></i>{{ so.label }}
+                </button>
+              </sc-for>
+              <sc-if value="{{ sleepCustomOn }}" hint-placeholder-val="{{ false }}">
+                <form onSubmit="{{ setSleepCustom }}" style="display:flex;align-items:center;gap:6px;padding:7px 9px 5px">
+                  <input type="number" min="1" max="600" value="{{ sleepCustomVal }}" onInput="{{ onSleepCustom }}" aria-label="Minutes" style="width:70px;height:30px;padding:0 8px;border:0;border-radius:5px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font:13px/1 var(--font-num);outline:none">
+                  <span style="font-size:12px;color:var(--color-neutral-500)">min</span>
+                  <button type="submit" onClick="{{ setSleepCustom }}" style="margin-left:auto;padding:5px 12px;border:0;border-radius:5px;background:var(--color-accent);color:#fff;box-shadow:0 .5px 1px rgba(0,0,0,.3);font-size:12px;cursor:pointer">Set</button>
+                </form>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+        <span style="padding:2px 7px;border:1px solid var(--color-neutral-700);border-radius:4px;font:11px/1.6 var(--font-num);color:var(--color-neutral-400)">{{ nowFmt }}</span>
+        <div style="position:relative;margin-left:6px">
+          <button data-menu="1" onClick="{{ toggleVol }}" title="Volume" aria-label="Volume" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:{{ volBg }};color:{{ volFg }};cursor:pointer"><i class="{{ volIcon }}" style="font-size:16px"></i></button>
+          <sc-if value="{{ volOpen }}" hint-placeholder-val="{{ false }}">
+            <div data-menu="1" style="position:absolute;left:50%;bottom:40px;transform:translateX(-50%);width:38px;padding:12px 0 8px;display:flex;flex-direction:column;align-items:center;gap:8px;background:var(--color-surface);border-radius:999px;box-shadow:var(--shadow-md);z-index:60;animation:fade .09s ease-out">
+              <input type="range" min="0" max="100" value="{{ volume }}" onChange="{{ setVol }}" onInput="{{ setVol }}" aria-label="Volume" style="width:104px;height:18px;transform:rotate(-90deg);margin:43px -43px;accent-color:var(--color-accent);background:transparent;cursor:pointer">
+              <span style="font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ volume }}</span>
+            </div>
+          </sc-if>
+        </div>
+        <button data-menu="1" onClick="{{ toggleQueue }}" title="Queue" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:{{ queueBg }};color:{{ queueFg }};cursor:pointer"><i class="bi bi-list-ul" style="font-size:16px"></i></button>
+        <button onClick="{{ openNp }}" title="Now playing" style="width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:var(--color-neutral-400);cursor:pointer"><i class="bi bi-chevron-up" style="font-size:16px"></i></button>
+        <sc-if value="{{ queueOpen }}" hint-placeholder-val="{{ false }}">
+          <div data-menu="1" style="position:absolute;right:0;bottom:44px;width:330px;max-height:52vh;overflow:auto;padding:10px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-md);z-index:60;animation:fade .09s ease-out">
+            <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500);margin-bottom:8px">Up next</div>
+            <sc-for list="{{ queueRows }}" as="qr" hint-placeholder-count="5">
+              <div onClick="{{ qr.play }}" style="display:flex;align-items:center;gap:9px;padding:6px;border-radius:var(--radius-sm);border-top:1px solid var(--color-neutral-900);cursor:pointer;color:{{ qr.fg }}">
+                <i class="bi bi-list" style="font-size:14px;color:var(--color-neutral-700)"></i>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ qr.title }}</div>
+                  <div style="font-size:11px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ qr.artist }}</div>
+                </div>
+                <span style="font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ qr.dur }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+  </footer>
+
+  <sc-if value="{{ narrow }}" hint-placeholder-val="{{ false }}">
+    <nav style="flex:none;display:flex;align-items:stretch;height:56px;background:var(--color-bg);box-shadow:0 -1px 0 var(--color-neutral-800);z-index:34">
+      <sc-for list="{{ phoneTabs }}" as="p" hint-placeholder-count="4">
+        <button onClick="{{ p.go }}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:{{ p.fg }};font-size:11px;cursor:pointer">
+          <i class="{{ p.icon }}" style="font-size:20px"></i>{{ p.label }}
+        </button>
+      </sc-for>
+    </nav>
+  </sc-if>
+
+  <sc-if value="{{ searchOpen }}" hint-placeholder-val="{{ false }}">
+    <div data-menu="1" style="position:absolute;left:0;right:0;top:52px;bottom:0;z-index:50;background:var(--color-bg);overflow:auto;padding:18px 16px 90px;animation:fade .1s ease-out">
+      <div style="max-width:900px;margin:0 auto">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+          <span style="font-size:12px;color:var(--color-neutral-500)">Results for <span style="color:var(--color-text)">{{ q }}</span></span>
+          <div style="flex:1"></div>
+          <button onClick="{{ closeSearch }}" style="display:flex;align-items:center;gap:6px;padding:4px 10px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);font-size:12px;cursor:pointer"><i class="bi bi-x" style="font-size:12px"></i>Esc</button>
+        </div>
+        <sc-if value="{{ hasTop }}" hint-placeholder-val="{{ false }}">
+          <div onClick="{{ topResult.open }}" style="display:flex;gap:14px;align-items:center;padding:14px;margin-bottom:20px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:inset 2px 0 0 var(--color-accent),var(--shadow-sm);cursor:pointer">
+            <div style="width:62px;height:62px;flex:none;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)"><i class="bi bi-music-note-beamed" style="font-size:21px;color:var(--art-ink)"></i></div>
+            <div style="min-width:0">
+              <div style="font-size:11px;color:var(--color-accent-300);font-weight:500">{{ topResult.kind }}</div>
+              <div style="font-size:16px;margin:3px 0;font-family:var(--font-heading);font-weight:500">{{ topResult.title }}</div>
+              <div style="font-size:12px;color:var(--color-neutral-500)">{{ topResult.sub }}</div>
+            </div>
+          </div>
+        </sc-if>
+        <sc-for list="{{ searchGroups }}" as="g" hint-placeholder-count="2">
+          <div style="margin-bottom:22px">
+            <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500);margin-bottom:6px">{{ g.label }}</div>
+            <sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="4">
+              <div onClick="{{ r.open }}" style="display:flex;align-items:center;gap:11px;padding:7px 8px;border-top:1px solid var(--color-neutral-900);border-radius:var(--radius-sm);cursor:pointer">
+                <i class="{{ r.icon }}" style="font-size:15px;color:var(--color-neutral-500)"></i>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.title }}</div>
+                  <div style="font-size:11px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.sub }}</div>
+                </div>
+                <span style="flex:none;display:flex;align-items:center;gap:5px;padding:2px 7px;border-radius:999px;background:var(--color-neutral-900);font-size:11px;color:{{ r.badge.fg }}">
+                  <i class="{{ r.badge.icon }}" style="font-size:11px"></i>{{ r.badge.label }}
+                </span>
+                <span style="flex:none;width:62px;text-align:right;font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ r.meta }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </sc-for>
+        <sc-if value="{{ noResults }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:40px 12px;text-align:center;font-size:13px;color:var(--color-neutral-500)">Nothing matches that.</div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ npOpen }}" hint-placeholder-val="{{ false }}">
+    <div data-menu="1" style="position:absolute;left:0;right:0;top:0;bottom:0;z-index:55;background:var(--color-bg);overflow:auto;padding:22px 36px 100px;animation:fade .12s ease-out">
+      <button onClick="{{ closeNp }}" style="display:flex;align-items:center;gap:6px;margin-bottom:20px;padding:0;border:0;background:none;color:var(--color-neutral-500);font-size:12px;cursor:pointer"><i class="bi bi-chevron-down" style="font-size:14px"></i>Back to library</button>
+      <div style="width:100%;min-height:calc(100vh - 150px);display:grid;grid-template-columns:{{ npCols }};gap:5vw;align-items:center">
+        <div style="width:100%;aspect-ratio:1;max-height:calc(100vh - 190px);margin:0 auto;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge),0 1px 2px rgba(0,0,0,.18);">
+          <i class="bi bi-music-note-beamed" style="font-size:clamp(42px,5.6vw,83px);color:var(--art-ink)"></i>
+        </div>
+        <div style="min-width:0">
+          <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500)">Now playing</div>
+          <h2 style="margin:10px 0 6px;font-family:var(--font-heading);font-weight:500;font-size:clamp(40px,4.4vw,68px);line-height:1.02;letter-spacing:-.03em;text-wrap:pretty">{{ nowTitle }}</h2>
+          <div style="color:var(--color-neutral-400);font-size:17px">{{ nowArtist }}</div>
+          <div style="max-width:640px;margin-top:30px">
+            <div onClick="{{ seek }}" style="height:16px;display:flex;align-items:center;position:relative;cursor:pointer">
+              <span style="position:absolute;left:0;right:0;height:4px;border-radius:2px;background:var(--color-neutral-800)"></span>
+              <span style="position:absolute;left:0;height:4px;border-radius:2px;background:var(--color-accent);width:{{ progress }}%"></span>
+              <span style="position:absolute;width:11px;height:11px;border-radius:50%;background:#fff;box-shadow:0 .5px 2px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.14);left:{{ progress }}%;margin-left:-5.5px"></span>
+            </div>
+            <div style="display:flex;justify-content:space-between;margin-top:8px;font:12px/1 var(--font-num);color:var(--color-neutral-500)">
+              <span>{{ elapsedLabel }}</span><span>-{{ remainingLabel }}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;margin-top:16px">
+              <button onClick="{{ prev }}" title="Previous" style="width:38px;height:38px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:var(--color-neutral-300);cursor:pointer"><i class="bi bi-rewind-fill" style="font-size:17px"></i></button>
+              <button onClick="{{ toggle }}" title="Play/pause" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:transparent;color:var(--color-text);cursor:pointer"><i class="{{ playIcon }}" style="font-size:20px"></i></button>
+              <button onClick="{{ next }}" title="Next" style="width:38px;height:38px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:var(--color-neutral-300);cursor:pointer"><i class="bi bi-fast-forward-fill" style="font-size:17px"></i></button>
+            </div>
+          </div>
+          <button onClick="{{ toggleFileInfo }}" style="display:flex;align-items:center;gap:8px;margin-top:38px;padding:0;border:0;background:none;color:var(--color-neutral-500);font-size:11px;cursor:pointer">
+            <i class="{{ fileInfoIcon }}" style="font-size:12px"></i>File
+          </button>
+          <sc-if value="{{ fileInfoOpen }}" hint-placeholder-val="{{ false }}">
+            <dl style="display:grid;grid-template-columns:auto 1fr;gap:9px 22px;margin:14px 0 0;font-size:13px">
+              <sc-for list="{{ nowKv }}" as="k" hint-placeholder-count="5">
+                <dt style="color:var(--color-neutral-500)">{{ k.k }}</dt>
+                <dd style="margin:0;font:12px/1.5 var(--font-mono);overflow-wrap:anywhere">{{ k.v }}</dd>
+              </sc-for>
+            </dl>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ plPickOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closePlPick }}" style="position:absolute;inset:0;z-index:75;background:rgba(0,0,0,.28);display:flex;align-items:flex-start;justify-content:center;animation:fade .1s ease-out">
+      <div style="width:min(360px,88vw);padding:18px;background:var(--color-surface);border-radius:0 0 10px 10px;box-shadow:var(--shadow-lg);animation:sheet .22s cubic-bezier(.32,.72,0,1)">
+        <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500);margin-bottom:12px">Add to playlist</div>
+        <sc-for list="{{ plPickRows }}" as="pp" hint-placeholder-count="2">
+          <button onClick="{{ pp.go }}" style="display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:0 10px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--color-text);font-size:13px;text-align:left;cursor:pointer">
+            <i class="bi bi-music-note-list" style="font-size:16px;width:16px;color:var(--color-neutral-500)"></i><span style="flex:1">{{ pp.name }}</span>
+            <span style="font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ pp.n }}</span>
+          </button>
+        </sc-for>
+        <button onClick="{{ closePlPick }}" style="margin-top:12px;padding:6px 12px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-neutral-400);font-size:12px;cursor:pointer">Cancel</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ exportOpen }}" hint-placeholder-val="{{ false }}">
+    <div data-menu="1" data-sheet-wrap="export" style="position:absolute;left:0;right:0;top:0;bottom:0;z-index:78;background:rgba(0,0,0,.28);display:flex;align-items:flex-start;justify-content:center;animation:fade .1s ease-out">
+      <div data-sheet="export" style="width:min(620px,92vw);max-height:86vh;display:flex;flex-direction:column;padding:18px;background:var(--color-surface);border-radius:0 0 10px 10px;box-shadow:var(--shadow-lg);animation:sheet .22s cubic-bezier(.32,.72,0,1)">
+        <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px">
+          <h2 style="margin:0;font-family:var(--font-heading);font-weight:400;font-size:17px;letter-spacing:-.01em">Export library</h2>
+          <div style="flex:1"></div>
+          <button onClick="{{ closeExport }}" data-touch="1" style="padding:4px 10px;border:0;border-radius:5px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font-size:12px;cursor:pointer">Close</button>
+        </div>
+        <p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--color-neutral-500);text-wrap:pretty">Everything you pick is packed into one .zip and saved wherever your downloads go. A large export takes a while to build.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:18px;margin-bottom:8px">
+          <div>
+            <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500);margin-bottom:6px">Include</div>
+            <div data-seg="1" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--color-neutral-900);box-shadow:inset 0 0 0 .5px var(--color-divider)">
+              <sc-for list="{{ exportModes }}" as="em" hint-placeholder-count="2">
+                <button onClick="{{ em.go }}" style="padding:3px 12px;border:0;border-radius:5px;font-size:12px;font-weight:500;cursor:pointer;background:{{ em.bg }};color:{{ em.fg }};box-shadow:{{ em.ring }}">{{ em.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500);margin-bottom:6px">Audio</div>
+            <div data-seg="1" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--color-neutral-900);box-shadow:inset 0 0 0 .5px var(--color-divider)">
+              <sc-for list="{{ exportFmts }}" as="ef" hint-placeholder-count="2">
+                <button onClick="{{ ef.go }}" style="padding:3px 12px;border:0;border-radius:5px;font-size:12px;font-weight:500;cursor:pointer;background:{{ ef.bg }};color:{{ ef.fg }};box-shadow:{{ ef.ring }}">{{ ef.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+        <div style="flex:1;min-height:120px;overflow-y:auto;overflow-x:hidden">
+          <div style="display:flex;align-items:center;gap:6px;padding:10px 8px 4px">
+            <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500)">Music</div>
+            <div style="flex:1"></div>
+            <button onClick="{{ exportAllAlbums }}" style="padding:2px 7px;border:0;border-radius:4px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)">All</button>
+            <button onClick="{{ exportNoAlbums }}" style="padding:2px 7px;border:0;border-radius:4px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)">None</button>
+          </div>
+          <sc-for list="{{ exportAlbumRows }}" as="er" hint-placeholder-count="4">
+            <button onClick="{{ er.toggle }}" role="checkbox" aria-checked="{{ er.checked }}" style="display:flex;align-items:center;gap:11px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--color-text);text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+              <span style="width:15px;height:15px;flex:none;border-radius:4px;display:flex;align-items:center;justify-content:center;background:{{ er.boxBg }};box-shadow:{{ er.boxRing }}"><i class="bi bi-check2" style="font-size:11px;color:{{ er.checkFg }}"></i></span>
+              <span style="width:32px;height:32px;flex:none;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)"><i class="bi bi-music-note-beamed" style="font-size:13px;color:var(--art-ink)"></i></span>
+              <span style="flex:1;min-width:0">
+                <span style="display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ er.title }}</span>
+                <span style="display:block;font-size:12px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ er.sub }}</span>
+              </span>
+              <span style="flex:none;font:11px/1.4 var(--font-num);color:var(--color-neutral-500)">{{ er.meta }}</span>
+            </button>
+          </sc-for>
+          <div style="display:flex;align-items:center;gap:6px;padding:10px 8px 4px">
+            <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500)">Audiobooks</div>
+            <div style="flex:1"></div>
+            <button onClick="{{ exportAllBooks }}" style="padding:2px 7px;border:0;border-radius:4px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)">All</button>
+            <button onClick="{{ exportNoBooks }}" style="padding:2px 7px;border:0;border-radius:4px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)">None</button>
+          </div>
+          <sc-for list="{{ exportBookRows }}" as="br" hint-placeholder-count="4">
+            <button onClick="{{ br.toggle }}" role="checkbox" aria-checked="{{ br.checked }}" style="display:flex;align-items:center;gap:11px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--color-text);text-align:left;cursor:pointer" style-hover="background:var(--color-neutral-900)">
+              <span style="width:15px;height:15px;flex:none;border-radius:4px;display:flex;align-items:center;justify-content:center;background:{{ br.boxBg }};box-shadow:{{ br.boxRing }}"><i class="bi bi-check2" style="font-size:11px;color:{{ br.checkFg }}"></i></span>
+              <span style="width:32px;height:32px;flex:none;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)"><i class="bi bi-book" style="font-size:13px;color:var(--art-ink)"></i></span>
+              <span style="flex:1;min-width:0">
+                <span style="display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ br.title }}</span>
+                <span style="display:block;font-size:12px;color:var(--color-neutral-500);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ br.sub }}</span>
+              </span>
+              <span style="flex:none;font:11px/1.4 var(--font-num);color:var(--color-neutral-500)">{{ br.meta }}</span>
+            </button>
+          </sc-for>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--color-divider)">
+          <button onClick="{{ createExport }}" data-touch="1" style="flex:none;padding:8px 16px;border:0;border-radius:6px;background:{{ exportBtnBg }};color:{{ exportBtnFg }};box-shadow:0 .5px 1px rgba(0,0,0,.3);font-size:13px;font-weight:500;cursor:pointer">Create .zip</button>
+          <div style="min-width:0">
+            <div style="font-size:12px">{{ exportSummary }}</div>
+            <div style="font-size:11px;color:var(--color-neutral-500);text-wrap:pretty">{{ exportNote }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}">
+    <div data-menu="1" style="position:absolute;right:16px;bottom:96px;z-index:80;padding:9px 13px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-md);font-size:12px;animation:rise .14s ease-out">{{ toastMsg }}</div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:1320,&quot;height&quot;:860},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Dark&quot;,&quot;Paper&quot;],&quot;default&quot;:&quot;Dark&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Appearance&quot;},&quot;navModel&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Sidebar&quot;,&quot;Top bar&quot;],&quot;default&quot;:&quot;Sidebar&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Navigation&quot;},&quot;startView&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;music&quot;,&quot;books&quot;,&quot;artists&quot;,&quot;import&quot;,&quot;stats&quot;,&quot;settings&quot;],&quot;default&quot;:&quot;music&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Navigation&quot;},&quot;autoplay&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Demo&quot;}}">
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = {
+      view: p.startView || 'music', albumId: null, q: '', searchOpen: false,
+      playingId: null, playing: false, elapsed: 0, volume: 78,
+      shuffle: false, repeat: 'off', fav: {},
+      sort: 'Recent', w: 1280, toastMsg: '', toastOn: false,
+      theme: null, cacheMb: 512, lastfmOn: false, trackId: null,
+      trackWindow: 400, localPath: '/Users/you/Music',
+      exportOpen: false, exportMode: 'all', exportFmt: 'Original', exportSel: {},
+      pls: [
+        { id: 1, name: 'Favourites', virtual: true, ids: [1, 14, 27] },
+        { id: 2, name: 'Late shift', virtual: false, ids: [3, 8, 19, 22, 41] },
+        { id: 3, name: 'Kitchen', virtual: false, ids: [5, 12, 33] }
+      ], plId: 1, plPick: null
+    };
+    this.searchRef = React.createRef();
+  }
+
+  componentDidMount() {
+    // Measure the shell, not the window: inside a scaled or late-sized host frame
+    // window.innerWidth at mount time is not yet the width we are laid out at.
+    // Measure the shell, not the window: inside a scaled or late-sized host frame
+    // window.innerWidth at mount time is not the width we are laid out at.
+    // Read clientWidth on every callback rather than trusting the observer's first
+    // rect — that one can arrive at 0 before layout, and if the element never
+    // resizes afterwards no further callback ever corrects it.
+    const measure = (w) => { if (w > 0 && w !== this.state.w) this.setState({ w }); };
+    const read = () => {
+      const el = document.getElementById('shell');
+      measure(el && el.clientWidth ? el.clientWidth : window.innerWidth);
+    };
+    const shell = document.getElementById('shell');
+    if (shell && window.ResizeObserver) {
+      this._ro = new ResizeObserver(read);
+      this._ro.observe(shell);
+    }
+    window.addEventListener('resize', read);
+    this._onResize = read;
+    read();
+    requestAnimationFrame(read);
+    this._settle = setTimeout(read, 80);
+    this._tick = setInterval(() => {
+      if (!this.state.playing) return;
+      const t = this.now();
+      if (!t) return;
+      if (this.state.sleepLeft > 0) {
+        if (this.state.sleepLeft <= 1) { this.setState({ playing: false, sleepLeft: 0, sleepMins: 0 }); this.say('Sleep timer — paused'); return; }
+        this.setState(s => ({ sleepLeft: s.sleepLeft - 1 }));
+      }
+      if (this.state.elapsed + 1 >= t.dur) {
+        if (this.state.sleepChapter) { this.setState({ playing: false, sleepChapter: false }); this.say(t.bi != null ? 'End of chapter — paused' : 'End of song — paused'); return; }
+        if (this.state.autoplayOn === false) { this.setState({ playing: false, elapsed: t.dur }); return; }
+        this.next();
+      } else this.setState(s => ({ elapsed: s.elapsed + 1 }));
+    }, 1000);
+    this._onKey = (e) => {
+      const typing = e.target && /input|textarea/i.test(e.target.tagName || '');
+      if (e.key === '/' && !typing) { e.preventDefault(); const n = this.searchRef.current; if (n) n.focus(); }
+      else if (e.key === 'Escape') this.setState({ exportOpen: false, searchOpen: false, npOpen: false, queueOpen: false, settingsOpen: false, sortOpen: false, rowMenu: null });
+      else if (e.key === ' ' && !typing) { e.preventDefault(); this.toggle(); }
+      else if (typing) return;
+      else if (e.key === 'ArrowRight') { e.preventDefault(); this.next(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); this.prev(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); this.setState(s => ({ volume: Math.min(100, s.volume + 5) })); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); this.setState(s => ({ volume: Math.max(0, s.volume - 5) })); }
+      else if (e.key === 's' || e.key === 'S') this.setState(s => ({ shuffle: !s.shuffle }));
+      else if (e.key === 'r' || e.key === 'R') this.cycleRepeat();
+      else if (e.key === 'f' || e.key === 'F') { const t = this.now(); if (t) this.setState(s => ({ fav: { ...s.fav, [t.id]: !s.fav[t.id] } })); }
+      else if (e.key === 'q' || e.key === 'Q') this.setState(s => ({ queueOpen: !s.queueOpen }));
+      else if (e.key === 'n' || e.key === 'N') this.setState(s => ({ npOpen: !s.npOpen }));
+    };
+    document.addEventListener('keydown', this._onKey);
+    this._onDocClick = (e) => {
+      if (e.target && e.target.closest && e.target.closest('[data-menu]')) return;
+      const s = this.state;
+      if (s.sleepOpen || s.volOpen || s.queueOpen || s.settingsOpen || s.sortOpen || s.rowMenu != null)
+        this.setState({ sleepOpen: false, volOpen: false, queueOpen: false, settingsOpen: false, sortOpen: false, rowMenu: null, sleepCustom: false });
+    };
+    document.addEventListener('click', this._onDocClick);
+    if (this.props.autoplay !== false) this.play(this.D.tracks[0].id);
+  }
+
+  componentWillUnmount() {
+    clearInterval(this._tick);
+    clearTimeout(this._settle);
+    if (this._ro) this._ro.disconnect();
+    if (this._onResize) window.removeEventListener('resize', this._onResize);
+    document.removeEventListener('keydown', this._onKey);
+    document.removeEventListener('click', this._onDocClick);
+  }
+
+  /* ---------- data ---------- */
+  get D() {
+    if (this._D) return this._D;
+    const defs = [
+      ['Halide', 'Vaunt', 2019, 9, 'FLAC'], ['Slow Radio', 'Ansel Prieto', 2021, 11, 'FLAC'],
+      ['North Gate Sessions', 'Ivy Coker', 2017, 8, 'MP3 320'], ['Marginalia', 'Terrace Hymn', 2023, 12, 'FLAC'],
+      ['Blue Ledger', 'Nils Ottman', 2015, 10, 'ALAC'], ['Tape Weather', 'Kestrel Lane', 2020, 7, 'FLAC'],
+      ['Under Sodium', 'Petra Vance', 2022, 9, 'OPUS'], ['Quiet Machines', 'The Fennel Club', 2018, 10, 'MP3 256'],
+      ['Hollow Bell', 'Wren & Ash', 2024, 6, 'FLAC'], ['Second Weather', 'Odile Marsh', 2016, 11, 'FLAC'],
+      ['Longwave', 'Cadence Fell', 2013, 9, 'MP3 320'], ['Nightbus', 'Sable Moor', 2025, 8, 'FLAC']
+    ];
+    const pool = ['Ferrous', 'Low Tide Signal', 'Cold Open', 'Paper Anchor', 'Sodium Lamp', 'Half Measure',
+      'Winter Ferry', 'The Long Corridor', 'Static Garden', 'Nine Volt', 'Brittle Star', 'Grey Market',
+      'Sleeper Service', 'Nettle', 'Third Rail', 'Undertow', 'Blue Hour', 'Coastline Drift',
+      'Every Other Sunday', 'Salt Flats', 'Reception', 'Northbound', 'Ash Wednesday', 'Quiet Machines'];
+    let id = 0; const tracks = [];
+    const albums = defs.map((d, ai) => {
+      const [title, artist, year, n, fmt] = d;
+      const list = [];
+      for (let i = 0; i < n; i++) {
+        const dur = 148 + ((ai * 37 + i * 53) % 172);
+        const t = { id: ++id, n: i + 1, title: pool[(ai * 3 + i) % pool.length], artist, album: title, dur, fmt, ai, plays: (ai * 17 + i * 29) % 94 };
+        list.push(t); tracks.push(t);
+      }
+      return { id: ai, title, artist, year, fmt, n, tracks: list, addedDays: (ai * 11 + 2) % 96};
+    });
+    const bios = {
+      'Vaunt': 'A four-piece from the north coast who record onto tape in a converted lifeboat station. Halide was cut live over nine days and mixed by the band themselves.',
+      'Ansel Prieto': 'Guitarist and field recordist. His records are built from long single takes with the room left in — traffic, rain on the window, the chair creaking.',
+      'Ivy Coker': 'Songwriter working in a small register: one voice, one instrument, no chorus repeated twice. The North Gate Sessions were recorded in an afternoon.',
+      'Terrace Hymn': 'A studio project rather than a band — a rotating cast of players assembled around organ drones and close-mic\'d percussion.',
+      'Nils Ottman': 'Pianist and arranger. Blue Ledger is his most spacious record, written after a year spent transcribing other people\'s demos.',
+      'Kestrel Lane': 'Two siblings and a drum machine. Tape Weather is deliberately lo-fi: everything bounced through a broken four-track before mixdown.',
+      'Petra Vance': 'Producer whose work sits between club music and something quieter. Under Sodium was written on night buses and finished at home before dawn.',
+      'The Fennel Club': 'A loose collective of session players who release one record every few years, always in the same sleeve design.',
+      'Wren & Ash': 'A duo of voice and cello. Hollow Bell is six songs long by design — they stop when the idea does.',
+      'Odile Marsh': 'Composer for small ensembles. Second Weather was scored for strings and reel-to-reel and performed once before it was recorded.',
+      'Cadence Fell': 'A short-lived band with one record and a reputation built on live tapes traded between listeners.',
+      'Sable Moor': 'Nocturnal, patient electronic music. Nightbus is her first release since moving out of the city.'
+    };
+    const artists = albums.map((a, i) => ({
+      id: i, name: a.artist, 
+      bio: bios[a.artist] || '', albums: [a], tracks: a.tracks,
+      plays: 4200 - i * 313, since: a.year
+    }));
+    const bookDefs = [
+      ['The Salt Road', 'Marianne Cleve', 'Tom Ferris', 14, 32, 'A trader walks the old salt route from the coast to the interior, and finds the road has been keeping records of its own.'],
+      ['The Cartographer’s Wife', 'Ines Bardem', 'Lucy Ng', 18, 61, 'Two surveyors, one disputed border, and a marriage measured in the distance between their maps.'],
+      ['Every Quiet Thing', 'Rosa Whit', 'Rosa Whit', 11, 85, 'Essays on silence, written over a winter spent recording an empty house.'],
+      ['Cold Harbour', 'J. R. Malin', 'Sam Doyle', 16, 12, 'A wreck comes up in the estuary sixty years late, with the wrong cargo aboard.'],
+      ['Nightwatch on the Fens', 'Peter Oduya', 'Ade Kane', 12, 0, 'Twelve nights on a flood watch, and the slow discovery that the water is not the problem.'],
+      ['A Short History of Rope', 'Helen Vance', 'the author', 9, 100, 'Knots, cables and hawsers — how three twisted fibres carried the industrial age.']
+    ];
+    let bid = 10000;
+    const books = bookDefs.map((b, i) => {
+      const [title, author, narrator, n, pct, blurb] = b;
+      const chapters = [];
+      for (let c = 0; c < n; c++) {
+        chapters.push({
+          id: ++bid, n: c + 1, title: 'Chapter ' + (c + 1), artist: author, album: title,
+          dur: 1980 + ((i * 91 + c * 137) % 900), fmt: 'M4B', bi: i
+        });
+      }
+      const total = chapters.reduce((a, c) => a + c.dur, 0);
+      const done = Math.round(total * pct / 100);
+      return {
+        id: i, title, author, narrator, blurb, pct, chapters,
+        
+        lengthLabel: Math.floor(total / 3600) + 'h ' + String(Math.round(total % 3600 / 60)).padStart(2, '0') + 'm',
+        leftLabel: pct >= 100 ? 'Finished' : Math.floor((total - done) / 3600) + 'h ' + String(Math.round((total - done) % 3600 / 60)).padStart(2, '0') + 'm left',
+        atChapter: Math.max(0, Math.min(n - 1, Math.floor(n * pct / 100)))
+      };
+    });
+    /* The folders on disk are generated from the library itself, so "on disk" in
+       search and what the Local files browser shows can never drift apart. The
+       first five albums have their files present; the rest are library entries
+       whose files live elsewhere. Sizes come from real bitrate maths, not guesses. */
+    const MB_PER_SEC = { FLAC: 0.121, ALAC: 0.121, WAV: 0.176, OPUS: 0.016, MP3: 0.040 };
+    const local = {};
+    const localTrackIds = new Set();
+    const ROOT = '/Users/you/Music';
+    const fmtExt = (fmt) => fmt.split(' ')[0].toLowerCase();
+    const rate = (fmt) => {
+      const base = fmt.split(' ')[0].toUpperCase();
+      const kbps = parseInt(fmt.split(' ')[1], 10);
+      return base === 'MP3' && kbps ? kbps / 8 / 1024 : (MB_PER_SEC[base] || 0.04);
+    };
+    const mb = (n) => n >= 1024 ? (n / 1024).toFixed(1) + ' GB' : Math.round(n) + ' MB';
+    const present = albums.slice(0, 5);
+    present.forEach(a => {
+      const ext = fmtExt(a.fmt);
+      const folder = a.title + ' (' + a.year + ')';
+      const dir = ROOT + '/' + a.artist + '/' + folder;
+      local[dir] = a.tracks.map(t => {
+        localTrackIds.add(t.id);
+        return [String(t.n).padStart(2, '0') + ' ' + t.title + '.' + ext, ext, mb(t.dur * rate(a.fmt))];
+      }).concat([['cover.jpg', 'img', '412 KB']]);
+      const folderMb = a.tracks.reduce((n, t) => n + t.dur * rate(a.fmt), 0);
+      local[ROOT + '/' + a.artist] = [[folder, 'dir', mb(folderMb)]];
+    });
+    local[ROOT + '/Field recordings'] = [
+      ['harbour 06-14.wav', 'wav', '184 MB'], ['nightbus.wav', 'wav', '96 MB'], ['notes.txt', 'file', '2 KB']
+    ];
+    local[ROOT + '/Unsorted'] = [
+      ['track 01.mp3', 'mp3', '9.2 MB'], ['track 02.mp3', 'mp3', '8.8 MB'], ['ripped-2026-08-04.zip', 'file', '1.1 GB']
+    ];
+    local[ROOT] = present.map(a => [a.artist, 'dir', local[ROOT + '/' + a.artist][0][2]])
+      .concat([['Field recordings', 'dir', '280 MB'], ['Unsorted', 'dir', '1.1 GB'], ['playlist backup.m3u', 'file', '4 KB']]);
+    const bookTracks = books.flatMap(b => b.chapters);
+    this._D = { albums, tracks, artists, books, bookTracks, local, localTrackIds };
+    return this._D;
+  }
+
+  /* ---------- helpers ---------- */
+  styleEl() {
+    if (!this._css) {
+      this._css = document.getElementById('timbre-custom-css');
+      if (!this._css) {
+        this._css = document.createElement('style');
+        this._css.id = 'timbre-custom-css';
+        document.head.appendChild(this._css);
+      }
+    }
+    return this._css;
+  }
+  fmtTime(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  now() { const id = this.state.playingId; return this.D.tracks.find(t => t.id === id) || this.D.bookTracks.find(t => t.id === id) || null; }
+  say(msg) { this.setState({ toastMsg: msg, toastOn: true }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toastOn: false }), 2200); }
+  go(view) { this.setState({ view, searchOpen: false, npOpen: false, settingsOpen: false }); }
+  play(id) { this.setState({ playingId: id, playing: true, elapsed: 0 }); }
+  toggle() { if (!this.state.playingId) return this.play(this.D.tracks[0].id); this.setState(s => ({ playing: !s.playing })); }
+  step(d) {
+    const t = this.now(); if (!t) return;
+    const list = t.bi != null ? this.D.books[t.bi].chapters : this.D.albums[t.ai].tracks;
+    const i = list.findIndex(x => x.id === t.id);
+    const j = this.state.shuffle ? Math.floor(Math.random() * list.length) : (i + d + list.length) % list.length;
+    this.play(list[j].id);
+  }
+  next() { if (this.state.repeat === 'one') return this.setState({ elapsed: 0 }); this.step(1); }
+  prev() { if (this.state.elapsed > 3) return this.setState({ elapsed: 0 }); this.step(-1); }
+
+
+
+
+
+
+  cycleRepeat() {
+    const order = ['off', 'all', 'one'];
+    this.setState(s => {
+      const next = order[(order.indexOf(s.repeat) + 1) % 3];
+      this.say('Repeat ' + next);
+      return { repeat: next };
+    });
+  }
+
+  /* A scan is a job like any other: it reports the folder it is walking, and
+     a restart that catches it mid-flight leaves it interrupted with a Retry
+     rather than vanishing. */
+
+
+
+
+
+
+  navFor(id, active) {
+    return active
+      ? { bg: 'var(--color-accent-900)', fg: 'var(--color-accent-200)', mark: 'none', ico: 'currentColor' }
+      : { bg: 'transparent', fg: 'var(--color-neutral-400)', mark: 'none', ico: 'var(--color-accent)' };
+  }
+
+  renderVals() {
+    const s = this.state, D = this.D;
+    const narrow = s.w < 780;
+    const model = (this.props.navModel || 'Sidebar');
+    const sideNav = !narrow && model === 'Sidebar';
+    const topNav = !narrow && model === 'Top bar';
+    const t = this.now();
+    const chapterMode = ['books', 'book'].includes(s.view) || (t && t.bi != null);
+    const album = D.albums.find(a => a.id === s.albumId) || D.albums[0];
+
+    const browse = [
+      { id: 'music', label: 'Music', icon: 'bi bi-music-note-beamed', hint: D.albums.length },
+      { id: 'books', label: 'Audiobooks', icon: 'bi bi-headphones', hint: D.books.length },
+      { id: 'local', label: 'Local files', icon: 'bi bi-folder2-open', hint: '' }
+    ].map(b => {
+      const on = s.view === b.id || (b.id === 'music' && ['album', 'artists', 'artist'].includes(s.view)) || (b.id === 'books' && s.view === 'book');
+      const brand = b.id === 'music' || b.id === 'books';
+      return {
+        ...b, ...this.navFor(b.id, on), brand, plain: !brand,
+        brandChar: b.label.slice(0, 1), brandRest: b.label.slice(1),
+        go: () => this.go(b.id)
+      };
+    });
+
+    const settingsItems = [
+      { id: 'settings', label: 'Settings', icon: 'bi bi-gear', hint: '' }
+    ].map(m => ({ ...m, ...this.navFor(m.id, s.view === m.id), go: () => this.go(m.id) }));
+
+    const phoneTabs = [
+      { id: 'music', label: 'Music', icon: 'bi bi-music-note-beamed' },
+      { id: 'books', label: 'Books', icon: 'bi bi-book' },
+      { id: 'artists', label: 'Artists', icon: 'bi bi-mic' },
+      { id: 'local', label: 'Files', icon: 'bi bi-folder2-open' },
+      { id: 'search', label: 'Search', icon: 'bi bi-search' }
+    ].map(p => {
+      const on = p.id === 'search' ? s.searchOpen
+        : (s.view === p.id
+          || (p.id === 'music' && ['album', 'playlist', 'track'].includes(s.view))
+          || (p.id === 'books' && s.view === 'book')
+          || (p.id === 'artists' && s.view === 'artist'));
+      return {
+        ...p, fg: on ? 'var(--color-accent)' : 'var(--color-neutral-500)',
+        go: p.id === 'search' ? () => { const n = this.searchRef.current; if (n) n.focus(); } : () => this.go(p.id)
+      };
+    });
+
+    const albums = D.albums
+      .slice()
+      .sort((a, b) => s.sort === 'Title' ? a.title.localeCompare(b.title) : s.sort === 'Artist' ? a.artist.localeCompare(b.artist) : b.year - a.year)
+      .map(a => ({
+        ...a,
+        ring: t && t.ai === a.id ? '0 0 0 1px var(--color-accent-600)' : '0 0 0 1px var(--color-neutral-800)',
+        titleFg: t && t.ai === a.id ? 'var(--color-accent-300)' : 'var(--color-text)',
+        open: () => this.setState({ view: 'album', albumId: a.id, searchOpen: false }),
+        play: (e) => { e.stopPropagation(); this.play(a.tracks[0].id); }
+      }));
+
+    const tagStyle = (fmt) => fmt.startsWith('MP3') || fmt === 'OPUS'
+      ? { tagBd: 'var(--color-neutral-700)', tagFg: 'var(--color-neutral-400)' }
+      : { tagBd: 'var(--color-accent-700)', tagFg: 'var(--color-accent-300)' };
+
+    const mkRows = (list) => list.map(x => {
+      const on = t && t.id === x.id;
+      return {
+        num: on ? '▸' : x.n, title: x.title, fmt: x.fmt, dur: this.fmtTime(x.dur),
+        artist: x.artist, album: x.album, 
+        bg: on ? 'var(--color-accent-800)' : 'transparent',
+        fg: on ? 'var(--color-accent-300)' : 'var(--color-text)',
+        numFg: on ? 'var(--color-accent-300)' : 'var(--color-neutral-500)',
+        ...tagStyle(x.fmt), play: () => this.play(x.id),
+        menuOpen: s.rowMenu === x.id,
+        menuBg: s.rowMenu === x.id ? 'var(--color-neutral-800)' : 'transparent',
+        toggleMenu: (e) => { e.stopPropagation(); this.setState(st => ({ rowMenu: st.rowMenu === x.id ? null : x.id })); },
+        context: (e) => { e.preventDefault(); e.stopPropagation(); this.setState({ rowMenu: x.id }); },
+        actions: [
+          {
+            label: s.fav[x.id] ? 'Remove favourite' : 'Favourite',
+            icon: s.fav[x.id] ? 'bi bi-heart-fill' : 'bi bi-heart', sep: false,
+            fg: s.fav[x.id] ? 'var(--color-accent-300)' : 'var(--color-text)',
+            run: (e) => { e.stopPropagation(); this.setState(st => ({ fav: { ...st.fav, [x.id]: !st.fav[x.id] }, rowMenu: null })); this.say(s.fav[x.id] ? 'Removed from favourites' : 'Added to favourites'); }
+          },
+          { label: 'Add to queue', icon: 'bi bi-plus-square', fg: 'var(--color-text)', sep: false, run: (e) => { e.stopPropagation(); this.setState({ rowMenu: null }); this.say('“' + x.title + '” added to the queue'); } },
+          { label: 'Add to playlist…', icon: 'bi bi-music-note-list', fg: 'var(--color-text)', sep: false, run: (e) => { e.stopPropagation(); this.setState({ rowMenu: null, plPick: x.id }); } },
+          { label: 'Track info', icon: 'bi bi-info-circle', fg: 'var(--color-text)', sep: true, run: (e) => { e.stopPropagation(); this.setState({ rowMenu: null, npOpen: false, view: 'track', trackId: x.id }); } },
+          { label: 'Download ' + x.fmt.split(' ')[0].toLowerCase(), icon: 'bi bi-download', fg: 'var(--color-text)', sep: true, run: (e) => { e.stopPropagation(); this.setState({ rowMenu: null }); this.say('Downloading the original ' + x.fmt); } },
+          { label: 'Download as Opus 128k', icon: 'bi bi-arrow-clockwise', fg: 'var(--color-neutral-400)', sep: false, run: (e) => { e.stopPropagation(); this.setState({ rowMenu: null }); this.say('Transcoding to Opus 128k — watch Status'); } }
+        ]
+      };
+    });
+    const albumRows = mkRows(album.tracks);
+    const artist = D.artists.find(a => a.id === s.artistId) || D.artists[0];
+
+    const q = s.q.trim().toLowerCase();
+    const BADGE = {
+      disk:   { label: 'On disk',    icon: 'bi bi-folder-fill', fg: 'var(--color-accent-300)' },
+      lib:    { label: 'Library',    icon: 'bi bi-music-note-list', fg: 'var(--color-neutral-500)' },
+    };
+    let topResult = null, searchGroups = [];
+    if (q) {
+      const am = D.albums.filter(a => (a.title + ' ' + a.artist).toLowerCase().includes(q)).slice(0, 6);
+      const tm = D.tracks.filter(x => x.title.toLowerCase().includes(q)).slice(0, 8);
+      const onDisk = (x) => D.localTrackIds.has(x.id);
+      if (am[0]) topResult = { kind: 'Album', title: am[0].title, sub: am[0].artist + ' · ' + am[0].year + ' · ' + am[0].fmt, open: () => this.setState({ view: 'album', albumId: am[0].id, searchOpen: false, q: '' }) };
+      else if (tm[0]) topResult = { kind: 'Track', title: tm[0].title, sub: tm[0].artist + ' · ' + tm[0].album, open: () => { this.play(tm[0].id); this.setState({ searchOpen: false }); } };
+      const libRows = tm.map(x => ({
+        title: x.title, sub: x.artist + ' · ' + x.album, meta: this.fmtTime(x.dur),
+        icon: 'bi bi-music-note', badge: onDisk(x) ? BADGE.disk : BADGE.lib,
+        open: () => { this.play(x.id); this.setState({ searchOpen: false }); }
+      })).concat(am.map(a => ({
+        title: a.title, sub: a.artist + ' · ' + a.year, meta: a.n + ' tracks',
+        icon: 'bi bi-music-note-beamed',
+        badge: a.tracks.every(onDisk) ? BADGE.disk : BADGE.lib,
+        open: () => this.setState({ view: 'album', albumId: a.id, searchOpen: false, q: '' })
+      })));
+      if (libRows.length) searchGroups.push({ label: 'In your library', rows: libRows });
+    }
+
+    const dur = t ? t.dur : 1;
+
+    return {
+      theme: s.theme || (this.props.theme === 'Paper' ? 'Paper' : 'Dark'),
+      narrow, wide: !narrow, narrowFlag: narrow ? '1' : '0', sideNav, topNav,
+      isMusic: s.view === 'music', isAlbum: s.view === 'album',
+      isArtist: s.view === 'artist', isSettings: s.view === 'settings',
+      noResults: !!s.q.trim() && !searchGroups.length, isAlbum: s.view === 'album', isSettings: s.view === 'settings',
+      isArtists: s.view === 'artists', isArtist: s.view === 'artist',
+      artistCards: D.artists.map(a => ({
+        name: a.name,  meta: a.albums.length + (a.albums.length === 1 ? ' album · ' : ' albums · ') + a.tracks.length + ' tracks',
+        ring: t && t.artist === a.name ? '0 0 0 2px var(--color-accent-600)' : '0 0 0 1px var(--color-neutral-800)',
+        open: () => this.setState({ view: 'artist', artistId: a.id, searchOpen: false })
+      })),
+      artist: {
+        name: artist.name,  bio: artist.bio,
+        meta: artist.plays.toLocaleString() + ' plays · ' + artist.tracks.length + ' tracks',
+        play: () => this.play(artist.tracks[0].id),
+        shuffle: () => { this.setState({ shuffle: true }); this.play(artist.tracks[Math.floor(Math.random() * artist.tracks.length)].id); },
+        albums: artist.albums.map(a => ({
+          title: a.title, year: a.year,  meta: a.n + ' tracks · ' + a.fmt,
+          open: () => this.setState({ view: 'album', albumId: a.id })
+        }))
+      },
+      artistRows: mkRows(artist.tracks.slice(0, 5)),
+      isBooks: s.view === 'books', isBook: s.view === 'book',
+      goBooks: () => this.go('books'),
+      bookCards: D.books.map(b => ({
+        title: b.title, author: b.author,  pct: b.pct,
+        meta: b.pct >= 100 ? 'Finished' : b.pct > 0 ? b.leftLabel : b.lengthLabel,
+        barFg: b.pct >= 100 ? 'var(--color-neutral-600)' : 'var(--color-accent)',
+        open: () => this.setState({ view: 'book', bookId: b.id, searchOpen: false })
+      })),
+      current: (() => {
+        const b = D.books.find(x => x.pct > 0 && x.pct < 100) || D.books[0];
+        const ch = b.chapters[b.atChapter];
+        return {
+          title: b.title, author: b.author, narrator: b.narrator, 
+          pct: b.pct, left: b.leftLabel, chapter: 'Chapter ' + ch.n + ' of ' + b.chapters.length,
+          resume: () => this.play(ch.id),
+          open: () => this.setState({ view: 'book', bookId: b.id })
+        };
+      })(),
+      book: (() => {
+        const b = D.books.find(x => x.id === s.bookId) || D.books[0];
+        const t2 = this.now();
+        return {
+          title: b.title, author: b.author, narrator: b.narrator, blurb: b.blurb,
+           pct: b.pct, left: b.leftLabel,
+          meta: b.lengthLabel + ' · ' + b.chapters.length + ' chapters · M4B 64k',
+          resumeLabel: b.pct >= 100 ? 'Play again' : b.pct > 0 ? 'Resume' : 'Start listening',
+          resume: () => this.play(b.chapters[b.atChapter].id),
+          chapters: b.chapters.map(c => {
+            const on = t2 && t2.id === c.id;
+            const past = c.n - 1 < b.atChapter;
+            return {
+              n: c.n, title: c.title, dur: this.fmtTime(c.dur),
+              bg: on ? 'var(--color-accent-900)' : 'transparent',
+              fg: on ? 'var(--color-accent-200)' : past ? 'var(--color-neutral-500)' : 'var(--color-text)',
+              icon: on ? 'bi bi-volume-up-fill' : past ? 'bi bi-check' : 'bi bi-play-fill',
+              play: () => this.play(c.id)
+            };
+          })
+        };
+      })(),
+      isPlaylist: s.view === 'playlist',
+      playlistItems: s.pls.map(p => ({
+        name: p.name, n: p.ids.length,
+        icon: p.virtual ? 'bi bi-heart-fill' : 'bi bi-music-note-list',
+        ...this.navFor('pl' + p.id, s.view === 'playlist' && s.plId === p.id),
+        go: () => this.setState({ view: 'playlist', plId: p.id, searchOpen: false })
+      })),
+      newPlaylist: () => {
+        const id = Math.max(0, ...s.pls.map(p => p.id)) + 1;
+        this.setState({ pls: s.pls.concat([{ id, name: 'Playlist ' + id, virtual: false, ids: [] }]), view: 'playlist', plId: id });
+        this.say('Playlist created');
+      },
+      playlist: (() => {
+        const p = s.pls.find(x => x.id === s.plId) || s.pls[0];
+        const list = p.ids.map(id => D.tracks.find(x => x.id === id)).filter(Boolean);
+        return {
+          name: p.name, virtual: p.virtual,
+          meta: list.length + (list.length === 1 ? ' track' : ' tracks') + (p.virtual ? ' · maintained automatically' : ''),
+          empty: list.length === 0, notVirtual: !p.virtual,
+          rows: mkRows(list).map((r, i) => ({ ...r, num: r.num === '▸' ? '▸' : i + 1 })),
+          play: () => list[0] && this.play(list[0].id),
+          remove: () => { this.setState({ pls: s.pls.filter(x => x.id !== p.id), view: 'music' }); this.say('Playlist deleted — files untouched'); }
+        };
+      })(),
+      plPickOpen: s.plPick != null,
+      plPickRows: s.pls.filter(p => !p.virtual).map(p => ({
+        name: p.name, n: p.ids.length,
+        go: () => {
+          const tid = s.plPick;
+          this.setState({ pls: s.pls.map(x => x.id === p.id && !x.ids.includes(tid) ? { ...x, ids: x.ids.concat([tid]) } : x), plPick: null });
+          this.say('Added to ' + p.name);
+        }
+      })),
+      closePlPick: () => this.setState({ plPick: null }),
+      goArtists: () => this.go('artists'),
+      openArtistOfAlbum: () => { const a = D.artists.find(x => x.name === album.artist); this.setState({ view: 'artist', artistId: a ? a.id : 0 }); },
+      cssDraft: s.cssDraft == null ? '/* Injected into this page only, and kept on this device. Try:\n\n#shell[data-theme] { --color-accent: #7cc6a6; }\n*/\n' : s.cssDraft,
+      cssApplied: !!s.cssOn, cssDirty: (s.cssDraft || '') !== (s.cssLive || ''),
+      onCss: (e) => this.setState({ cssDraft: e.target.value }),
+      applyCss: () => {
+        const css = this.state.cssDraft == null ? '' : this.state.cssDraft;
+        this.styleEl().textContent = css;
+        this.setState({ cssOn: !!css.trim(), cssLive: css });
+        this.say('Custom CSS applied — this session only');
+      },
+      resetCss: () => { this.styleEl().textContent = ''; this.setState({ cssOn: false, cssDraft: '', cssLive: '' }); this.say('Custom CSS cleared'); },
+      outputs: ['System default', 'Built-in speakers', 'Living room (Chromecast)', 'USB DAC — Topping E30', 'Bluetooth — WH-1000XM4'].map(o => {
+        const on = (s.output || 'System default') === o;
+        return {
+          label: o, icon: on ? 'bi bi-check' : 'bi bi-volume-up',
+          bg: on ? 'var(--color-accent-800)' : 'transparent',
+          fg: on ? 'var(--color-accent-300)' : 'var(--color-text)',
+          go: () => { this.setState({ output: o }); this.say('Output: ' + o); }
+        };
+      }),
+      autoplayKnob: (s.autoplayOn == null ? true : s.autoplayOn) ? 'flex-end' : 'flex-start',
+      autoplayTrack: (s.autoplayOn == null ? true : s.autoplayOn) ? 'var(--color-accent)' : 'var(--color-neutral-700)',
+      autoplayLabel: (s.autoplayOn == null ? true : s.autoplayOn) ? 'On — keeps playing through the album or book' : 'Off — stops at the end of each track',
+      toggleAutoplay: () => this.setState(st => ({ autoplayOn: !(st.autoplayOn == null ? true : st.autoplayOn) })),
+      discordKnob: s.discordOn ? 'flex-end' : 'flex-start',
+      discordTrack: s.discordOn ? 'var(--color-accent)' : 'var(--color-neutral-700)',
+      discordState: s.discordOn ? 'connected as lutra#0771' : 'not connected',
+      discordStateFg: s.discordOn ? 'var(--color-accent-300)' : 'var(--color-neutral-500)',
+      discordPreview: s.discordOn ? (t ? 'Listening to ' + t.title + ' — ' + t.artist : 'Listening to Timbre') : 'Nothing is shared',
+      toggleDiscord: () => { this.setState(st => ({ discordOn: !st.discordOn })); this.say(s.discordOn ? 'Discord disconnected' : 'Discord rich presence connected'); },
+      discordHideKnob: s.discordHideBooks ? 'flex-end' : 'flex-start',
+      discordHideTrack: s.discordHideBooks ? 'var(--color-accent)' : 'var(--color-neutral-700)',
+      toggleDiscordHide: () => this.setState(st => ({ discordHideBooks: !st.discordHideBooks })),
+      shortcuts: [
+        { k: '/', v: 'Focus the search field' },
+        { k: 'Space', v: 'Play or pause' },
+        { k: '← →', v: 'Previous / next track' },
+        { k: '↑ ↓', v: 'Volume by 5' },
+        { k: 'S', v: 'Shuffle' },
+        { k: 'R', v: 'Repeat' },
+        { k: 'F', v: 'Favourite what is playing' },
+        { k: 'Q', v: 'Queue' },
+        { k: 'N', v: 'Now playing' },
+        { k: 'Esc', v: 'Close menus and overlays' }
+      ],
+      browseItems: browse, browseTabs: browse, phoneTabs, showPhonePlaylists: narrow && (s.musicTab || 'Albums') === 'Albums',
+      settingsItems, settingsOpen: !!s.settingsOpen,
+      toggleSettings: () => this.setState(st => ({ settingsOpen: !st.settingsOpen })),
+      settingsBg: s.view === 'settings' ? 'var(--color-accent-900)' : 'transparent',
+      settingsFg: s.view === 'settings' || s.settingsOpen ? 'var(--color-accent-200)' : 'var(--color-neutral-500)',
+      manageOpen: s.manageOpen, toggleManage: () => this.setState(st => ({ manageOpen: !st.manageOpen })),
+      goMusic: (e) => { if (e && e.preventDefault) e.preventDefault(); this.go('music'); },
+
+      albums, albumCount: D.albums.length, trackCount: D.tracks.length,
+      sort: s.sort, sortOpen: !!s.sortOpen,
+      toggleSort: () => this.setState(st => ({ sortOpen: !st.sortOpen })),
+      sorts: ['Recent', 'Title', 'Artist'].map(k => ({
+        label: k, check: s.sort === k ? 'bi bi-check2' : '',
+        go: () => this.setState({ sort: k, sortOpen: false })
+      })),
+      album: {
+        title: album.title, artist: album.artist, 
+        meta: album.year + ' · ' + album.n + ' tracks · ' + album.fmt,
+        play: () => this.play(album.tracks[0].id),
+        shuffle: () => { this.setState({ shuffle: true }); this.play(album.tracks[Math.floor(Math.random() * album.n)].id); }
+      },
+      albumRows, tableOverflow: s.rowMenu ? 'visible' : 'auto',
+      musicTabs: ['Albums', 'Tracks', 'Artists'].map(k => {
+        const on = k === 'Artists' ? s.view === 'artists' : s.view === 'music' && (s.musicTab || 'Albums') === k;
+        return {
+          label: k,
+          bg: on ? 'var(--bezel)' : 'transparent',
+          fg: on ? 'var(--color-text)' : 'var(--color-neutral-500)',
+          ring: on ? 'var(--bezel-shadow)' : 'none',
+          go: () => k === 'Artists' ? this.setState({ view: 'artists' }) : this.setState({ view: 'music', musicTab: k })
+        };
+      }),
+      showAlbums: (s.musicTab || 'Albums') === 'Albums',
+      showTracks: (s.musicTab || 'Albums') === 'Tracks',
+      allTrackRows: mkRows(D.tracks.slice().sort((a, b) =>
+        s.sort === 'Title' ? a.title.localeCompare(b.title)
+          : s.sort === 'Artist' ? a.artist.localeCompare(b.artist) || a.n - b.n
+            : (D.albums[b.ai].year - D.albums[a.ai].year) || a.n - b.n
+      )).map((r, i) => ({ ...r, num: r.num === '▸' ? '▸' : i + 1 })).slice(0, s.trackWindow),
+
+
+      shelves: [
+        {
+          title: 'Recently added',
+          items: D.albums.slice().sort((a, b) => a.addedDays - b.addedDays).slice(0, 6).map(a => ({
+            title: a.title, 
+            meta: a.artist,
+            open: () => this.setState({ view: 'album', albumId: a.id })
+          }))
+        },
+        {
+          title: 'Most played',
+          items: D.albums.slice().sort((a, b) =>
+            b.tracks.reduce((n, t) => n + t.plays, 0) - a.tracks.reduce((n, t) => n + t.plays, 0)
+          ).slice(0, 6).map(a => ({
+            title: a.title, 
+            meta: a.artist,
+            open: () => this.setState({ view: 'album', albumId: a.id })
+          }))
+        }
+      ],
+
+      /* Upstream draws a 400-row window and puts the rest behind one button —
+         a full table per repaint was seconds of frozen page on a real
+         library. At this fixture's size the button simply never appears. */
+      tracksMore: D.tracks.length > s.trackWindow,
+      tracksMoreLabel: 'Show ' + Math.min(400, D.tracks.length - s.trackWindow) + ' more of ' + (D.tracks.length - s.trackWindow) + ' remaining',
+      showMoreTracks: () => this.setState(st => ({ trackWindow: st.trackWindow + 400 })),
+
+
+      ...(() => {
+        const hm = (sec) => {
+          const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+          return h ? h + 'h ' + m + 'm' : m + 'm';
+        };
+        const pick = (s.exportMode || 'all') === 'pick';
+        const albumRows = D.albums.map(a => ({
+          kind: 'album', key: 'a:' + a.id, title: a.title, sub: a.artist + ' · ' + a.year,
+          meta: a.n + ' tracks', items: a.n, secs: a.tracks.reduce((n, t) => n + t.dur, 0)
+        }));
+        const bookRows = D.books.map(b => ({
+          kind: 'book', key: 'b:' + b.id, title: b.title, sub: b.author + ' · read by ' + b.narrator,
+          meta: b.chapters.length + ' chapters', items: b.chapters.length,
+          secs: b.chapters.reduce((n, c) => n + c.dur, 0)
+        }));
+        const every = albumRows.concat(bookRows);
+        const chosen = pick ? every.filter(r => s.exportSel[r.key]) : every;
+        const nAlb = chosen.filter(r => r.kind === 'album').length;
+        const nBk = chosen.length - nAlb;
+        const items = chosen.reduce((n, r) => n + r.items, 0);
+        const secs = chosen.reduce((n, r) => n + r.secs, 0);
+        const parts = [];
+        if (nAlb) parts.push(nAlb + (nAlb === 1 ? ' album' : ' albums'));
+        if (nBk) parts.push(nBk + (nBk === 1 ? ' audiobook' : ' audiobooks'));
+        const seg = (labels, cur, key) => labels.map(label => {
+          const on = cur === label;
+          return {
+            label,
+            bg: on ? 'var(--bezel)' : 'transparent',
+            fg: on ? 'var(--color-text)' : 'var(--color-neutral-500)',
+            ring: on ? 'var(--bezel-shadow)' : 'none',
+            go: () => this.setState({ [key]: label === 'Everything' ? 'all' : label === 'Choose items' ? 'pick' : label })
+          };
+        });
+        const row = (r) => {
+          const on = !pick || !!s.exportSel[r.key];
+          return {
+            ...r, checked: on,
+            boxBg: on ? 'var(--color-accent)' : 'var(--bezel)',
+            boxRing: on ? '0 .5px 1px rgba(0,0,0,.3)' : 'var(--bezel-shadow)',
+            checkFg: on ? '#fff' : 'transparent',
+            // unchecking while on "Everything" means "all but this one"
+            toggle: () => {
+              if (!pick) {
+                const n = {};
+                every.forEach(x => { if (x.key !== r.key) n[x.key] = true; });
+                return this.setState({ exportMode: 'pick', exportSel: n });
+              }
+              this.setState(st => ({ exportSel: { ...st.exportSel, [r.key]: !st.exportSel[r.key] } }));
+            }
+          };
+        };
+        const setAll = (list, v) => () => this.setState(st => {
+          const n = pick ? { ...st.exportSel } : {};
+          if (!pick) every.forEach(x => { n[x.key] = true; });
+          list.forEach(r => { if (v) n[r.key] = true; else delete n[r.key]; });
+          return { exportMode: 'pick', exportSel: n };
+        });
+        return {
+          exportOpen: !!s.exportOpen,
+          openExport: () => this.setState({ exportOpen: true, settingsOpen: false }),
+          closeExport: () => this.setState({ exportOpen: false }),
+          exportModes: seg(['Everything', 'Choose items'], pick ? 'Choose items' : 'Everything', 'exportMode'),
+          exportFmts: seg(['Original', 'MP3 320', 'Opus 128'], s.exportFmt || 'Original', 'exportFmt'),
+          exportAlbumRows: albumRows.map(row),
+          exportBookRows: bookRows.map(row),
+          exportAllAlbums: setAll(albumRows, true), exportNoAlbums: setAll(albumRows, false),
+          exportAllBooks: setAll(bookRows, true), exportNoBooks: setAll(bookRows, false),
+          exportSummary: chosen.length
+            ? parts.join(' · ') + ' · ' + items + ' files · ' + hm(secs)
+            : 'Nothing chosen yet',
+          exportNote: (s.exportFmt || 'Original') === 'Original'
+            ? 'Files are copied exactly as they sit on disk — no re-encoding, so lossless stays lossless.'
+            : 'Re-encoded to ' + s.exportFmt + ' before packing, which takes longer and is lossy.',
+          exportBtnBg: chosen.length ? 'var(--color-accent)' : 'var(--bezel)',
+          exportBtnFg: chosen.length ? '#fff' : 'var(--color-neutral-500)',
+          createExport: () => {
+            if (!chosen.length) return this.say('Choose at least one album or audiobook');
+            const fmt = s.exportFmt || 'Original';
+            const stem = !pick ? 'Library' : chosen.length === 1 ? chosen[0].title : chosen.length + ' items';
+            const name = stem + ' (' + fmt + ').zip';
+            this.setState({ exportOpen: false });
+            this.say('Packing ' + name + ' — your browser takes it from there');
+          }
+        };
+      })(),
+
+
+
+      isLocal: s.view === 'local',
+      ...(() => {
+        const path = s.localPath || '/Users/you/Music';
+        const root = '/Users/you/Music';
+        const audio = { flac: 1, wav: 1, mp3: 1, m4a: 1, opus: 1, aac: 1 };
+        const icon = (k) => k === 'dir' ? 'bi bi-folder-fill' : k === 'img' ? 'bi bi-image'
+          : audio[k] ? 'bi bi-music-note' : 'bi bi-file-earmark';
+        const rows = (D.local[path] || []).map(([name, kind, size]) => {
+          const child = path + '/' + name;
+          const isDir = kind === 'dir';
+          const playable = !!audio[kind];
+          return {
+            name, size,
+            kind: isDir ? 'Folder' : (name.includes('.') ? name.split('.').pop() : kind).toUpperCase(),
+            icon: icon(kind),
+            ico: isDir ? 'var(--color-accent)' : playable ? 'var(--color-neutral-400)' : 'var(--color-neutral-500)',
+            fg: isDir || playable ? 'var(--color-text)' : 'var(--color-neutral-500)',
+            chev: isDir ? 'bi bi-chevron-right' : '',
+            open: () => {
+              if (isDir) return this.setState({ localPath: D.local[child] ? child : path });
+              if (playable) return this.say('Playing ' + name + ' from disk');
+              this.say(name + ' is not audio Timbre can play');
+            }
+          };
+        });
+        const parts = path.replace(root, '').split('/').filter(Boolean);
+        const crumbs = [{ label: 'Music', p: root }]
+          .concat(parts.map((seg, i) => ({ label: seg, p: root + '/' + parts.slice(0, i + 1).join('/') })))
+          .map((c, i, arr) => ({
+            label: c.label,
+            fg: i === arr.length - 1 ? 'var(--color-text)' : 'var(--color-neutral-500)',
+            sep: i < arr.length - 1,
+            go: () => this.setState({ localPath: c.p })
+          }));
+        const folders = Object.keys(D.local).sort().map(p => ({
+          label: p === root ? 'Music' : p.split('/').pop(),
+          n: (D.local[p] || []).length,
+          indent: (p.replace(root, '').split('/').filter(Boolean).length * 12 + 7) + 'px',
+          ...this.navFor('local' + p, path === p),
+          icoFg: path === p ? 'var(--color-accent-200)' : 'var(--color-neutral-500)',
+          nFg: path === p ? 'var(--color-accent-200)' : 'var(--color-neutral-500)',
+          go: () => this.setState({ localPath: p })
+        }));
+        const audioHere = (D.local[path] || []).filter(r => audio[r[1]]).length;
+        return {
+          localRows: rows, localCrumbs: crumbs, localFolders: folders,
+          localCols: narrow ? '1fr' : '212px 1fr',
+          localPathLabel: path,
+          localCount: (D.local[path] || []).length + ' items'
+            + (audioHere ? ' · ' + audioHere + ' playable' : ''),
+          localEmpty: (D.local[path] || []).length === 0,
+          chooseFolder: () => this.say('A folder picker opens here — Timbre only reads what you point it at'),
+          addFolder: () => this.say(audioHere
+            ? 'Adding ' + audioHere + (audioHere === 1 ? ' file' : ' files') + ' from this folder to the library'
+            : 'Nothing playable in this folder')
+        };
+      })(),
+      isTrack: s.view === 'track',
+      trackBack: () => this.setState({ view: 'music' }),
+      trackBackLabel: 'Music',
+      tp: (() => {
+        const t = D.tracks.find(x => x.id === s.trackId) || D.tracks[0];
+        const al = D.albums[t.ai] || {};
+        const lossy = /^(MP3|OPUS|AAC)/i.test(t.fmt);
+        const flac = /^(FLAC|ALAC)/i.test(t.fmt);
+        return {
+          title: t.title,
+          sub: t.artist + ' · ' + (al.title || '') + (al.year ? ' · ' + al.year : ''),
+          cards: [
+            { k: 'Plays', v: String(t.plays != null ? t.plays : 0), sub: 'since it was added' },
+            { k: 'Length', v: this.fmtTime(t.dur), sub: t.fmt.split(' ')[0].toLowerCase() },
+            { k: 'Format', v: t.fmt.split(' ')[0], sub: t.fmt.split(' ').slice(1).join(' ') || '—' },
+            { k: 'Lossless', v: flac ? 'yes' : 'no', sub: flac ? 'from what arrived' : 'lossy encoder' }
+          ],
+          fields: [
+            { k: 'Path', v: '/media/library/' + t.artist + '/' + (al.title || '') + '/' + String(t.n).padStart(2, '0') + ' - ' + t.title + '.' + t.fmt.split(' ')[0].toLowerCase() },
+            { k: 'Format', v: t.fmt },
+            { k: 'Duration', v: this.fmtTime(t.dur) },
+            { k: 'Track', v: String(t.n) + ' of ' + (al.tracks ? al.tracks.length : '—') },
+            { k: 'Album', v: (al.title || '—') + (al.year ? ' (' + al.year + ')' : '') },
+            { k: 'Artist', v: t.artist }
+          ]
+        };
+      })(),
+
+      settingsJumps: ['Appearance', 'Sound output', 'Last.fm', 'Discord', 'Storage', 'Keyboard'].map(label => ({
+        label,
+        go: () => {
+          const key = label.toLowerCase().split(' ')[0].replace('last.fm', 'connections');
+          const el = document.getElementById('settings-' + key);
+          if (!el) return;
+          const sc = el.closest('main');
+          if (sc) sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 14;
+          el.focus({ preventScroll: true });
+        }
+      })),
+      themeChoices: ['Dark', 'Paper'].map(k => {
+        const on = (s.theme || (this.props.theme === 'Paper' ? 'Paper' : 'Dark')) === k;
+        return {
+          label: k, bg: on ? 'var(--bezel)' : 'transparent',
+          fg: on ? 'var(--color-text)' : 'var(--color-neutral-500)',
+          ring: on ? 'var(--bezel-shadow)' : 'none',
+          go: () => {
+            this.setState({ theme: k });
+            try { localStorage.setItem('muscal_theme', k); } catch (e) { /* private mode */ }
+          }
+        };
+      }),
+
+      lastfmState: s.lastfmOn ? 'Connected — scrobbling as lutralutra' : 'Not connected.',
+      lastfmIconFg: s.lastfmOn ? 'var(--color-accent-400)' : 'var(--color-neutral-500)',
+      lastfmBtn: s.lastfmOn ? 'Disconnect' : 'Connect',
+      lastfmBtnBg: s.lastfmOn ? 'var(--bezel)' : 'var(--color-accent)',
+      lastfmBtnFg: s.lastfmOn ? 'var(--color-text)' : '#fff',
+      lastfmBtnRing: s.lastfmOn ? 'var(--bezel-shadow)' : '0 .5px 1px rgba(0,0,0,.3)',
+      toggleLastfm: () => {
+        this.setState(st => ({ lastfmOn: !st.lastfmOn }));
+        this.say(s.lastfmOn ? 'Last.fm disconnected' : 'Last.fm connected');
+      },
+
+      bootstrapVal: s.bootstrapVal,
+
+      cacheMb: s.cacheMb,
+      cacheHeld: '218 MB held · 34 tracks',
+      cachePct: Math.min(100, Math.round(218 / s.cacheMb * 100)),
+      setCacheMb: (e) => {
+        const v = +e.target.value || 512;
+        this.setState({ cacheMb: v });
+        try { localStorage.setItem('muscal_cache_mb', String(v)); } catch (err) { /* private mode */ }
+      },
+
+
+
+
+
+
+
+
+      q: s.q, searchOpen: s.searchOpen && !!q, searchRef: this.searchRef,
+      onSearch: (e) => this.setState({ q: e.target.value, searchOpen: !!e.target.value.trim() }),
+      onSearchFocus: () => this.setState({ searchOpen: !!s.q.trim() }),
+      closeSearch: () => this.setState({ searchOpen: false, q: '' }),
+      topResult: topResult || { kind: '', title: '', sub: '',  open: () => { } },
+      hasTop: !!topResult, searchGroups, noResults: !!q && !topResult && searchGroups.length === 0,
+
+      playerH: narrow ? '60px' : '70px', trackW: narrow ? 'auto' : '260px', trackFlex: narrow ? '1 1 28%' : '0 0 auto',
+      nowTitle: t ? t.title : 'Nothing playing', nowArtist: t ? t.artist + ' — ' + t.album : '',
+       nowFmt: t ? t.fmt : '—',
+      elapsedLabel: this.fmtTime(s.elapsed), totalLabel: this.fmtTime(dur),
+      remainingLabel: this.fmtTime(Math.max(0, dur - s.elapsed)),
+      fileInfoOpen: !!s.fileInfoOpen,
+      fileInfoIcon: s.fileInfoOpen ? 'bi bi-chevron-down' : 'bi bi-chevron-right',
+      toggleFileInfo: () => this.setState(st => ({ fileInfoOpen: !st.fileInfoOpen })),
+      progress: Math.min(100, s.elapsed / dur * 100),
+      playIcon: s.playing ? 'bi bi-pause-fill' : 'bi bi-play-fill',
+      toggle: () => this.toggle(), next: () => this.next(), prev: () => this.prev(),
+      seek: (e) => { const r = e.currentTarget.getBoundingClientRect(); this.setState({ elapsed: Math.round((e.clientX - r.left) / r.width * dur) }); },
+      volume: s.volume, setVol: (e) => this.setState({ volume: +e.target.value }),
+      sleepOpen: !!s.sleepOpen, sleepCustomOn: !!s.sleepCustom,
+      sleepCustomVal: s.sleepCustomVal == null ? 20 : s.sleepCustomVal,
+      onSleepCustom: (e) => this.setState({ sleepCustomVal: e.target.value }),
+      setSleepCustom: (e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        const m = Math.max(1, Math.min(600, Math.round(Number(s.sleepCustomVal == null ? 20 : s.sleepCustomVal) || 0)));
+        this.setState({ sleepChapter: false, sleepMins: m, sleepLeft: m * 60, sleepOpen: false, sleepCustom: false });
+        this.say('Sleeping in ' + m + ' minutes');
+      },
+      toggleSleep: () => this.setState(st => ({ sleepOpen: !st.sleepOpen, volOpen: false, queueOpen: false })),
+      sleepLabel: s.sleepLeft ? this.fmtTime(s.sleepLeft) : s.sleepChapter ? (chapterMode ? 'chapter' : 'song') : '',
+      sleepFg: s.sleepLeft || s.sleepChapter ? 'var(--color-accent)' : 'var(--color-neutral-500)',
+      sleepBd: s.sleepLeft || s.sleepChapter ? 'var(--color-accent)' : 'var(--color-neutral-700)',
+      sleepOptions: [
+        { label: 'Off', mins: 0 }, { label: '15 minutes', mins: 15 }, { label: '30 minutes', mins: 30 },
+        { label: '45 minutes', mins: 45 }, { label: '1 hour', mins: 60 },
+        { label: chapterMode ? 'Stop at the end of this chapter' : 'Stop at the end of this song', mins: -1 },
+        { label: 'Custom…', mins: -2 }
+      ].map(o => {
+        const on = o.mins === -2 ? !!s.sleepCustom : o.mins === -1 ? !!s.sleepChapter : o.mins === 0 ? (!s.sleepLeft && !s.sleepChapter) : s.sleepMins === o.mins;
+        return {
+          label: o.label, icon: on ? 'bi bi-check' : o.mins === -2 ? 'bi bi-pencil' : o.mins === -1 ? 'bi bi-book' : 'bi bi-moon',
+          bg: on ? 'var(--color-accent-800)' : 'transparent',
+          fg: on ? 'var(--color-accent-300)' : 'var(--color-text)',
+          go: () => {
+            if (o.mins === -2) return this.setState(st => ({ sleepCustom: !st.sleepCustom }));
+            if (o.mins === -1) this.setState({ sleepChapter: true, sleepLeft: 0, sleepMins: 0, sleepOpen: false, sleepCustom: false });
+            else if (o.mins === 0) this.setState({ sleepChapter: false, sleepLeft: 0, sleepMins: 0, sleepOpen: false, sleepCustom: false });
+            else this.setState({ sleepChapter: false, sleepMins: o.mins, sleepLeft: o.mins * 60, sleepOpen: false, sleepCustom: false });
+            this.say(o.mins === 0 ? 'Sleep timer off' : o.mins === -1 ? (chapterMode ? 'Stopping at the end of this chapter' : 'Stopping at the end of this song') : 'Sleeping in ' + o.mins + ' minutes');
+          }
+        };
+      }),
+      volOpen: !!s.volOpen, toggleVol: () => this.setState(st => ({ volOpen: !st.volOpen, queueOpen: false, sleepOpen: false })),
+      volBg: s.volOpen ? 'var(--color-neutral-800)' : 'transparent',
+      volFg: s.volOpen ? 'var(--color-text)' : 'var(--color-neutral-400)',
+      volIcon: s.volume === 0 ? 'bi bi-volume-mute' : s.volume < 45 ? 'bi bi-volume-down' : 'bi bi-volume-up',
+      shuffleFg: s.shuffle ? 'var(--color-accent)' : 'var(--color-neutral-500)',
+      repeatFg: s.repeat === 'off' ? 'var(--color-neutral-500)' : 'var(--color-accent)',
+      repeatIcon: s.repeat === 'one' ? 'bi bi-repeat-1' : 'bi bi-repeat',
+      repeatTitle: 'Repeat — ' + s.repeat,
+      toggleShuffle: () => this.setState(st => ({ shuffle: !st.shuffle })),
+      toggleRepeat: () => this.cycleRepeat(),
+      favIcon: t && s.fav[t.id] ? 'bi bi-heart-fill' : 'bi bi-heart',
+      favFg: t && s.fav[t.id] ? 'var(--color-accent)' : 'var(--color-neutral-500)',
+      toggleFav: () => { if (t) this.setState(st => ({ fav: { ...st.fav, [t.id]: !st.fav[t.id] } })); },
+      queueOpen: s.queueOpen, toggleQueue: () => this.setState(st => ({ queueOpen: !st.queueOpen, volOpen: false })),
+      queueBg: s.queueOpen ? 'var(--color-neutral-800)' : 'transparent',
+      queueFg: s.queueOpen ? 'var(--color-text)' : 'var(--color-neutral-400)',
+      queueRows: (t ? (t.bi != null ? D.books[t.bi].chapters : D.albums[t.ai].tracks) : D.albums[0].tracks).map(x => ({
+        title: x.title, artist: x.artist, dur: this.fmtTime(x.dur),
+        fg: t && x.id === t.id ? 'var(--color-accent-300)' : 'var(--color-text)',
+        play: () => this.play(x.id)
+      })),
+      npOpen: s.npOpen, openNp: () => this.setState({ npOpen: true, queueOpen: false }), closeNp: () => this.setState({ npOpen: false }),
+      npCols: narrow ? '1fr' : 'minmax(300px,40%) 1fr',
+      nowKv: t && t.bi != null ? [
+        { k: 'Format', v: 'M4B 64k · 44.1 kHz mono' },
+        { k: 'Bitrate', v: '64 kbps' },
+        { k: 'Chapter', v: t.title + ' of ' + D.books[t.bi].chapters.length },
+        { k: 'Size', v: (Math.round(t.dur * 0.008 * 10) / 10) + ' MB of chapter' },
+        { k: 'Narrator', v: D.books[t.bi].narrator }
+      ] : t ? [
+        { k: 'Format', v: t.fmt + ' · 44.1 kHz / 16-bit' }, { k: 'Bitrate', v: '968 kbps' },
+        { k: 'Size', v: (Math.round(t.dur * 0.121 * 10) / 10) + ' MB' },
+        { k: 'Delivery', v: 'direct stream' }, { k: 'Added', v: '2026-08-04' }
+      ] : [],
+      toastOn: s.toastOn, toastMsg: s.toastMsg, toast: () => this.say('Queued — this is a demo')
+    };
+  }
+}
+</script>
+
+</body></html>

@@ -5,6 +5,17 @@ async function call(channel, ...args) {
   return result.value;
 }
 contextBridge.exposeInMainWorld('musical', {
+  updateStatus: () => call('update-status'), checkUpdates: () => call('check-updates'),
+  onUpdateStatus: listener => {
+    const handler = (_event, data) => listener(data);
+    ipcRenderer.on('update-status', handler);
+    return () => ipcRenderer.removeListener('update-status', handler);
+  },
+  cacheStatus:()=>call('cache-status'),cacheLimit:mb=>call('cache-limit',mb),cacheClear:()=>call('cache-clear'),cacheTrack:track=>call('cache-track',track),
+  details:track=>call('file-details',track),reveal:track=>call('reveal-file',track),localTree:()=>call('local-tree'),
+  connections:()=>call('connections-state'),lastfmConnect:(key,secret)=>call('lastfm-connect',key,secret),lastfmFinish:()=>call('lastfm-finish'),lastfmDisconnect:()=>call('lastfm-disconnect'),discordConnect:id=>call('discord-connect',id),discordDisconnect:()=>call('discord-disconnect'),presence:data=>call('presence',data),
+  exportLibrary:(ids,format)=>call('export-library',ids,format),cancelExport:()=>call('cancel-export'),saveAudio:(track,format)=>call('save-audio',track,format),
+  onExportProgress:listener=>{const handler=(_event,data)=>listener(data);ipcRenderer.on('export-progress',handler);return()=>ipcRenderer.removeListener('export-progress',handler);},
   load: () => call('load'), save: state => call('save', state),
   search: query => call('search', query), related: track => call('related', track),
   suggest: query => call('suggest', query), cancelSearch: () => call('cancel-search'),
@@ -15,5 +26,5 @@ contextBridge.exposeInMainWorld('musical', {
     return () => ipcRenderer.removeListener('download-progress', handler);
   },
   stream: (track, refresh = false) => call('stream', track, refresh === true),
-  warm: track => call('warm', track), import: folder => call('import', Boolean(folder))
+  warm: track => call('warm', track), import: (folder,books=false) => call('import', Boolean(folder),books===true)
 });

@@ -8,3 +8,10 @@ SESSION_NOTES.md
 .env.*
 *.log
 *.part
+vendor/**/build/
+vendor/**/*.tsbuildinfo
+
+.runtime/
+engine/.gradle/
+engine/.kotlin/
+engine/build/

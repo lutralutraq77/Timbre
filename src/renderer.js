@@ -172,18 +172,41 @@ function closeOptions() {
   $('search-options').hidden = true; $('search').setAttribute('aria-expanded', 'false');
   $('search').removeAttribute('aria-activedescendant'); selectedOption = -1;
 }
-function showOptions(query, remote = { terms: [], songs: [] }) {
+const suggestionCache = new Map();
+const suggestionKey = query => query.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
+function cachedSuggestions(query) {
+  const cached = suggestionCache.get(suggestionKey(query));
+  return cached?.expires > Date.now() ? cached.value : undefined;
+}
+function requestSuggestions(query, version) {
+  if (!query || /^https?:/i.test(query) || composing || cachedSuggestions(query)) return;
+  clearTimeout(suggestTimer);
+  suggestTimer = setTimeout(async () => {
+    try {
+      const response = await api.suggest(query);
+      const key = suggestionKey(query);
+      suggestionCache.delete(key);
+      suggestionCache.set(key, { value: response, expires: Date.now() + 5 * 60 * 1000 });
+      while (suggestionCache.size > 80) suggestionCache.delete(suggestionCache.keys().next().value);
+      if (version === queryVersion && suggestionKey($('search').value) === key) showOptions(query, response);
+    } catch { /* Local matches and recent searches remain available offline. */ }
+  }, 200);
+}
+function showOptions(query, remote = cachedSuggestions(query) || { terms: [], songs: [] }) {
   if (document.activeElement !== $('search') || composing || optionsDismissed) return;
   const match = query.trim().toLocaleLowerCase();
   const recent = (state.searchHistory || []).filter(term => !match || term.toLocaleLowerCase().includes(match)).slice(0, 4);
   const local = match.length > 1 ? state.library.filter(song => `${song.title} ${song.artist}`.toLocaleLowerCase().includes(match)).slice(0, 3) : [];
+  const selected = searchOptions[selectedOption];
   const seen = new Set(); searchOptions = [];
   for (const term of recent) { seen.add(term.toLocaleLowerCase()); searchOptions.push({ label: term, detail: 'Recent search', query: term }); }
   for (const term of remote.terms) if (!seen.has(term.toLocaleLowerCase())) { seen.add(term.toLocaleLowerCase()); searchOptions.push({ label: term, detail: 'Search music', query: term }); }
-  for (const song of [...local, ...remote.songs]) searchOptions.push({ label: song.title, detail: song.kind === 'local' ? `${song.artist} · On this laptop` : song.artist, song });
-  searchOptions = searchOptions.slice(0, 10); selectedOption = -1;
+  const songs = [...new Map([...local, ...remote.songs].map(song => [song.id, song])).values()].slice(0, 3);
+  searchOptions = searchOptions.slice(0, 10 - songs.length);
+  for (const song of songs) searchOptions.push({ label: song.title, detail: song.kind === 'local' ? `${song.artist} · On this laptop` : song.artist, song });
+  selectedOption = selected ? searchOptions.findIndex(option => selected.song ? option.song?.id === selected.song.id : option.query === selected.query) : -1;
   const nodes = searchOptions.map((option, index) => {
-    const node = element('div', 'search-option'); node.id = `search-option-${index}`; node.setAttribute('role', 'option'); node.setAttribute('aria-selected', 'false');
+    const node = element('div', 'search-option'); node.id = `search-option-${index}`; node.setAttribute('role', 'option'); node.setAttribute('aria-selected', String(index === selectedOption));
     node.append(element('span', 'option-symbol', option.song ? '♫' : '⌕'));
     const copy = element('span', 'track-copy'); copy.append(element('strong', '', option.label), element('span', '', option.detail)); node.append(copy);
     node.addEventListener('pointerdown', event => event.preventDefault()); node.addEventListener('click', () => chooseOption(index));
@@ -193,7 +216,9 @@ function showOptions(query, remote = { terms: [], songs: [] }) {
     const clear = button('Clear recent searches', 'Clear recent searches', () => { state.searchHistory = []; save(); closeOptions(); }, 'text-button'); nodes.push(clear);
   }
   $('search-options').replaceChildren(...nodes); $('search-options').hidden = !nodes.length;
-  $('search').setAttribute('aria-expanded', String(Boolean(nodes.length))); $('search').removeAttribute('aria-activedescendant');
+  $('search').setAttribute('aria-expanded', String(Boolean(nodes.length)));
+  if (selectedOption >= 0) $('search').setAttribute('aria-activedescendant', `search-option-${selectedOption}`);
+  else $('search').removeAttribute('aria-activedescendant');
 }
 function chooseOption(index) {
   const option = searchOptions[index]; if (!option) return;
@@ -211,11 +236,8 @@ function inputSearch() {
   optionsDismissed = false;
   showOptions(query);
   if (!query) { results = []; searchTitle = lastResultsTitle = 'Start listening'; if (view === 'search') { notice(''); renderTracks(); } return; }
+  requestSuggestions(query, version);
   if (query.length < 2 || /^https?:/i.test(query)) return;
-  suggestTimer = setTimeout(async () => {
-    try { const response = await api.suggest(query); if (version === queryVersion) showOptions(query, response); }
-    catch { /* Local matches and recent searches remain available offline. */ }
-  }, 200);
   searchTimer = setTimeout(() => { void search(query, false, version); }, 500);
 }
 async function search(query, remember = true, scheduledVersion) {
@@ -233,7 +255,7 @@ async function search(query, remember = true, scheduledVersion) {
 }
 $('search-form').addEventListener('submit', event => { event.preventDefault(); if (composing) return; if (selectedOption >= 0 && !$('search-options').hidden) chooseOption(selectedOption); else void search($('search').value); });
 $('search').addEventListener('input', inputSearch);
-$('search').addEventListener('focus', () => { optionsDismissed = false; showOptions($('search').value); });
+$('search').addEventListener('focus', () => { optionsDismissed = false; showOptions($('search').value); requestSuggestions($('search').value.trim(), queryVersion); });
 $('search').addEventListener('compositionstart', () => { composing = true; cancelSearchWork(); closeOptions(); });
 $('search').addEventListener('compositionend', () => { composing = false; inputSearch(); });
 $('search').addEventListener('keydown', event => {
@@ -357,7 +379,22 @@ async function init() {
       player.toggle = async () => { if (!audio.getAttribute('src') && !player.loading) await player.playAt(player.index); else await originalToggle(); };
     }
     ready = true; renderNavigation(); renderTracks(); renderPlayer(); renderQueue();
+    // Resolve and buffer the restored selection without changing paused state.
+    if (player.current) void player.warmCurrent();
     if (loaded.startupError) notice(loaded.startupError);
   } catch (error) { notice(`Could not open your library: ${error.message}`); }
 }
 void init();
+
+function renderUpdateStatus(status) {
+  $('update-status').textContent = status.message;
+  $('check-updates').disabled = ['unavailable', 'checking', 'downloading', 'ready'].includes(status.status);
+}
+api.onUpdateStatus(renderUpdateStatus);
+void api.updateStatus().then(renderUpdateStatus).catch(() => {});
+$('check-updates').addEventListener('click', () => {
+  $('check-updates').disabled = true;
+  void api.checkUpdates().then(renderUpdateStatus).catch(() => {
+    renderUpdateStatus({ status: 'error', message: 'Update check failed. Please retry.' });
+  });
+});

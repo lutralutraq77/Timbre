@@ -1,3 +1,44 @@
+# Loading speed — 2026-09-16
+
+- Added non-blocking startup of the JVM and the unchanged InnerTubeX `prewarm()` routine. Shared preparation is independent of foreground extraction, retries after failure and resets after engine restart.
+- Restored song selection is resolved and buffered while remaining paused. No audio starts until the user presses Play; preload failures stay silent.
+- Same three-song benchmark: baseline first extraction 2,207 ms plus 374 ms buffer; after preparation 317 ms plus 528 ms buffer. Remaining uncached extractions were 129–149 ms. Startup 344–473 ms. Preparation itself took 7,480 ms, now performed in the background; no claim that this work disappeared or that immediate cold clicks have the prepared timing.
+- Evidence: `test-output/loading-baseline.json`, `loading-prepared.json`, `loading-engine-build.log`.
+- Isolated Electron integration passed local audio/state restore, search, online playback, autoplay, seeking, and paused online restore/preload. Observed online start 542 ms, next-song transition 11 ms, prepared restored selection 76 ms. Evidence: `test-output/loading-online.log`, `loading-restored.json`.
+- 64 JavaScript regression tests pass, plus syntax/build/whitespace checks. New tests cover preparation sharing, concurrent foreground extraction, retry/restart, paused preloading and offline preload failures. User library unchanged; reopen Musical to activate.
+
+# Original N-Zik engine port — 2026-09-16
+
+- Musical playback/download resolution now runs the same InnerTubeX **v0.6.0 Kotlin core** used by the supplied N-Zik archive. The commonMain/desktopMain source sets are compiled unchanged; all 148 vendored files match the release archive byte-for-byte. The original source/archive remain untouched.
+- Private Temurin 21.0.12.1+1 runtime downloaded and SHA-256 verified. Gradle 9.7.1/Kotlin 2.4.10 builds succeeded; final build evidence: `test-output/engine-build-final.log`. `scripts/setup-engine.sh` and normal setup reproduce the runtime/build. No Android SDK is required.
+- Adapted N-Zik's InnerTubeXPlayer host: same cipher service, remote player config, embedded-config fallback, token capabilities, AUTO audio quality and direct/bounded audio transport capabilities. Added private pipe IPC, process lifecycle/cancellation and bounded concurrency.
+- N-Zik's original `po_token.html` is unchanged. Its WebView host is ported to a network-disabled, sandboxed Electron window. Direct live test minted distinct session/video tokens: `test-output/nzik-token-port.log`.
+- Three-song engine probe passed audio buffering; InnerTubeX selected VISIONOS for all three. This probe did not exercise tokens, which were verified separately. Evidence: `test-output/innertubex-engine.log`.
+- Ported failed-client memory (five minutes), cipher refresh clearing failures, up to three one-second media-recovery attempts, position restoration, and cancellation when pausing/stopping/switching songs. Added bounded range streaming for playback, seeking and downloads.
+- Final isolated/muted Electron integration passed all search/suggestion checks, download cancellation, completed download/import, offline local playback, online playback, related autoplay, seeking and engine refresh at the same playback position. Evidence: `test-output/innertubex-final.log`. Recovery was explicitly invoked to exercise refresh/resume; unit tests exercise media-error-triggered recovery. The original live sign-in failure was not reproduced.
+- First cold engine run: 3,947 ms to playback and 21 ms prebuffered transition (`innertubex-online.log`). Final combined run reused already resolved/downloaded music (320 ms start, 24 ms transition); its start is not a cold-extraction benchmark.
+- 60 JavaScript regression tests across seven files pass, plus syntax checks, shell syntax and diff whitespace checks. Original upstream all-platform/API tests were not run; the library source was unchanged and the desktop build/integration were validated.
+- Electron still supplies desktop audio decoding instead of Android ExoPlayer. yt-dlp remains only for link metadata/related-song discovery, never as a hidden playback fallback. Persistent upstream restrictions are still possible. Reopen Musical to load the port.
+- Superseded bgutil helper was moved under ignored `test-output/superseded-token-helper`; it is no longer used or required by setup. User library was not modified by testing.
+
+# Token-assisted playback — 2026-09-16
+
+- Compared the supplied N-Zik source: its InnerTubeX playback uses Web BotGuard proof-of-origin tokens and client fallback. Musical now uses the yt-dlp recommended mobile-web + bgutil token-provider approach, with a bounded fallback to yt-dlp's current default clients for transient blocks or missing formats. Actual account/age restrictions remain explicit.
+- Installed and pinned bgutil-ytdlp-pot-provider 2.0.0 in the private Python environment; matching GPL-3.0 source and locked Node dependencies are under vendor/. Setup builds the helper. Helper startup is shared; it runs on a random loopback port with a private random path, rejects browser-originated requests, stores tokens in memory, and exits when Musical disconnects.
+- Direct checks verified token-bearing signed URLs and HTTP 206 audio for Pelota, Time (You and I), Never Gonna Give You Up, and Billie Jean.
+- Initial integrated runs passed search, downloads, cancellation, offline downloaded-file playback and cold streaming, but failed next-song preloading. A separate Chromium preload timed out; a later same-URL comparison passed on both transports. Switched streaming to Node's stateless fetch. This does not establish that Chromium caused every reported interruption.
+- Final full online Electron integration passed: local playback/state restore, live search, YouTube decoding (12,225 ms cold), related-song autoplay (16 ms prebuffered transition), and seeking beyond the buffer. Evidence: test-output/token-direct-playback.log. Download checks: test-output/token-playback.log (that earlier run subsequently failed preloading). Transport comparison: test-output/token-transport-comparison.log.
+- All 53 regression tests across six files and syntax checks pass. New coverage includes token-client selection, bounded client fallback, missing-format handling, genuine account restrictions, helper sharing/restart/shutdown and missing helper failures.
+- No account credentials or user library changes. The exact original intermittent sign-in response was not reproduced; persistent upstream restrictions remain possible. Reopen Musical to load the new backend.
+
+# Sign-in interruption recovery — 2026-09-16
+
+- The saved current track and following track both resolved successfully during diagnosis. The exact intermittent sign-in failure was not reproduced live. Installed yt-dlp 2026.8.19 matches the latest stable PyPI release checked today.
+- Temporary bot checks, rate-limit responses, network failures and timeouts now receive one delayed retry. Actual account/age restrictions are not automatically retried. Messages distinguish service blocking from account requirements.
+- Four new regression tests cover recovery shared by concurrent preload/playback, bounded retries, permanent restrictions, and shutdown during retry delay. Syntax checks and all five test files pass (47 individual tests).
+- Isolated, muted Electron online integration passed: local playback/state, search, real YouTube decoding, related-song autoplay, prebuffered transition (17 ms), and seeking. Evidence: `test-output/signin-recovery.log`.
+- Persistent upstream blocks remain possible. No login/cookie access added; user library untouched.
+
 # Musical validation — 2026-09-15
 
 ## Search and downloads completed
@@ -52,3 +93,31 @@ Screenshots are in `test-output/`. Tests use their own profile and synthetic loc
 The runtime logged an unavailable VAAPI hardware video acceleration driver. Audio playback and all integration assertions still passed; Musical does not render video.
 
 Online availability depends on YouTube. These live tests establish that streaming worked on this laptop at verification time; sign-in, geographic restrictions, and future upstream changes may affect individual tracks.
+
+## 2026-09-16 faster N-Zik-style suggestions
+
+Compared original OnlineSearch.kt and SearchSuggestions.kt read-only. Kept N-Zik's 200 ms suggestion debounce; now accepts a single character. Search client discovery starts in background at app startup and shares its request with foreground search. Renderer keeps bounded five-minute suggestion cache, so backspacing/repeated queries and refocus render immediately. Uncached refocus fetches completions. Parser supports renderer-level watch endpoints and canonical search endpoints; song slots are reserved so history cannot crowd out playable suggestions. Updating remote suggestions preserves keyboard selection. Existing automatic song results remain supported.
+
+Syntax, regression tests (7 files), and isolated --smoke-test --search-smoke all pass. Final live run: new suggestions317ms including200ms debounce; cached suggestions0.2ms; typing through selected result769ms; repeated full search10ms. These are one-run network measurements, not guarantees or a phone comparison. Refocus, keyboard selection, rapid typing, clear, IME and Escape checked. Screenshot inspected; live song suggestions visible. Evidence: test-output/suggestions-fast.log, musical-suggestions.png. Original N-Zik and user library untouched. Reopen Musical for backend changes.
+
+## 2026-09-16 self-updating package — local implementation installed, feed pending
+
+User requested self updates, then asked whether background playback exists. Explained minimising keeps playing; closing still quits; no tray/background service added because it was a question, not authorization to implement that feature.
+
+Implemented electron-updater6.8.9 + electron-builder26.15.3, version1.1.0 AppImage. Packaged Electron, private Java, compiled InnerTubeX, unchanged token HTML and checksum-pinned standalone yt-dlp2026.08.19. src/updates.cjs checks after15sec/every6hours, auto downloads stable newer releases, verifies SHA512 through upstream updater, installs on ordinary quit without restarting playback. UI status/manual check; credentials only main process, owner-only local token file or GH_TOKEN, no logs/raw server errors. scripts/connect-updates.cjs prompts for a hidden fine-grained read-only repo token and verifies access before storing. Source/smoke runs disable updater.
+
+Built dist/Musical-1.1.0-x86_64.AppImage and latest-linux.yml; installed at ~/.local/opt/musical/Musical.AppImage. Existing source launcher and desktop entry now choose that AppImage. IMPORTANT: future source changes need rebuild/reinstall to reach the normal launcher; npm start explicitly remains development-source launch. User library checksum unchanged during installation. Existing running user app was not closed/restarted.
+
+FEED NOT ACTIVE YET: update-feed.json conservatively points at PRIVATE lutralutraq77/Musical. No client credential connected, no new GitHub release published, new source/workflow NOT uploaded. Async user question asked private connection versus separate public releases repository; no answer by end of turn. Do not claim fully operational automatic delivery. Local .github/workflows/release.yml builds/publishes tagged releases with bundled runtimes + corresponding source, once source is uploaded and tag pushed. Remote main remains old version. Need user's hosting/access answer to finish service connection, then publish validated release. No repository privacy changes made.
+
+Validation:72 unit tests (8 files), syntax/shell/diff checks pass. Real electron-updater local-feed integration rejected incorrect SHA512, downloaded valid AppImage, registered on-quit install, replaced a disposable file (inode changed and cached installer moved). Test fixtures cleaned. test-output/update-download-final.log. Source UI/search smoke pass(update-source-smoke.log). Actual AppImage smoke: local audio/persistence/ranges, live online start709ms, related25tracks/autoplay, buffered transition22ms and seek pass(update-packaged-final.log). Initial online song failed in update-packaged-smoke.log; subsequent identical full test passed, isolated packaged engine3songs passed(update-engine-smoke.log), so interpreted as transient remote failure, not guaranteed fixed. Packaged metadata helper --version verified. Screenshot reviewed. Source archive refreshed excluding dist, runtime/deps/build/test caches. Original Android source/archive unchanged.
+
+## 2026-09-16 Timbre 1.2 interface and library features
+
+Replaced the live renderer using the user-supplied Timbre HTML template, preserving its layout and Dark/Paper themes. Real library models replace the prototype catalogue. Added album/artist views, audiobook chapters and resume, folder browsing, sleep timers, custom CSS, audio output selection, cache controls, metadata, original/MP3/Opus export and ZIP library export. Existing online search, suggestions, downloads, favourites, playlists, queue, autoplay and the original InnerTubeX engine remain. Optional Last.fm authentication/scrobbling and Discord RPC have actual connection states; credentialed account integration has not been tested.
+
+Source syntax checks and all 10 regression test files pass. Isolated source integration passes local playback and natural queue advance, theme and library persistence, menus, metadata, sleep timer, ZIP export, M4B chapter import/resume, real Opus conversion, live online suggestions/search/playback, completed offline cache and cached playback with Chromium networking disabled. Chromium-only network emulation does not disable the Node backend. Cache lookup precedes online extraction in the main process. Evidence: test-output/timbre-verified.log and timbre-release-unit.log. Dark, Paper and narrow screenshots captured; desktop views visually inspected. Export cancellation and cache eviction are tested in the unit suite.
+
+Application/profile identity intentionally retains ~/.config/Musical to preserve existing libraries. App display/desktop/package name is Timbre. Original Android source/archive untouched. GitHub repository remains private; release publication and client update authentication must be verified separately. Linux audio import/export uses system ffmpeg/ffprobe.
+
+Final Timbre AppImage integration passed (test-output/timbre-packaged-release.log), including online playback and cached playback. Installed Timbre 1.2.0 through npm run install-appimage. Real library SHA256 remains adb7876e3f37363a3cf01061bd420cd4bdeb837ac2678324067aa3a705dfdfa3. Existing running user app was not interrupted.

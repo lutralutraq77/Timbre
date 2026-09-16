@@ -6,6 +6,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 npm ci
 node node_modules/electron/install.js
+./scripts/setup-engine.sh
 npm run check
 npm test
 npm run install-desktop

@@ -1,3 +1,4 @@
+const { fetchMedia } = require('./media-fetch.cjs');
 // Keep a bounded, in-memory start buffer. Never store signed URLs or audio on disk.
 class AudioCache {
   constructor(fetch, { bytes = 1024 * 1024, entries = 6 } = {}) {
@@ -12,7 +13,7 @@ class AudioCache {
     this.pending.set(entry.url, job); return job;
   }
   async load(entry) {
-    const response = await this.fetch(entry.url, { headers: { ...entry.headers, Range: `bytes=0-${this.bytes - 1}` }, signal: AbortSignal.timeout(15000) });
+    const response = await fetchMedia(this.fetch, entry, { headers: { ...entry.headers, Range: `bytes=0-${this.bytes - 1}` }, signal: AbortSignal.timeout(15000) });
     const range = /^bytes 0-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range') || '');
     if (response.status !== 206 || !range || Number(range[1]) >= this.bytes) {
       await response.body?.cancel(); return false;
@@ -56,7 +57,7 @@ class AudioCache {
         if (first) { first = false; controller.enqueue(prefix); return; }
         try {
           if (!reader) {
-            const response = await this.fetch(entry.url, { headers: { ...entry.headers, Range: `bytes=${cached.data.length}-${end}` }, signal });
+            const response = await fetchMedia(this.fetch, entry, { headers: { ...entry.headers, Range: `bytes=${cached.data.length}-${end}` }, signal });
             const actual = response.headers.get('Content-Range');
             if (response.status !== 206 || actual !== `bytes ${cached.data.length}-${end}/${cached.total}`) {
               await response.body?.cancel(); throw new Error('Audio range changed; reload the track.');
@@ -74,7 +75,7 @@ class AudioCache {
   forward(request, entry) {
     const headers = { ...entry.headers };
     if (request.headers.has('Range')) headers.Range = request.headers.get('Range');
-    return this.fetch(entry.url, { method: request.method, headers, signal: request.signal });
+    return fetchMedia(this.fetch, entry, { method: request.method, headers, signal: request.signal });
   }
 }
 module.exports = { AudioCache };

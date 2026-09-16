@@ -1,20 +1,25 @@
 /* Musical playback state machine. GPL-3.0-only. */
 (function (root) {
   class Player {
-    constructor({ audio, resolve, related, warm = null, changed = () => {}, report = () => {} }) {
-      Object.assign(this, { audio, resolve, related, warm, changed, report });
+    constructor({ audio, resolve, related, warm = null, changed = () => {}, report = () => {}, delay = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+      Object.assign(this, { audio, resolve, related, warm, changed, report, delay });
+      this.recoveryAttempts = 0; this.restorePosition = null; this.stopAtEnd = false; this.continueQueue = true; this.positions = {}; this.chapterEnding = -1;
       this.queue = []; this.index = -1; this.generation = 0; this.loadVersion = 0;
       this.autoplay = true; this.repeat = 'off'; this.shuffle = false;
       this.loading = false; this.filling = null; this.attempted = new Set();
       this.visited = new Set(); this.intent = false; this.waitingAtEnd = false;
       this.planned = null; this.warmTarget = null; this.warmTask = null; this.buffering = false;
       audio.addEventListener('ended', () => { void this.next(true); });
+      audio.addEventListener('timeupdate', () => {
+        if (this.current?.endTime > 0 && audio.currentTime >= this.current.endTime && !this.loading && this.intent && this.chapterEnding !== this.loadVersion) { this.chapterEnding = this.loadVersion; audio.pause(); void this.next(true); }
+      });
       audio.addEventListener('play', () => this.changed());
       audio.addEventListener('pause', () => this.changed());
       audio.addEventListener('waiting', () => { this.buffering = true; this.changed(); });
       audio.addEventListener('playing', () => { this.buffering = false; this.changed(); });
       audio.addEventListener('error', () => {
         if (!this.loading && audio.error) {
+          if (this.current?.kind === 'youtube' && this.intent && this.recoveryAttempts < 3) { void this.recover(); return; }
           this.intent = false; this.changed();
           this.report('This track could not play. Try Retry, or choose another song.');
         }
@@ -28,24 +33,55 @@
       if (!tracks.length) { this.stop(); return; }
       await this.playAt(Math.max(0, Math.min(index, tracks.length - 1)));
     }
-    async playAt(index, refresh = false) {
+    async playAt(index, refresh = false, recoveryPosition = null) {
       if (!this.queue[index]) return;
       const version = ++this.loadVersion;
+      if (recoveryPosition === null) this.recoveryAttempts = 0;
+      if (this.restorePosition) this.audio.removeEventListener('loadedmetadata', this.restorePosition);
+      this.restorePosition = null;
+      let recoverAfterLoad = false;
       this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load();
       this.index = index; this.intent = true; this.loading = true; this.waitingAtEnd = false; this.buffering = false;
       this.visited.add(this.current.id); this.changed();
       try {
         const source = await this.resolve(this.current, refresh);
         if (version !== this.loadVersion) return;
+        const position = recoveryPosition ?? (this.current.book ? this.positions[this.current.id] : 0) ?? 0;
+        const initialPosition = this.current.endTime && position >= this.current.endTime - 0.5 ? (this.current.startTime || 0) : Math.max(this.current.startTime || 0, position);
+        if (initialPosition > 0) {
+          const restore = () => {
+            if (version !== this.loadVersion) return;
+            const duration = this.audio.duration;
+            this.audio.currentTime = Number.isFinite(duration) ? Math.min(initialPosition, Math.max(0, duration - 0.05)) : initialPosition;
+            this.restorePosition = null;
+          };
+          this.restorePosition = restore; this.audio.addEventListener('loadedmetadata', restore, { once: true });
+        }
         this.audio.src = source;
         if (this.intent) await this.audio.play();
         if (version !== this.loadVersion) return;
+        if (recoveryPosition !== null && this.intent) this.report('');
       } catch (error) {
-        if (version === this.loadVersion) { this.intent = false; this.report(error.message); }
+        if (version === this.loadVersion) {
+          recoverAfterLoad = this.intent && this.current?.kind === 'youtube' && this.audio.error && this.recoveryAttempts < 3;
+          if (!recoverAfterLoad) { this.intent = false; this.report(error.message); }
+        }
       } finally {
         if (version === this.loadVersion) { this.loading = false; this.changed(); }
       }
+      if (version === this.loadVersion && recoverAfterLoad) { await this.recover(recoveryPosition); return; }
       if (version === this.loadVersion && this.intent) { void this.fill(); void this.warmNext(); }
+    }
+    async recover(position = null) {
+      if (this.loading || !this.intent || this.current?.kind !== 'youtube' || this.recoveryAttempts >= 3) return;
+      const version = this.loadVersion;
+      position = position ?? (Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0);
+      this.recoveryAttempts++; this.loading = true; this.audio.pause(); this.changed();
+      this.report('Refreshing the audio stream…');
+      await this.delay(1000);
+      if (version !== this.loadVersion) return;
+      if (!this.intent) { this.loading = false; this.changed(); return; }
+      await this.playAt(this.index, true, position);
     }
     enqueue(track) { this.queue.push(track); this.changed(); void this.warmNext(); }
     remove(index) {
@@ -58,6 +94,7 @@
       if (this.loading) { this.intent = !this.intent; this.changed(); return; }
       if (!this.audio.paused) { this.intent = false; this.audio.pause(); }
       else {
+        if (this.audio.error) { await this.playAt(this.index, true); return; }
         this.intent = true;
         try { await this.audio.play(); void this.fill(); void this.warmNext(); }
         catch (error) { this.intent = false; this.report(error.message); }
@@ -66,6 +103,8 @@
     }
     stop() {
       this.generation++; this.loadVersion++; this.filling = null;
+      if (this.restorePosition) this.audio.removeEventListener('loadedmetadata', this.restorePosition);
+      this.restorePosition = null;
       this.intent = false; this.loading = false; this.waitingAtEnd = false;
       this.planned = null; this.warmTarget = null; this.buffering = false;
       this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load(); this.changed();
@@ -81,6 +120,11 @@
       const chosen = choices[Math.floor(Math.random() * choices.length)];
       this.planned = chosen ? { from: this.current, track: chosen.track } : null;
       return chosen?.index ?? -1;
+    }
+    warmCurrent() {
+      const track = this.current;
+      if (!this.warm || !track) return Promise.resolve(false);
+      return Promise.resolve().then(() => this.warm(track)).catch(() => false);
     }
     warmNext() {
       if (!this.warm || !this.current || this.repeat === 'one') return Promise.resolve(false);
@@ -99,8 +143,10 @@
     }
     async next(natural = false) {
       if (!this.current) return;
+      if (natural && (this.stopAtEnd || !this.continueQueue)) { this.stopAtEnd = false; this.intent = false; this.audio.pause(); this.changed(); return; }
+      if (natural && this.current.book) delete this.positions[this.current.id];
       if (natural && this.repeat === 'one') {
-        this.audio.currentTime = 0;
+        this.audio.currentTime = this.current.startTime || 0;
         if (this.intent) { try { await this.audio.play(); } catch (e) { this.report(e.message); } }
         return;
       }
@@ -122,7 +168,7 @@
       else { this.intent = false; this.changed(); }
     }
     async previous() {
-      if (this.audio.currentTime > 3) { this.audio.currentTime = 0; return; }
+      if (this.audio.currentTime - (this.current?.startTime || 0) > 3) { this.audio.currentTime = this.current?.startTime || 0; return; }
       if (this.index > 0) await this.playAt(this.index - 1);
     }
     async fill() {
