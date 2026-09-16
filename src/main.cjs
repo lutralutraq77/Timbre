@@ -35,6 +35,7 @@ const audioCache = new AudioCache((...args) => fetch(...args));
 // Use Node's stateless HTTP client: Chromium's session can redirect bootstrap
 // requests to a consent page that has no music client configuration.
 const musicSearch = new MusicSearch((...args) => fetch(...args));
+const discoverySearch = new MusicSearch((...args) => fetch(...args));
 const media = new Map();
 const mediaTokens = new WeakMap();
 const warming = new Map();
@@ -212,6 +213,7 @@ app.whenReady().then(async () => {
     return musicSearch.request('search', query);
   });
   handle('suggest', query => musicSearch.request('suggest', query));
+  handle('discover', query => discoverySearch.request('search', query));
   handle('cancel-search', () => musicSearch.cancel());
   handle('download', async track => {
     const clean = cleanTrack(track);

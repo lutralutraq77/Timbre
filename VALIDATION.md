@@ -121,3 +121,19 @@ Source syntax checks and all 10 regression test files pass. Isolated source inte
 Application/profile identity intentionally retains ~/.config/Musical to preserve existing libraries. App display/desktop/package name is Timbre. Original Android source/archive untouched. GitHub repository remains private; release publication and client update authentication must be verified separately. Linux audio import/export uses system ffmpeg/ffprobe.
 
 Final Timbre AppImage integration passed (test-output/timbre-packaged-release.log), including online playback and cached playback. Installed Timbre 1.2.0 through npm run install-appimage. Real library SHA256 remains adb7876e3f37363a3cf01061bd420cd4bdeb837ac2678324067aa3a705dfdfa3. Existing running user app was not interrupted.
+
+## 2026-09-16 discovery, artists, artwork and narrow player
+
+Added a real Music discovery homepage with quick picks, mood filtering, related
+tracks and saved-library shelves, plus dedicated Artists navigation. Discovery
+uses an independent search channel so background loading does not cancel typed
+searches. Expanded Now Playing renders the song artwork with fallback. Narrow
+windows align the favourite button with transport controls and place a centered
+full-width seek bar beneath them.
+
+Validation: npm run check and 79 unit tests pass. Isolated source and final
+AppImage integration pass local/online/cached playback, navigation, exports,
+audiobook chapters and expanded artwork. Narrow player geometry checks assert
+heart/play alignment and seek-bar centering/width. Screenshots visually inspected.
+Evidence: test-output/timbre-home-unit-final.log, timbre-home-alignment.log,
+timbre-home-packaged-final.log. No phone runtime claims apply to these tests.

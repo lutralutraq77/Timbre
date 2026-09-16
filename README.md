@@ -165,7 +165,7 @@ source changes. `.github/workflows/release.yml` builds and publishes the AppImag
 Alternatively use `npm run prepare-release && npm run release` with a publishing
 `GH_TOKEN` set locally. Never embed a publishing token in the app. Both the asset
 and manifest must exist in a published release for clients to receive it. The
-local workflow still needs to be uploaded before GitHub can run it.
+workflow is uploaded; release publication and client access still need to be completed.
 
 Implementation follows the official
 [electron-updater guide](https://www.electron.build/docs/features/auto-update/).
@@ -228,3 +228,11 @@ Additional checks: `test/timbre-smoke.cjs` runs through the main app with
 chapter, conversion, export, search and playback tests. No test modifies the
 user's library. Last.fm/Discord credentialed end-to-end tests require the user's
 accounts and a running Discord client; unit tests cover signing and privacy.
+
+## Music discovery and compact player
+
+Music opens on a populated discovery page with quick picks, recommendations,
+mood filters and shelves from your listening history and saved music. Artists
+has a dedicated navigation entry. The expanded player renders the current song
+artwork. In narrow windows the heart and playback buttons share a row, with
+a centered, full-width seek bar below them.
