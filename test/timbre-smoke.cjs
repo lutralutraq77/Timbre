@@ -10,6 +10,11 @@ module.exports=async({win,root,dialog})=>{
  await wait('window.timbre?.ready');
  assert.equal(await run('typeof require'),'undefined');assert.equal(await run('timbre.state.library.length'),2);
  assert.equal(await run("document.querySelector('#shell').dataset.theme"),'Dark');
+ await wait("document.querySelector('.music-home')!==null");
+ await click('Artists');await wait("document.querySelector('.artists-home .home-artist')!==null");
+ await click('Music');await wait("timbre.state.musicTab==='Home'");
+ await fs.writeFile(path.join(root,'test-output/timbre-music-home.png'),(await win.webContents.capturePage()).toPNG());
+ console.log('PASS: music home and dedicated artists navigation');
  await click('Tracks');await wait("document.querySelector('[data-screen-label=Music]')!==null");
  await click('More');await wait('timbre.state.rowMenu!==null');await click('Add to queue');assert.equal(await run('timbre.player.queue.length'),1);
  await click('More');await click('Track information');await wait("timbre.state.view==='track'&&!!timbre.state.fileDetails");assert.ok(await run('timbre.state.fileDetails.size>0'));
@@ -48,12 +53,20 @@ module.exports=async({win,root,dialog})=>{
   await run("timbre.search('Khruangbin')");await wait('!timbre.state.searchBusy&&timbre.state.online.length>0',20000);
   const t=await run('timbre.state.online[0]');assert.equal(t.kind,'youtube');
   await run('timbre.audio.muted=true;void timbre.player.playQueue([timbre.state.online[0]])');await wait('!timbre.player.loading&&!timbre.audio.paused&&timbre.audio.currentTime>0',90000);
-  await run('timbre.pause()');console.log('PASS: live suggestions, search and original-engine audio');
+  await run('timbre.pause();timbre.setState({npOpen:true})');
+  await wait("document.querySelector('.now-playing-art img')?.naturalWidth>0",30000);
+  await sleep(350);await fs.writeFile(path.join(root,'test-output/timbre-now-playing-art.png'),(await win.webContents.capturePage()).toPNG());
+  await run("timbre.setState({npOpen:false,view:'music',musicTab:'Home'});void timbre.loadHome()");await wait('!timbre.state.homeLoading',45000);
+  assert.ok(await run('timbre.state.homeFeed.length>0'));await wait("[...document.querySelectorAll('.home-quick img')].filter(i=>i.naturalWidth>0).length>1",20000);await sleep(350);await fs.writeFile(path.join(root,'test-output/timbre-discovery-home.png'),(await win.webContents.capturePage()).toPNG());
+  console.log('PASS: live suggestions, search, original-engine audio, recommendations and expanded artwork');
   await wait('(async()=> (await window.musical.cacheStatus()).tracks>0)()',180000);
   win.webContents.session.enableNetworkEmulation({offline:true});
   await run('void timbre.player.playAt(timbre.player.index)');await wait('!timbre.player.loading&&!timbre.audio.paused&&timbre.audio.currentTime>0');await run('timbre.pause()');win.webContents.session.disableNetworkEmulation();console.log('PASS: cached online track plays with Chromium offline');
  }
  await win.setSize(600,800);await sleep(300);await fs.writeFile(path.join(root,'test-output/timbre-narrow.png'),(await win.webContents.capturePage()).toPNG());
  assert.equal(await run("document.querySelector('#shell').dataset.narrow"),'1');
+ const layout=await run(`(()=>{const f=document.querySelector('footer'),r=f.getBoundingClientRect(),like=f.querySelector('[title="Favourite"]').getBoundingClientRect(),play=f.querySelector('[title="Play/pause"]').getBoundingClientRect(),seek=f.querySelector('[data-transport]>div:last-child').getBoundingClientRect();return {likeY:like.y+like.height/2,playY:play.y+play.height/2,seekCenter:seek.x+seek.width/2,center:r.x+r.width/2,seekWidth:seek.width,footerWidth:r.width};})()`);
+ assert.ok(Math.abs(layout.likeY-layout.playY)<2);assert.ok(Math.abs(layout.seekCenter-layout.center)<2);assert.ok(layout.seekWidth>layout.footerWidth*.9);
+ console.log('PASS: narrow player like/control alignment and centered full-width progress');
  console.log('Timbre integration checks passed.');
 };

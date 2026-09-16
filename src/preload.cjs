@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('musical', {
   onExportProgress:listener=>{const handler=(_event,data)=>listener(data);ipcRenderer.on('export-progress',handler);return()=>ipcRenderer.removeListener('export-progress',handler);},
   load: () => call('load'), save: state => call('save', state),
   search: query => call('search', query), related: track => call('related', track),
+  discover: query => call('discover', query),
   suggest: query => call('suggest', query), cancelSearch: () => call('cancel-search'),
   download: track => call('download', track), cancelDownload: id => call('cancel-download', id),
   onDownloadProgress: listener => {
