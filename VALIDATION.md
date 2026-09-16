@@ -137,3 +137,25 @@ audiobook chapters and expanded artwork. Narrow player geometry checks assert
 heart/play alignment and seek-bar centering/width. Screenshots visually inspected.
 Evidence: test-output/timbre-home-unit-final.log, timbre-home-alignment.log,
 timbre-home-packaged-final.log. No phone runtime claims apply to these tests.
+
+## Expanded player queue
+
+The expanded laptop player shows its full queue beneath the seek/transport area,
+with artwork, current-song highlight, durations, direct play and remove controls.
+Source integration verifies placement below progress, queue length, active row
+and playback from a queue row. Screenshots inspected at1320x860. Syntax/unit
+checks pass; source integration also passes online playback and existing library
+features (test-output/timbre-queue-source.log). Packaged validation follows below.
+
+## Cover search
+
+Reproduced silence maphra missing from Song-filter results. Combined search returned
+M1IZdScIFew as a musicCardShelfRenderer top match, which the old parser skipped.
+Search now makes one unfiltered ranked request, reads the best-match card before
+list rows, recognises uploader channels and deduplicates IDs. Regressions cover
+card ranking, channel artist, duration, duplicates and absence of the Song filter.
+Syntax/unit checks and full isolated online source integration pass, including
+the exact MAPHRA cover as first result and the expanded queue (timbre-cover-source.log).
+Live baseline: songs403ms, videos313ms, combined330ms; one-run network timings only.
+
+Final AppImage integration passes the expanded queue, exact MAPHRA search, online/cached playback and existing features (test-output/timbre-queue-cover-packaged.log). Installed package matches build; library unchanged during installation.

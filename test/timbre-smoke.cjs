@@ -22,6 +22,13 @@ module.exports=async({win,root,dialog})=>{
  await run('timbre.audio.muted=true; timbre.play(timbre.D.tracks[0].id)');await wait('!timbre.audio.paused && timbre.audio.currentTime>0');
  await run('timbre.audio.currentTime=timbre.audio.duration-.1');await wait('timbre.player.index===1&&!timbre.audio.paused');await run('timbre.pause()');
  console.log('PASS: real local playback, natural queue advance and pause');
+ await run('timbre.setState({npOpen:true})');await wait("document.querySelectorAll('.now-queue-row').length===timbre.player.queue.length");
+ assert.ok(await run("(()=>{const q=document.querySelector('.now-playing-queue').getBoundingClientRect(),p=document.querySelector('[data-now-controls]>div').getBoundingClientRect();return q.top>=p.bottom&&!!document.querySelector('.now-queue-play[aria-current=true]')})()"));
+ assert.ok(await run("document.querySelector('.now-queue-row[data-current=true] .now-queue-remove').disabled"));
+ await run("document.querySelector('.now-queue-play').click()");await wait('timbre.player.index===0&&!timbre.audio.paused');await run('timbre.pause()');await sleep(200);
+ await fs.writeFile(path.join(root,'test-output/timbre-expanded-queue.png'),(await win.webContents.capturePage()).toPNG());
+ await run('timbre.setState({npOpen:false})');console.log('PASS: expanded player queue below progress, current-song highlight and queue playback');
+
  await run("timbre.setState({theme:'Paper',view:'settings'})");await wait("document.querySelector('#shell').dataset.theme==='Paper'");
  await sleep(400);await fs.writeFile(path.join(root,'test-output/timbre-settings-paper.png'),(await win.webContents.capturePage()).toPNG());
  await run("timbre.setState({theme:'Dark',view:'music'});timbre.newPlaylist()");await wait("document.querySelector('.timbre-dialog input')!==null");
@@ -59,6 +66,7 @@ module.exports=async({win,root,dialog})=>{
   await run("timbre.setState({npOpen:false,view:'music',musicTab:'Home'});void timbre.loadHome()");await wait('!timbre.state.homeLoading',45000);
   assert.ok(await run('timbre.state.homeFeed.length>0'));await wait("[...document.querySelectorAll('.home-quick img')].filter(i=>i.naturalWidth>0).length>1",20000);await sleep(350);await fs.writeFile(path.join(root,'test-output/timbre-discovery-home.png'),(await win.webContents.capturePage()).toPNG());
   console.log('PASS: live suggestions, search, original-engine audio, recommendations and expanded artwork');
+ const coverResults=await run("window.musical.search('silence maphra')");assert.equal(coverResults[0].id,'M1IZdScIFew');assert.match(coverResults[0].artist,/maphra/i);console.log('PASS: MAPHRA Silence cover is the first combined-search result');
   await wait('(async()=> (await window.musical.cacheStatus()).tracks>0)()',180000);
   win.webContents.session.enableNetworkEmulation({offline:true});
   await run('void timbre.player.playAt(timbre.player.index)');await wait('!timbre.player.loading&&!timbre.audio.paused&&timbre.audio.currentTime>0');await run('timbre.pause()');win.webContents.session.disableNetworkEmulation();console.log('PASS: cached online track plays with Chromium offline');

@@ -30,6 +30,7 @@ function compile(node, index = 0) {
   if (node.name === 'details') return 'null'; // Prototype implementation notes do not belong in the player.
   if (node.name === 'x-dc') return `React.createElement(React.Fragment,null,${children()})`;
   const props = [`key:${index}`];
+  if(node.name==='div' && attrs.style==='max-width:640px;margin-top:30px')return `React.createElement('div',{'data-now-controls':true,style:style(${value(attrs.style)})},${children()},this.renderNowQueue())`;
   if(node.name==='div' && (attrs.style||'').includes('max-height:calc(100vh - 190px)'))return `this.renderNowArtwork(style(${value(attrs.style)}))`;
   if(attrs.onclick==='{{ openNp }}' && (attrs.style||'').includes('width:44px')){ variables.add('nowArtwork'); return `React.createElement('div',{onClick:openNp,style:style(${value(attrs.style)})},nowArtwork?React.createElement('img',{src:nowArtwork,alt:'',className:'art-real'}):React.createElement('i',{className:'bi bi-music-note-beamed',style:{color:'var(--art-ink)'}}))`; }
   if(attrs.onclick==='{{ r.open }}'){props.push('role:"option"', '"aria-selected":!!r.selected', 'onMouseDown:e=>e.preventDefault()');}
