@@ -67,3 +67,23 @@ test('startup preparation shares bootstrap with typing and retries after failure
   assert.equal(first.client.clientVersion, 'test-version');
   await search.client(); assert.equal(calls, 2);
 });
+
+test('combined search preserves the best-match cover card and channel artist', () => {
+  const cover = { musicCardShelfRenderer: {
+    title: { runs: [{ text: 'The Plot In You - Silence (MAPHRA Vocal Cover)' }] },
+    onTap: { watchEndpoint: { videoId: 'M1IZdScIFew' } },
+    subtitle: { runs: [{ text: 'MAPHRA', navigationEndpoint: { browseEndpoint: {
+      browseEndpointContextSupportedConfigs: { browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_USER_CHANNEL' } }
+    } } }, { text: '3:12' }] }
+  } };
+  const duplicate = { musicResponsiveListItemRenderer: { ...item, playlistItemData: { videoId: 'M1IZdScIFew' } } };
+  const songs = parseSongs({ contents: [cover, response, duplicate] });
+  assert.equal(songs[0].id, 'M1IZdScIFew'); assert.equal(songs[0].artist, 'MAPHRA');
+  assert.equal(songs[0].duration, 192); assert.equal(songs.length, 2);
+});
+test('normal search does not exclude videos with the released-song filter', async () => {
+  let body;
+  const search = fixture(async (_url, options) => { body = JSON.parse(options.body); return Response.json(response); });
+  await search.request('search', 'silence maphra');
+  assert.equal(body.query, 'silence maphra'); assert.equal(body.params, undefined);
+});

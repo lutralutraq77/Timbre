@@ -14,7 +14,7 @@ The installed application and source are in `/home/dan/Musical`. Keep this folde
 
 ## Music features
 
-- Search YouTube for songs and artists, or paste a YouTube song link.
+- Search YouTube Music for songs, covers and music videos, or paste a YouTube song link. Combined search keeps the best-match card and its artist/channel name.
 - Live music suggestions after a 200 ms typing pause, automatic song results after 500 ms, recent searches, and matching local songs. Use Up/Down and Enter to choose suggestions, Escape to dismiss, and Ctrl+K to focus search. Repeated queries are cached for five minutes; changing or clearing the query cancels older requests.
 - Download an online song with its **↓** button. Choose the filename and folder in the save dialog; progress and cancellation appear above the results. Completed downloads are added to Local music and work offline. Audio is saved in its original format without re-encoding; normally M4A. Up to two downloads can run at once.
 - Play audio without a video page.
@@ -234,5 +234,6 @@ accounts and a running Discord client; unit tests cover signing and privacy.
 Music opens on a populated discovery page with quick picks, recommendations,
 mood filters and shelves from your listening history and saved music. Artists
 has a dedicated navigation entry. The expanded player renders the current song
-artwork. In narrow windows the heart and playback buttons share a row, with
+artwork and a scrollable queue beneath the progress/playback controls. Queue rows
+show the current song and let you play or remove tracks. In narrow windows the heart and playback buttons share a row, with
 a centered, full-width seek bar below them.

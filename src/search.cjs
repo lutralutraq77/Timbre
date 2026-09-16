@@ -8,14 +8,19 @@ function collect(value, key, found = []) {
 }
 function parseSongs(data) {
   const seen = new Set(), songs = [];
-  for (const item of collect(data, 'musicResponsiveListItemRenderer')) {
+  // Combined music search puts its best match in a card, not a list row.
+  const cards = collect(data, 'musicCardShelfRenderer').map(card => ({
+    playlistItemData: { videoId: card.onTap?.watchEndpoint?.videoId || card.title?.runs?.find(run => run.navigationEndpoint?.watchEndpoint?.videoId)?.navigationEndpoint.watchEndpoint.videoId },
+    flexColumns: [card.title, card.subtitle].map(text => ({ musicResponsiveListItemFlexColumnRenderer: { text } }))
+  }));
+  for (const item of [...cards, ...collect(data, 'musicResponsiveListItemRenderer')]) {
     const columns = (item.flexColumns || []).map(c => c.musicResponsiveListItemFlexColumnRenderer?.text?.runs || []);
     const id = item.playlistItemData?.videoId || item.navigationEndpoint?.watchEndpoint?.videoId || columns[0]?.[0]?.navigationEndpoint?.watchEndpoint?.videoId;
     if (!VIDEO_ID.test(id || '') || seen.has(id)) continue;
     const title = (columns[0] || []).map(run => run.text || '').join('');
     if (!title) continue;
     const meta = columns.slice(1).flat();
-    const artists = meta.filter(run => run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType === 'MUSIC_PAGE_TYPE_ARTIST').map(run => run.text);
+    const artists = meta.filter(run => ['MUSIC_PAGE_TYPE_ARTIST', 'MUSIC_PAGE_TYPE_USER_CHANNEL'].includes(run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType)).map(run => run.text);
     const durationText = meta.find(run => /^\d+(?::\d{2}){1,2}$/.test(run.text || ''))?.text;
     seen.add(id); songs.push({ id, title: title.slice(0, 500), artist: artists.join(', ') || 'YouTube Music',
       duration: durationText ? durationText.split(':').reduce((n, part) => n * 60 + Number(part), 0) : 0,
@@ -59,8 +64,8 @@ class MusicSearch {
     const operation = { key, controller };
     operation.job = (async () => {
       const context = await this.client(); controller.signal.throwIfAborted();
-      // Song filter mirrors N-Zik's Innertube.SearchFilter.Song (GPL-3.0-only).
-      const body = kind === 'suggest' ? { input: query } : { query, params: 'EgWKAQIIAWoKEAkQBRAKEAMQBA==' };
+      // Include music videos/covers as well as released songs in a single ranked search.
+      const body = kind === 'suggest' ? { input: query } : { query };
       const endpoint = kind === 'suggest' ? 'music/get_search_suggestions' : 'search';
       const response = await this.fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA, Origin: 'https://music.youtube.com' },
