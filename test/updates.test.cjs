@@ -19,7 +19,7 @@ test('updates download automatically without forcing a playback restart', () => 
   updater.emit('download-progress', { percent: 51.6 });
   assert.match(updates.state.message, /52%/);
   updater.emit('update-downloaded', { version: '1.2.0' });
-  assert.equal(updates.state.status, 'ready'); assert.match(updates.state.message, /close Timbre/);
+  assert.equal(updates.state.status, 'ready'); assert.match(updates.state.message, /choose Quit Timbre/);
 });
 test('startup delay, six-hour checks and shutdown cleanup', () => {
   const { updates, timers, cancelled } = fixture(); updates.start(); updates.start();

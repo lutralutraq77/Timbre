@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, protocol, net, dialog, session, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, dialog, session, Menu, shell, Tray } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -15,6 +15,7 @@ const { metadata, transcode, exportZip, OfflineCache, safeName } = require('./li
 const { Connections } = require('./connections.cjs');
 const { Updates } = require('./updates.cjs');
 const { downloadTo } = require('./download.cjs');
+const { createBackgroundPlayer } = require('./background.cjs');
 const root = path.resolve(__dirname, '..');
 const smoke = process.argv.includes('--smoke-test');
 // Preserve the existing library and single-instance identity across the rename.
@@ -206,6 +207,7 @@ app.whenReady().then(async () => {
     changed: status => { if (win && !win.isDestroyed()) win.webContents.send('update-status', status); } });
   handle('update-status', () => updates.state);
   handle('check-updates', () => updates.check());
+  handle('quit', () => { setImmediate(() => app.quit()); });
   handle('load', () => ({ ...saved, startupError }));
   handle('save', async state => { saved = cleanState(state); await persist(); });
   handle('search', query => {
@@ -333,8 +335,11 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.on('will-attach-webview', event => event.preventDefault());
+  const background = createBackgroundPlayer({ app, win, Tray, Menu,
+    icon: path.join(root, 'assets/icon.png'), enabled: !smoke || process.argv.includes('--background-smoke'), trayEnabled: !smoke });
   let closing = false;
   win.on('close', event => {
+    if (background.hideOnClose(event)) return;
     if (closing || smoke) return;
     event.preventDefault(); closing = true;
     // Flush the most recent UI change even if the 150 ms save debounce has not fired.

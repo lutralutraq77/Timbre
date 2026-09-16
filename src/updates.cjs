@@ -17,7 +17,7 @@ class Updates {
     updater.on('update-available', info => this.set('downloading', `Downloading Timbre ${info.version}…`));
     updater.on('download-progress', info => this.set('downloading', `Downloading update: ${Math.round(info.percent)}%`));
     updater.on('update-not-available', () => this.set('current', 'Timbre is up to date'));
-    updater.on('update-downloaded', info => this.set('ready', `Timbre ${info.version} is ready. It will install when you close Timbre.`));
+    updater.on('update-downloaded', info => this.set('ready', `Timbre ${info.version} is ready. It will install when you choose Quit Timbre.`));
     updater.on('error', () => this.failed());
   }
   set(status, message) { this.state = { status, message }; this.changed(this.state); }
