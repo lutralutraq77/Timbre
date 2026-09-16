@@ -3,17 +3,17 @@ const assert = require('node:assert/strict');
 const { Player } = require('../src/player.js');
 class Audio extends EventTarget {
   constructor() { super(); this.paused = true; this.currentTime = 0; this.src = ''; this.error = null; }
-  async play() { this.paused = false; this.dispatchEvent(new Event('play')); }
+  async play() { this.dispatchEvent(new Event('loadedmetadata')); this.paused = false; this.dispatchEvent(new Event('play')); }
   pause() { this.paused = true; this.dispatchEvent(new Event('pause')); }
   removeAttribute() { this.src = ''; }
-  load() {}
+  load() { this.error = null; this.currentTime = 0; }
 }
 const track = id => ({ id, title: id, kind: 'youtube' });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 function setup(options = {}) {
   const errors = [], audio = new Audio();
-  const player = new Player({ audio, resolve: async song => `audio:${song.id}`, related: async () => [], report: message => errors.push(message), ...options });
+  const player = new Player({ audio, delay: async () => {}, resolve: async song => `audio:${song.id}`, related: async () => [], report: message => errors.push(message), ...options });
   return { player, audio, errors };
 }
 test('single-song queue automatically fills and continues when audio ends', async () => {
@@ -124,4 +124,54 @@ test('long-playing tracks can refresh an aged next-song preload', async () => {
   player.autoplay = false; await player.playQueue(['a', 'b'].map(track)); await player.warmNext();
   assert.equal(calls, 1); player.warmTarget.expires = 0; await player.warmNext();
   assert.equal(calls, 2); assert.equal(player.current.id, 'a');
+});
+test('stream rejection refreshes the engine and resumes at the same position', async () => {
+  const calls = [], { player, audio } = setup({ resolve: async (song, refresh) => { calls.push(refresh); return `audio:${song.id}`; } });
+  player.autoplay = false; await player.playQueue([track('a')]); audio.currentTime = 42;
+  audio.error = { code: 2 }; audio.dispatchEvent(new Event('error')); await tick();
+  assert.deepEqual(calls, [false, true]); assert.equal(audio.currentTime, 42); assert.equal(audio.paused, false);
+});
+test('pause while a recovery is delayed prevents an unwanted restart', async () => {
+  const pending = deferred(); let calls = 0;
+  const { player, audio } = setup({ delay: () => pending.promise, resolve: async () => { calls++; return 'audio:a'; } });
+  player.autoplay = false; await player.playQueue([track('a')]);
+  audio.error = { code: 2 }; audio.dispatchEvent(new Event('error')); await player.toggle();
+  pending.resolve(); await tick();
+  assert.equal(calls, 1); assert.equal(audio.paused, true); assert.equal(player.loading, false);
+});
+test('switching songs invalidates a delayed recovery', async () => {
+  const pending = deferred(); const { player, audio } = setup({ delay: () => pending.promise });
+  player.autoplay = false; await player.playQueue([track('a')]);
+  audio.error = { code: 2 }; audio.dispatchEvent(new Event('error'));
+  await player.playQueue([track('b')]); pending.resolve(); await tick();
+  assert.equal(player.current.id, 'b'); assert.equal(audio.src, 'audio:b');
+});
+test('repeated stream failures stop after N-Zik’s three recovery attempts', async () => {
+  let calls = 0; const { player, audio } = setup({ resolve: async () => { calls++; return 'audio:a'; } });
+  player.autoplay = false; await player.playQueue([track('a')]);
+  for (let n = 0; n < 4; n++) { audio.error = { code: 2 }; audio.dispatchEvent(new Event('error')); await tick(); }
+  assert.equal(calls, 4); assert.equal(player.intent, false);
+});
+test('preparing a restored song leaves it paused and does not resolve playback twice', async () => {
+  const warmed = [], { player, audio } = setup({ warm: async song => { warmed.push(song.id); return true; }, resolve: async () => assert.fail('background warm must not start playback') });
+  player.queue = [track('a')]; player.index = 0;
+  assert.equal(await player.warmCurrent(), true);
+  assert.deepEqual(warmed, ['a']); assert.equal(audio.paused, true); assert.equal(audio.src, ''); assert.equal(player.intent, false);
+});
+test('restored-song preload failures do not report errors or change playback intent', async () => {
+  const { player, audio, errors } = setup({ warm: async () => { throw new Error('offline'); } });
+  player.queue = [track('a')]; player.index = 0;
+  assert.equal(await player.warmCurrent(), false);
+  assert.deepEqual(errors, []); assert.equal(audio.paused, true); assert.equal(player.intent, false);
+});
+test('audiobook resumes inside its chapter and stops at the chapter boundary', async () => {
+ const {player,audio}=setup();player.autoplay=false;audio.duration=20;
+ const chapters=[{id:'book1',kind:'local',book:true,startTime:5,endTime:10,duration:5},{id:'book2',kind:'local',book:true,startTime:10,endTime:15,duration:5}];
+ player.positions.book1=7;await player.playQueue(chapters);assert.equal(audio.currentTime,7);
+ audio.currentTime=10;audio.dispatchEvent(new Event('timeupdate'));await tick();assert.equal(player.index,1);assert.equal(audio.currentTime,10);
+ player.stopAtEnd=true;audio.currentTime=15;audio.dispatchEvent(new Event('timeupdate'));await tick();assert.equal(player.index,1);assert.equal(player.intent,false);assert.equal(audio.paused,true);
+});
+test('chapter repeat and previous restart at the chapter start', async()=>{
+ const {player,audio}=setup();player.autoplay=false;audio.duration=20;await player.playQueue([{id:'chapter',kind:'local',book:true,startTime:5,endTime:10}]);
+ audio.currentTime=9;await player.previous();assert.equal(audio.currentTime,5);player.repeat='one';audio.currentTime=10;await player.next(true);assert.equal(audio.currentTime,5);
 });

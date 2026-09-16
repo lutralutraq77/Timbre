@@ -1,3 +1,4 @@
+const { fetchMedia } = require('./media-fetch.cjs');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -7,7 +8,7 @@ const { pipeline } = require('node:stream/promises');
 async function downloadTo(fetch, entry, destination, { signal, progress = () => {} } = {}) {
   const partial = path.join(path.dirname(destination), `.musical-${randomUUID()}.part`);
   try {
-    const response = await fetch(entry.url, { headers: entry.headers, signal });
+    const response = await fetchMedia(fetch, entry, { headers: entry.headers, signal });
     if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error('The audio could not be downloaded. Please retry.'); }
     const type = response.headers.get('content-type') || '';
     if (type && !/^(audio\/|video\/|application\/octet-stream)/i.test(type)) { await response.body.cancel(); throw new Error('The server did not return audio.'); }

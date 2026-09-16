@@ -10,7 +10,7 @@ function parseSongs(data) {
   const seen = new Set(), songs = [];
   for (const item of collect(data, 'musicResponsiveListItemRenderer')) {
     const columns = (item.flexColumns || []).map(c => c.musicResponsiveListItemFlexColumnRenderer?.text?.runs || []);
-    const id = item.playlistItemData?.videoId || columns[0]?.[0]?.navigationEndpoint?.watchEndpoint?.videoId;
+    const id = item.playlistItemData?.videoId || item.navigationEndpoint?.watchEndpoint?.videoId || columns[0]?.[0]?.navigationEndpoint?.watchEndpoint?.videoId;
     if (!VIDEO_ID.test(id || '') || seen.has(id)) continue;
     const title = (columns[0] || []).map(run => run.text || '').join('');
     if (!title) continue;
@@ -25,7 +25,7 @@ function parseSongs(data) {
 }
 function parseSuggestions(data) {
   const terms = collect(data, 'searchSuggestionRenderer').map(item =>
-    (item.suggestion?.runs || []).map(run => run.text || '').join('').slice(0, 300)).filter(Boolean);
+    (item.navigationEndpoint?.searchEndpoint?.query || (item.suggestion?.runs || []).map(run => run.text || '').join('')).slice(0, 300)).filter(Boolean);
   return { terms: [...new Set(terms)].slice(0, 7), songs: parseSongs(data).slice(0, 3) };
 }
 class MusicSearch {
@@ -35,6 +35,7 @@ class MusicSearch {
     if (!this.contextJob) this.contextJob = (async () => {
       // Discover the current web client version instead of pinning the remote API forever.
       const response = await this.fetch('https://music.youtube.com', { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('Music search is temporarily unavailable. Please retry.');
       const html = await response.text();
       const version = html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1];
       if (!version) throw new Error('Music search is temporarily unavailable. Please retry.');

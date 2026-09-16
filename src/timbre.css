@@ -1,0 +1,119 @@
+
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#1e1e1e}
+
+  /* macOS system appearance — Aqua (light) and Dark. Window, sidebar and
+     toolbar materials, system blue accent, SF type stacks. */
+  #shell{
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-body:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-heading:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-num:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
+    --radius-sm:5px; --radius-md:6px; --radius-lg:10px;
+    font-variant-numeric:tabular-nums;
+  }
+  #shell[data-theme="Paper"],body[data-theme="Paper"]{
+    --color-bg:#ffffff; --color-surface:#f6f6f8; --color-text:#000000;
+    --color-accent:#0068da; --color-divider:rgba(0,0,0,.11);
+    --sidebar:rgba(246,246,248,.86); --chrome:rgba(246,246,248,.9);
+    --bezel:#ffffff; --bezel-shadow:0 0 0 .5px rgba(0,0,0,.17),0 1px 1px rgba(0,0,0,.05);
+    --focus:rgba(0,104,218,.45); --color-danger:#d70015;
+    --color-neutral-100:#ffffff; --color-neutral-200:#000000;
+    --color-neutral-300:rgba(0,0,0,.85); --color-neutral-400:rgba(0,0,0,.7);
+    --color-neutral-500:rgba(0,0,0,.58); --color-neutral-600:rgba(0,0,0,.38);
+    --color-neutral-700:rgba(0,0,0,.2); --color-neutral-800:rgba(0,0,0,.1);
+    --color-neutral-900:rgba(0,0,0,.045);
+    --color-accent-100:#eaf3ff; --color-accent-200:#ffffff; --color-accent-300:#0058bd;
+    --color-accent-400:#0068da; --color-accent-500:#0068da; --color-accent-600:#0068da;
+    --color-accent-700:#0068da; --color-accent-800:rgba(0,104,218,.14);
+    --color-accent-900:#0068da;
+    --shadow-sm:0 0 0 .5px rgba(0,0,0,.13);
+    --shadow-md:0 0 0 .5px rgba(0,0,0,.17),0 8px 24px rgba(0,0,0,.14);
+    --shadow-lg:0 0 0 .5px rgba(0,0,0,.17),0 22px 60px rgba(0,0,0,.26);
+    --art-bg:#e6e6eb; --art-edge:rgba(0,0,0,.07); --art-ink:rgba(0,0,0,.26);
+  }
+  #shell[data-theme="Dark"],body[data-theme="Dark"]{
+    --color-bg:#1e1e1e; --color-surface:#2c2c2e; --color-text:#ffffff;
+    --color-accent:#0a84ff; --color-divider:rgba(255,255,255,.13);
+    --sidebar:rgba(42,42,44,.82); --chrome:rgba(48,48,50,.9);
+    --bezel:rgba(255,255,255,.11); --bezel-shadow:0 0 0 .5px rgba(255,255,255,.14),0 1px 1px rgba(0,0,0,.3);
+    --focus:rgba(10,132,255,.5); --color-danger:#ff6961;
+    --color-neutral-100:#ffffff; --color-neutral-200:#ffffff;
+    --color-neutral-300:rgba(255,255,255,.9); --color-neutral-400:rgba(255,255,255,.7);
+    --color-neutral-500:rgba(255,255,255,.55); --color-neutral-600:rgba(255,255,255,.42);
+    --color-neutral-700:rgba(255,255,255,.24); --color-neutral-800:rgba(255,255,255,.13);
+    --color-neutral-900:rgba(255,255,255,.06);
+    --color-accent-100:#d9e9ff; --color-accent-200:#ffffff; --color-accent-300:#7cb8ff;
+    --color-accent-400:#0a84ff; --color-accent-500:#0a84ff; --color-accent-600:#0a84ff;
+    --color-accent-700:#0a84ff; --color-accent-800:rgba(10,132,255,.2);
+    --color-accent-900:#0a84ff;
+    --shadow-sm:0 0 0 .5px rgba(255,255,255,.1);
+    --shadow-md:0 0 0 .5px rgba(0,0,0,.5),0 10px 30px rgba(0,0,0,.45);
+    --shadow-lg:0 0 0 .5px rgba(0,0,0,.5),0 24px 64px rgba(0,0,0,.6);
+    --art-bg:#33333a; --art-edge:rgba(255,255,255,.07); --art-ink:rgba(255,255,255,.3);
+  }
+  /* Toolbar and player bar share the window's chrome material. */
+  #shell [data-bar]{
+    background:var(--chrome);
+    backdrop-filter:saturate(180%) blur(20px); -webkit-backdrop-filter:saturate(180%) blur(20px);
+  }
+  body{font-family:var(--font-body);color:var(--color-text);-webkit-font-smoothing:antialiased}
+  a{color:var(--color-accent-300);text-decoration:none}
+  a:hover{color:var(--color-accent-200)}
+  input,button{font:inherit;color:inherit}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:rgba(140,140,145,.55);border-radius:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:1px;border-radius:5px}
+  #shell [data-shelf]{scrollbar-width:none}
+  #shell [data-shelf]::-webkit-scrollbar{height:0;width:0}
+  @keyframes fade{from{opacity:0}}
+
+  /* Phone sizing, keyed off the shell's measured width so it always agrees with
+     the JS layout switch (a viewport media query would not, inside a host frame). */
+  #shell[data-narrow="1"] footer{gap:8px;padding-left:10px;padding-right:10px}
+  #shell[data-narrow="1"] header button,
+  #shell[data-narrow="1"] footer button{min-width:44px;min-height:44px}
+  #shell[data-narrow="1"] [data-seg] button{min-height:32px;padding-left:14px;padding-right:14px}
+  /* beats the element's own inline min-width:0 */
+  #shell[data-narrow="1"] [data-transport]{min-width:140px !important}
+  #shell[data-narrow="1"] [data-touch]{min-height:44px !important}
+  /* iOS switch metrics rather than a 44px-tall pill */
+  #shell[data-narrow="1"] [data-switch]{width:51px !important;height:31px !important}
+  #shell[data-narrow="1"] [data-switch] > span{width:27px !important;height:27px !important}
+  /* !important throughout: these elements carry their desktop geometry inline,
+     and an inline declaration outranks a stylesheet rule without it. */
+  #shell[data-narrow="1"] [data-sheet-wrap]{align-items:flex-end !important}
+  #shell[data-narrow="1"] [data-sheet]{
+    width:100% !important;max-width:none !important;max-height:88vh !important;
+    border-radius:var(--radius-lg) var(--radius-lg) 0 0 !important;
+    animation:rise .2s cubic-bezier(.32,.72,0,1);
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}}
+  @keyframes sheet{from{opacity:0;transform:translateY(-22px)}}
+
+[data-hover="hover1"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover2"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover3"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover4"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover5"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover6"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover7"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover8"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover9"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover10"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover11"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover12"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover13"]:hover{background:var(--bezel);color:var(--color-text)}
+[data-hover="hover14"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover15"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover16"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover17"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover18"]:hover{background:var(--color-neutral-900)}
+[data-hover="hover19"]:hover{background:var(--color-neutral-900)}
+[hidden]{display:none!important}button:disabled{opacity:.45;cursor:default!important}button{transition:background .12s}button:hover{filter:brightness(1.08)}[role=dialog]{color:var(--color-text)}.extra-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}.extra-bar button,.timbre-dialog button{padding:5px 11px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);cursor:pointer;font-size:12px}.extra-bar .primary{background:var(--color-accent);color:white}.task-status{font-size:12px;color:var(--color-neutral-500)}.timbre-dialog{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0007}.timbre-dialog>form{width:min(460px,92vw);padding:22px;border-radius:10px;background:var(--color-surface);box-shadow:var(--shadow-lg)}.timbre-dialog input,.timbre-dialog select{width:100%;margin:8px 0 14px;padding:9px;border:1px solid var(--color-divider);border-radius:5px;background:var(--color-bg);color:var(--color-text)}.timbre-dialog label{display:block;font-size:13px}.timbre-dialog h2{margin-top:0;font-size:18px}.timbre-dialog .actions{display:flex;justify-content:flex-end;gap:8px}.search-extensions{position:absolute;top:52px;left:20%;width:60%;max-height:65vh;overflow:auto;z-index:45;background:var(--color-surface);box-shadow:var(--shadow-lg);border-radius:8px;padding:6px}.search-extensions button{display:flex;width:100%;padding:9px 11px;border:0;background:none;text-align:left;color:var(--color-text);border-radius:5px;cursor:pointer}.search-extensions button[aria-selected=true]{background:var(--color-accent);color:white}.search-extensions small{margin-left:auto;opacity:.65}.search-extensions h4{margin:8px 10px;font-size:11px;opacity:.65}.online-results{padding:20px 26px}.online-results h1{font-weight:500;font-size:22px}.online-row{display:flex;gap:12px;align-items:center;padding:7px 8px;border-top:1px solid var(--color-divider)}.online-row>button:first-child{flex:1;display:flex;align-items:center;gap:10px;text-align:left}.online-row button{background:none;color:var(--color-text);border:0;cursor:pointer}.online-row img{width:38px;height:38px;border-radius:4px;object-fit:cover}.online-row small{display:block;opacity:.6}.empty-library{padding:35px;text-align:center;color:var(--color-neutral-500)}.art-real{width:100%;height:100%;object-fit:cover;border-radius:inherit}.timbre-extra-settings{max-width:560px;padding:16px;margin-bottom:30px;background:var(--color-surface);border-radius:6px}.timbre-extra-settings label{display:block;margin:8px 0}.timbre-extra-settings select{background:var(--bezel);color:var(--color-text);border:0;padding:5px;border-radius:5px}.timbre-extra-settings button{margin:5px;padding:6px 10px;background:var(--bezel);border:0;border-radius:5px;color:var(--color-text);cursor:pointer}@media(max-width:779px){.search-extensions{left:8px;width:calc(100% - 16px)}}
+
+[role=option][aria-selected=true]{background:var(--color-accent-800)!important;outline:1px solid var(--color-accent);outline-offset:-1px}
+
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif} .timbre-dialog{--radius-sm:5px;--radius-md:6px;--radius-lg:10px}
