@@ -1,0 +1,237 @@
+/* Timbre × Mainlib — Ember Terminal
+   Matches the Mainlib dashboard palette, mono type, panels and dot field.
+   Paste into Timbre → Settings → Custom CSS → Apply.
+   Self-contained: no external fonts, images or network requests. */
+
+body[data-theme],
+#shell[data-theme] {
+  color-scheme: dark;
+  --ml-bg: #060509;
+  --ml-panel: #120d0b;
+  --ml-field: #0c0908;
+  --ml-line: #2b1d16;
+  --ml-line2: #553120;
+  --ml-text: #dbd0c8;
+  --ml-muted: #a08f85;
+  --ml-faint: #6e6058;
+  --ml-ember: #e85a24;
+  --ml-ember-hi: #ff7a3d;
+  --ml-rust: #a24e2d;
+  --ml-peach: #d39067;
+  --ml-ice: #79aec6;
+  --ml-mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", "Fira Code", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+
+  --font-body: var(--ml-mono);
+  --font-heading: var(--ml-mono);
+  --font-num: var(--ml-mono);
+  --font-mono: var(--ml-mono);
+  --color-bg: var(--ml-bg);
+  --color-surface: var(--ml-panel);
+  --color-text: var(--ml-text);
+  --color-accent: var(--ml-ember);
+  --color-divider: var(--ml-line);
+  --color-danger: #ff9d82;
+  --sidebar: #0c090b;
+  --chrome: #120d0b;
+  --bezel: #17100c;
+  --bezel-shadow: inset 0 0 0 1px #3a251a;
+  --focus: rgba(121, 174, 198, .5);
+
+  --color-neutral-100: #ece2d9;
+  --color-neutral-200: var(--ml-text);
+  --color-neutral-300: #dbd0c8;
+  --color-neutral-400: #bbaa9f;
+  --color-neutral-500: var(--ml-muted);
+  --color-neutral-600: #8f7d72;
+  --color-neutral-700: var(--ml-line2);
+  --color-neutral-800: var(--ml-line);
+  --color-neutral-850: #17100c;
+  --color-neutral-900: #21140e;
+  --color-neutral-950: #140a06;
+  --color-accent-100: #f6d3bd;
+  --color-accent-200: #ffe0ca;
+  --color-accent-300: #ff9e6b;
+  --color-accent-400: var(--ml-ember-hi);
+  --color-accent-500: var(--ml-ember);
+  --color-accent-600: var(--ml-ember);
+  --color-accent-700: var(--ml-rust);
+  --color-accent-800: #321a10;
+  --color-accent-900: var(--ml-ember);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --shadow-sm: 0 0 0 1px var(--ml-line);
+  --shadow-md: 0 0 0 1px var(--ml-line2), 0 12px 32px #0008;
+  --shadow-lg: 0 0 0 1px var(--ml-line2), 0 20px 56px #000b;
+  --art-bg: #21140e;
+  --art-edge: #553120;
+  --art-ink: #d39067;
+  font-family: var(--ml-mono) !important;
+}
+
+#shell button,
+#shell input,
+#shell select,
+#shell textarea {
+  font-family: var(--ml-mono) !important;
+}
+
+#shell main {
+  background-color: var(--ml-bg);
+  background-image:
+    radial-gradient(rgba(219, 208, 200, .05) 1px, transparent 1.3px),
+    radial-gradient(rgba(232, 90, 36, .055) 1px, transparent 1.3px);
+  background-size: 26px 30px;
+  background-position: 0 0, 13px 15px;
+}
+
+#shell > header,
+#shell footer[data-bar] {
+  background: var(--ml-panel) !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+#shell > header { border-bottom: 1px dashed var(--ml-line2); }
+#shell footer[data-bar] { border-top: 1px solid var(--ml-line2); }
+#shell > header > span:first-child {
+  color: #ece2d9 !important;
+  letter-spacing: 0 !important;
+}
+#shell > header > span:first-child::before {
+  content: "+";
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 9px;
+  border-radius: 4px;
+  background: var(--ml-ember);
+  color: #140a06;
+  box-shadow: 0 0 16px #e85a2440;
+}
+#shell > header > div:has(> input[type="search"]) {
+  background: var(--ml-field) !important;
+  box-shadow: inset 0 0 0 1px #3a251a !important;
+}
+#shell input::placeholder,
+#shell textarea::placeholder { color: var(--ml-muted); opacity: 1; }
+#shell input,
+#shell textarea { caret-color: var(--ml-ember-hi); }
+#shell :focus-visible { outline: 2px solid var(--ml-ice) !important; outline-offset: 2px; }
+#shell ::selection { background: var(--ml-ember); color: #140a06; }
+
+/* Keep active navigation legible against the orange fill. */
+#shell button[style*="background: var(--color-accent);"] {
+  color: #140a06 !important;
+}
+#shell button[style*="background: var(--color-accent);"] > * {
+  color: inherit !important;
+}
+
+#shell .music-home { background: transparent !important; }
+#shell .home-title h1 { font-size: clamp(25px, 3vw, 34px); letter-spacing: -.5px; font-weight: 600; }
+#shell .home-title p,
+#shell .home-section-heading p {
+  color: var(--ml-rust);
+  font-size: 10px;
+  letter-spacing: 2px;
+  font-weight: 600;
+}
+#shell .home-title p { color: var(--ml-ember-hi); }
+#shell .home-title p::before { content: "// "; }
+#shell .home-title p::after { content: " ▌"; color: var(--ml-ember-hi); }
+#shell .home-section {
+  position: relative;
+  padding: 18px;
+  border: 1px solid var(--ml-line);
+  border-radius: 8px;
+  background: var(--ml-panel);
+}
+#shell .home-section::before,
+#shell .home-section::after {
+  content: "+";
+  position: absolute;
+  font: 12px/1 var(--ml-mono);
+  color: var(--ml-rust);
+  pointer-events: none;
+}
+#shell .home-section::before { top: -6px; left: -3px; }
+#shell .home-section::after { bottom: -6px; right: -3px; }
+#shell .home-section h2 { font-size: 19px; letter-spacing: 0; font-weight: 600; }
+#shell .home-section h2::before { content: "## "; color: var(--ml-ember); }
+
+#shell .home-chips button,
+#shell .home-title > button,
+#shell .home-section-heading > button,
+#shell .home-empty button,
+#shell .home-collection-note > button {
+  background: #17100c;
+  border: 1px solid #3a251a;
+  border-radius: 6px;
+  color: #d8c8bd;
+  transition: background .15s, border-color .15s;
+}
+#shell .home-chips button[aria-pressed="true"] {
+  background: var(--ml-ember);
+  border-color: var(--ml-ember-hi);
+  color: #140a06;
+  font-weight: 700;
+}
+#shell .home-chips button:hover:not(:disabled),
+#shell .home-title > button:hover:not(:disabled),
+#shell .home-section-heading > button:hover:not(:disabled) {
+  background: #221510;
+  border-color: #6b3a20;
+  color: var(--ml-text);
+}
+#shell .home-chips button[aria-pressed="true"]:hover {
+  background: var(--ml-ember-hi);
+  color: #140a06;
+}
+#shell .home-quick,
+#shell .home-card {
+  background: var(--ml-field);
+  border: 1px solid #241813;
+  border-radius: 6px;
+  box-shadow: none;
+}
+#shell .home-card { padding: 8px; }
+#shell .home-quick:hover,
+#shell .home-card:hover,
+#shell .home-card:focus-within {
+  background: #191009;
+  border-color: #6b3a20;
+}
+#shell .home-art {
+  background: linear-gradient(135deg, #2b1d16, #120d0b);
+  color: var(--ml-peach);
+  border-radius: 6px;
+}
+#shell .home-art.round { border-radius: 50%; }
+#shell .cover-play { background: var(--ml-ember); color: #140a06; }
+#shell .home-collection-note,
+#shell .home-empty {
+  background: var(--ml-panel);
+  border: 1px solid var(--ml-line);
+  border-radius: 8px;
+}
+#shell .now-playing-queue { border-top: 1px dashed var(--ml-line2); }
+#shell .now-queue-heading h3::before { content: "// "; color: var(--ml-rust); }
+#shell .now-queue-row[data-current="true"] {
+  background: #241610;
+  box-shadow: inset 2px 0 var(--ml-ember);
+}
+#shell .now-queue-row:hover { background: #21140e; }
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: #060509; }
+::-webkit-scrollbar-thumb { background: #3a251a; border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #553120; }
+
+@media (max-width: 780px) {
+  #shell .home-section { padding: 13px; }
+  #shell .home-section h2 { font-size: 16px; }
+  #shell .home-section-heading { gap: 10px; }
+  #shell .home-section-heading > button { padding: 8px 10px; }
+}

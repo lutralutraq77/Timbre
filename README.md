@@ -125,7 +125,7 @@ The original [InnerTubeX v0.6.0](https://github.com/MetrolistGroup/innertubex/tr
 The packaged AppImage includes Electron, the Java runtime, the compiled playback
 engine and standalone yt-dlp metadata helper. It checks GitHub Releases 15 seconds
 after launch and every six hours while open. Stable newer versions download in the
-background, pass electron-updater's SHA-512 check, and install on normal exit. It
+background, pass electron-updater's SHA-512 check, and install when you choose **Quit Timbre**. It
 never restarts playback to install. Offline/update failures leave playback usable.
 There is no separate service running after Musical quits. Library data stays in
 `~/.config/Musical`, outside the application and update cache.
@@ -237,3 +237,13 @@ has a dedicated navigation entry. The expanded player renders the current song
 artwork and a scrollable queue beneath the progress/playback controls. Queue rows
 show the current song and let you play or remove tracks. In narrow windows the heart and playback buttons share a row, with
 a centered, full-width seek bar below them.
+
+## Background playback
+
+Closing the window keeps Timbre and its playback queue running. Use the tray icon
+or launch Timbre again to reopen the same player. The tray includes Play/Pause,
+Next and Previous. To stop the app completely, choose **Quit Timbre** in the tray
+or Settings, or press Ctrl+Q. No automatic startup at login is enabled.
+
+The optional `themes/mainlib.css` matches Mainlib’s ember terminal palette. Paste
+it into Settings → Custom CSS and press Apply.

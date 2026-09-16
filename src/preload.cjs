@@ -5,6 +5,7 @@ async function call(channel, ...args) {
   return result.value;
 }
 contextBridge.exposeInMainWorld('musical', {
+  quit: () => call('quit'),
   updateStatus: () => call('update-status'), checkUpdates: () => call('check-updates'),
   onUpdateStatus: listener => {
     const handler = (_event, data) => listener(data);

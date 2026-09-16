@@ -76,5 +76,15 @@ module.exports=async({win,root,dialog})=>{
  const layout=await run(`(()=>{const f=document.querySelector('footer'),r=f.getBoundingClientRect(),like=f.querySelector('[title="Favourite"]').getBoundingClientRect(),play=f.querySelector('[title="Play/pause"]').getBoundingClientRect(),seek=f.querySelector('[data-transport]>div:last-child').getBoundingClientRect();return {likeY:like.y+like.height/2,playY:play.y+play.height/2,seekCenter:seek.x+seek.width/2,center:r.x+r.width/2,seekWidth:seek.width,footerWidth:r.width};})()`);
  assert.ok(Math.abs(layout.likeY-layout.playY)<2);assert.ok(Math.abs(layout.seekCenter-layout.center)<2);assert.ok(layout.seekWidth>layout.footerWidth*.9);
  console.log('PASS: narrow player like/control alignment and centered full-width progress');
+ if(process.argv.includes('--background-smoke')){
+  await run('timbre.audio.muted=true;void timbre.player.playQueue(timbre.D.tracks.slice(0,2))');
+  await wait('!timbre.audio.paused&&timbre.audio.currentTime>0');
+  win.close();assert.equal(win.isDestroyed(),false);assert.equal(win.isVisible(),false);
+  const position=await run('timbre.audio.currentTime');await sleep(350);
+  assert.ok(await run(`!timbre.audio.paused&&timbre.audio.currentTime>${position}`));
+  await run('timbre.audio.currentTime=timbre.audio.duration-.1');await wait('timbre.player.index===1&&!timbre.audio.paused');
+  win.show();assert.equal(win.isVisible(),true);await run('timbre.pause()');
+  console.log('PASS: closing hides window, playback continues, queue advances hidden, same player reopens');
+ }
  console.log('Timbre integration checks passed.');
 };
