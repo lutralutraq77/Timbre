@@ -175,3 +175,18 @@ test('chapter repeat and previous restart at the chapter start', async()=>{
  const {player,audio}=setup();player.autoplay=false;audio.duration=20;await player.playQueue([{id:'chapter',kind:'local',book:true,startTime:5,endTime:10}]);
  audio.currentTime=9;await player.previous();assert.equal(audio.currentTime,5);player.repeat='one';audio.currentTime=10;await player.next(true);assert.equal(audio.currentTime,5);
 });
+test('Play next inserts without interrupting playback, Enqueue appends',async()=>{
+ const {player,audio}=setup();player.autoplay=false;await player.playQueue([track('a'),track('b')]);audio.currentTime=12;
+ player.enqueue(track('c'));player.playNext(track('d'));
+ assert.deepEqual(player.queue.map(t=>t.id),['a','d','b','c']);assert.equal(player.current.id,'a');assert.equal(audio.currentTime,12);assert.equal(audio.paused,false);
+ await player.next();assert.equal(player.current.id,'d');
+});
+test('Play next overrides shuffled preloading, including an already visited song',async()=>{
+ const warmed=[];const {player}=setup({warm:async t=>{warmed.push(t.id);return true;}});player.autoplay=false;
+ await player.playQueue([track('a'),track('b'),track('c')]);player.shuffle=true;player.nextIndex();player.visited.add('b');player.playNext(track('b'));await tick();
+ assert.equal(player.nextIndex(),1);assert.equal(warmed.at(-1),'b');await player.next();assert.equal(player.index,1);
+});
+test('Play next in an empty queue stays paused and removing it clears its priority',()=>{
+ const {player,audio}=setup();player.playNext(track('a'));assert.equal(player.queue[0].id,'a');assert.equal(audio.paused,true);
+ player.queue=[track('a'),track('b')];player.index=0;player.playNext(track('c'));player.remove(1);assert.equal(player.nextIndex(),1);assert.equal(player.queue[1].id,'b');
+});

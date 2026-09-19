@@ -906,7 +906,7 @@
   </sc-if>
 
   <sc-if value="{{ plPickOpen }}" hint-placeholder-val="{{ false }}">
-    <div onClick="{{ closePlPick }}" style="position:absolute;inset:0;z-index:75;background:rgba(0,0,0,.28);display:flex;align-items:flex-start;justify-content:center;animation:fade .1s ease-out">
+    <div role="dialog" aria-label="Add to playlist" onClick="{{ closePlPick }}" style="position:absolute;inset:0;z-index:75;background:rgba(0,0,0,.28);display:flex;align-items:flex-start;justify-content:center;animation:fade .1s ease-out">
       <div style="width:min(360px,88vw);padding:18px;background:var(--color-surface);border-radius:0 0 10px 10px;box-shadow:var(--shadow-lg);animation:sheet .22s cubic-bezier(.32,.72,0,1)">
         <div style="font-size:11px;font-weight:600;color:var(--color-neutral-500);margin-bottom:12px">Add to playlist</div>
         <sc-for list="{{ plPickRows }}" as="pp" hint-placeholder-count="2">
@@ -915,6 +915,7 @@
             <span style="font:11px/1 var(--font-num);color:var(--color-neutral-500)">{{ pp.n }}</span>
           </button>
         </sc-for>
+        <button onClick="{{ createPlPick }}" style="display:block;padding:10px;border:0;border-radius:6px;background:var(--bezel);color:var(--color-text);cursor:pointer">New playlist…</button>
         <button onClick="{{ closePlPick }}" style="margin-top:12px;padding:6px 12px;border:0;border-radius:6px;background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-neutral-400);font-size:12px;cursor:pointer">Cancel</button>
       </div>
     </div>
@@ -1370,7 +1371,7 @@ class Component extends DCLogic {
       else if (tm[0]) topResult = { kind: 'Track', title: tm[0].title, sub: tm[0].artist + ' · ' + tm[0].album, open: () => { this.play(tm[0].id); this.setState({ searchOpen: false }); } };
       const libRows = tm.map(x => ({
         title: x.title, sub: x.artist + ' · ' + x.album, meta: this.fmtTime(x.dur),
-        icon: 'bi bi-music-note', badge: onDisk(x) ? BADGE.disk : BADGE.lib, enqueue: () => this.enqueue(x),
+        icon: 'bi bi-music-note', badge: onDisk(x) ? BADGE.disk : BADGE.lib, track: x, enqueue: () => this.enqueue(x), playNext: () => this.playNext(x),
         open: () => { this.play(x.id); this.setState({ searchOpen: false }); }
       })).concat(am.map(a => ({
         title: a.title, sub: a.artist + ' · ' + a.year, meta: a.n + ' tracks',
@@ -1479,6 +1480,7 @@ class Component extends DCLogic {
           this.say('Added to ' + p.name);
         }
       })),
+      createPlPick: (e) => { e.stopPropagation(); this.setState({ dialog: { kind: 'playlist', title: 'New playlist', trackId: s.plPick }, plPick: null }); },
       closePlPick: () => this.setState({ plPick: null }),
       goArtists: () => this.go('artists'),
       openArtistOfAlbum: () => { const a = D.artists.find(x => x.name === album.artist); this.setState({ view: 'artist', artistId: a ? a.id : 0 }); },

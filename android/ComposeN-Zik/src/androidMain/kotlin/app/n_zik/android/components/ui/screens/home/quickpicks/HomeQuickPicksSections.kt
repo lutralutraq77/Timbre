@@ -1208,9 +1208,7 @@ fun GenericYtmSections(
                                     .clip(uiRoundnessShape())
                                     .combinedClickable(
                                         onClick = {
-                                            val mediaItem = item.asMediaItem
-                                            binder?.stopRadio()
-                                            binder?.player?.forcePlay(mediaItem)
+                                            menuState.display { SongItemMenu(navController = navController, song = song).MenuComponent() }
                                         },
                                         onLongClick = {
                                             menuState.display { SongItemMenu(navController = navController, song = song).MenuComponent() }

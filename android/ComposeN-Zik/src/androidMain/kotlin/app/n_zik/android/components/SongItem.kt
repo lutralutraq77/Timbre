@@ -3,6 +3,7 @@ package app.n_zik.android.components
 
 import app.n_zik.android.core.database.*
 import app.n_zik.android.uiRoundnessShape
+import app.n_zik.android.timbre.songTapAction
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -210,7 +211,7 @@ fun SongItem(
 
     val displaySong = song
 
-    val menu = if( navController != null && onLongClick == null ) SongItemMenu( navController, displaySong ) else null
+    val menu = if( navController != null ) SongItemMenu( navController, displaySong ) else null
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy( 12.dp ),
@@ -223,12 +224,16 @@ fun SongItem(
                            // This component must be placed before padding to prevent
                            // ripple effect to only highlight padded area
                            .clip(uiRoundnessShape()).combinedClickable(
-                               onClick = onClick,
+                               onClick = songTapAction(
+                                   selecting = itemSelector?.isActive == true,
+                                   openMenu = menu?.let { { it.openMenu() } } ?: onLongClick,
+                                   play = onClick
+                               ),
                                onLongClick = {
                                    hapticFeedback.performHapticFeedback( HapticFeedbackType.LongPress )
 
-                                   onLongClick?.invoke()
-                                   menu?.openMenu()
+                                   if (onLongClick != null) onLongClick()
+                                   else menu?.openMenu()
                                }
                            )
                            .padding(
@@ -456,6 +461,15 @@ fun SongItem(
                 )
         }
 
+        // Keep one-tap playback available while a row tap opens song actions.
+        if ((menu != null || onLongClick != null) && itemSelector?.isActive != true) {
+            IconButton(
+                icon = R.drawable.play,
+                color = colorPalette.text,
+                onClick = onClick,
+                modifier = Modifier.minimumInteractiveComponentSize().size(24.dp)
+            )
+        }
         trailingContent?.invoke( this )
     }
 }

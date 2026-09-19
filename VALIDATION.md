@@ -197,3 +197,22 @@ Final packaged desktop integration also passes the deterministic download,
 queue and background suite (`test-output/stream-download-packaged.log`). Existing
 upstream Android files contain whitespace warnings; new desktop changes pass
 `git diff --check`, and imported legacy Android code was not reformatted.
+
+## Song menus and metadata efficiency (2026-09-19)
+
+- Desktop right-click menu: Play next, Enqueue, Add to playlist; keyboard navigation,
+  dismissal, viewport clamping and opaque themed background.
+- Isolated Electron test exercises all three actions and verifies retained current
+  playback plus playlist snapshot contents. Existing download, audiobook, ZIP,
+  conversion, narrow-layout and background playback regressions are included.
+- Metadata reads coalesce, cache by file stat signature and use at most two probes.
+  Import processing retains input order. Unit tests cover invalidation, bounded
+  concurrency, retries and isolated returned values.
+- Android popup shortcuts retain original next/enqueue/playlist handlers. Song-row
+  taps open the popup; explicit play controls remain available. Unit tests cover
+  action order/identity and selection-mode tap precedence.
+- Evidence: `test-output/queue-menu-complete-unit.log`,
+  `test-output/queue-popup-desktop.log`, `test-output/queue-popup-packaged.log`,
+  `test-output/queue-popup-android-final.log`.
+- No connected Android device: runtime tap and playback behaviour is not physically
+  verified. Full Android parity and experimental server sync remain outstanding.

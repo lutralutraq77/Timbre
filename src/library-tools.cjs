@@ -6,10 +6,10 @@ const { promisify } = require('node:util');
 const { randomUUID } = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
 const { downloadTo } = require('./download.cjs');
+const { MetadataCache } = require('./metadata-cache.cjs');
 const exec = promisify(execFile);
 const safeName = s => String(s || 'Untitled').replace(/[\x00-\x1f/\\:*?"<>|]/g, '_').replace(/^\.+/, '_').slice(0, 100);
-async function metadata(file) {
-  try {
+async function probeMetadata(file) {
     const { stdout } = await exec('/usr/bin/ffprobe', ['-v','quiet','-show_format','-show_streams','-show_chapters','-of','json',file], { timeout:15000,maxBuffer:4*1024*1024 });
     const data = JSON.parse(stdout), format = data.format || {}, audio = (data.streams || []).find(s=>s.codec_type==='audio') || {};
     const tags = Object.fromEntries(Object.entries(format.tags || {}).map(([k,v])=>[k.toLowerCase(),v]));
@@ -19,7 +19,11 @@ async function metadata(file) {
       narrator:tags.narrator || tags.composer || '', description:tags.description || tags.comment || '',
       book: /\.(m4b|m4b\.mp4)$/i.test(file) || /audiobook/i.test(tags.genre || ''),
       chapters:(data.chapters || []).map((c,i)=>({title:c.tags?.title || `Chapter ${i+1}`,start:Number(c.start_time),end:Number(c.end_time)})).filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.end>c.start) };
-  } catch { return { format:path.extname(file).slice(1).toUpperCase() }; }
+}
+const metadataCache = new MetadataCache(probeMetadata);
+async function metadata(file) {
+  try { return await metadataCache.get(file); }
+  catch { return { format:path.extname(file).slice(1).toUpperCase() }; }
 }
 async function transcode(source,destination,format,signal,track={}) {
   const opus = format === 'Opus 128';

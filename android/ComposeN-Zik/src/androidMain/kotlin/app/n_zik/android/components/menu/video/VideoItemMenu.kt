@@ -1,5 +1,8 @@
 package app.n_zik.android.components.menu.video
 
+import app.n_zik.android.timbre.TimbreQueuePopup
+import app.n_zik.android.timbre.isQueuePopupAction
+
 import app.n_zik.android.core.database.*
 
 import android.content.Intent
@@ -128,30 +131,30 @@ class VideoItemMenu private constructor(
     override fun ListMenu() = ListMenu.Menu(title = null, showDragHandle = false) {
         // Section: Info
         SectionTitle(stringResource(R.string.information))
-        buttons.getOrNull(0)?.let { if (it is MenuIcon) it.ListMenuItem() }
+        buttons.getOrNull(0)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
 
         // Section: Playback
         SectionTitle(stringResource(R.string.playback))
-        buttons.getOrNull(4)?.let { if (it is MenuIcon) it.ListMenuItem() }
-        buttons.getOrNull(5)?.let { if (it is MenuIcon) it.ListMenuItem() }
-        buttons.getOrNull(6)?.let { if (it is MenuIcon) it.ListMenuItem() }
+        buttons.getOrNull(4)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
+        buttons.getOrNull(5)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
+        buttons.getOrNull(6)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
 
         // Section: Management
         SectionTitle(stringResource(R.string.management))
-        buttons.getOrNull(1)?.let { if (it is MenuIcon) it.ListMenuItem() }
-        buttons.getOrNull(2)?.let { if (it is MenuIcon) it.ListMenuItem() }
-        buttons.getOrNull(3)?.let { if (it is MenuIcon) it.ListMenuItem() }
+        buttons.getOrNull(1)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
+        buttons.getOrNull(2)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
+        buttons.getOrNull(3)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
         buttons.filterIsInstance<ChangeAlbumBrowseIdDialog>().firstOrNull()?.let { it.ListMenuItem() }
         buttons.filterIsInstance<ChangeArtistBrowseIdDialog>().firstOrNull()?.let { it.ListMenuItem() }
-        buttons.getOrNull(7)?.let { if (it is MenuIcon) it.ListMenuItem() }
-        refreshBtn?.let { if (it is MenuIcon) it.ListMenuItem() }
+        buttons.getOrNull(7)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
+        refreshBtn?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
 
         // Section: Navigation
         SectionTitle(stringResource(R.string.navigation))
         for (i in 10 until buttons.size) {
             val btn = buttons.getOrNull(i)
             if (btn is ChangeAlbumBrowseIdDialog || btn is ChangeArtistBrowseIdDialog) continue
-            btn?.let { if (it is MenuIcon) it.ListMenuItem() }
+            btn?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) it.ListMenuItem() }
         }
     }
 
@@ -161,27 +164,27 @@ class VideoItemMenu private constructor(
         item(span = { GridItemSpan(maxLineSpan) }) {
             SectionTitle(stringResource(R.string.information))
         }
-        buttons.getOrNull(0)?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
+        buttons.getOrNull(0)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
 
         // Section: Playback
         item(span = { GridItemSpan(maxLineSpan) }) {
             SectionTitle(stringResource(R.string.playback))
         }
-        buttons.getOrNull(4)?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
-        buttons.getOrNull(5)?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
-        buttons.getOrNull(6)?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
+        buttons.getOrNull(4)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
+        buttons.getOrNull(5)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
+        buttons.getOrNull(6)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
 
         // Section: Management
         item(span = { GridItemSpan(maxLineSpan) }) {
             SectionTitle(stringResource(R.string.management))
         }
-        buttons.getOrNull(1)?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
-        buttons.getOrNull(2)?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
-        buttons.getOrNull(3)?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
+        buttons.getOrNull(1)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
+        buttons.getOrNull(2)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
+        buttons.getOrNull(3)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
         buttons.filterIsInstance<ChangeAlbumBrowseIdDialog>().firstOrNull()?.let { item { it.GridMenuItem() } }
         buttons.filterIsInstance<ChangeArtistBrowseIdDialog>().firstOrNull()?.let { item { it.GridMenuItem() } }
-        buttons.getOrNull(7)?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
-        refreshBtn?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
+        buttons.getOrNull(7)?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
+        refreshBtn?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
 
         // Section: Navigation
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -190,7 +193,7 @@ class VideoItemMenu private constructor(
         for (i in 10 until buttons.size) {
             val btn = buttons.getOrNull(i)
             if (btn is ChangeAlbumBrowseIdDialog || btn is ChangeArtistBrowseIdDialog) continue
-            btn?.let { item { if (it is MenuIcon) it.GridMenuItem() } }
+            btn?.let { if (it is MenuIcon && !isQueuePopupAction(it.iconId)) item { it.GridMenuItem() } }
         }
     }
 
@@ -488,6 +491,8 @@ class VideoItemMenu private constructor(
 
                 HorizontalDivider( Modifier.height(1.dp) )
             }
+
+            TimbreQueuePopup(buttons.filterIsInstance<MenuIcon>())
 
             if( menuStyle == MenuStyle.List )
                 ListMenu()

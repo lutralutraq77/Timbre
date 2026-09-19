@@ -83,6 +83,12 @@
       if (!this.intent) { this.loading = false; this.changed(); return; }
       await this.playAt(this.index, true, position);
     }
+    playNext(track) {
+      const queued = { ...track };
+      this.queue.splice(this.current ? this.index + 1 : 0, 0, queued);
+      this.planned = { from: this.current, track: queued, explicit: true };
+      this.warmTarget = null; this.changed(); void this.warmNext();
+    }
     enqueue(track) { this.queue.push(track); this.changed(); void this.warmNext(); }
     remove(index) {
       if (index === this.index) return;
@@ -110,6 +116,10 @@
       this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load(); this.changed();
     }
     nextIndex() {
+      if (this.planned?.explicit && this.planned.from === this.current) {
+        const index = this.queue.indexOf(this.planned.track);
+        if (index >= 0) return index;
+      }
       if (!this.shuffle) return this.index + 1 < this.queue.length ? this.index + 1 : -1;
       const choices = this.queue.map((track, index) => ({ track, index }))
         .filter(({ track, index }) => index !== this.index && !this.visited.has(track.id));

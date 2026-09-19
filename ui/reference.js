@@ -370,7 +370,7 @@ export class Reference extends DCLogic {
       else if (tm[0]) topResult = { kind: 'Track', title: tm[0].title, sub: tm[0].artist + ' · ' + tm[0].album, open: () => { this.play(tm[0].id); this.setState({ searchOpen: false }); } };
       const libRows = tm.map(x => ({
         title: x.title, sub: x.artist + ' · ' + x.album, meta: this.fmtTime(x.dur),
-        icon: 'bi bi-music-note', badge: onDisk(x) ? BADGE.disk : BADGE.lib, enqueue: () => this.enqueue(x),
+        icon: 'bi bi-music-note', badge: onDisk(x) ? BADGE.disk : BADGE.lib, track: x, enqueue: () => this.enqueue(x), playNext: () => this.playNext(x),
         open: () => { this.play(x.id); this.setState({ searchOpen: false }); }
       })).concat(am.map(a => ({
         title: a.title, sub: a.artist + ' · ' + a.year, meta: a.n + ' tracks',
@@ -478,6 +478,7 @@ export class Reference extends DCLogic {
           this.say('Added to ' + p.name);
         }
       })),
+      createPlPick: (e) => { e.stopPropagation(); this.setState({ dialog: { kind: 'playlist', title: 'New playlist', trackId: s.plPick }, plPick: null }); },
       closePlPick: () => this.setState({ plPick: null }),
       goArtists: () => this.go('artists'),
       openArtistOfAlbum: () => { const a = D.artists.find(x => x.name === album.artist); this.setState({ view: 'artist', artistId: a ? a.id : 0 }); },

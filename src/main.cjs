@@ -86,20 +86,27 @@ function persist() {
 }
 async function importPaths(paths, bookMode = false) {
   const tracks = [];
-  for (const file of paths.slice(0, 2000)) {
-    if (!extension.test(file)) continue;
-    const stat = await fsp.stat(file).catch(() => null);
-    if (!stat?.isFile()) continue;
-    const id = `local:${createHash('sha256').update(file).digest('hex')}`;
-    localFiles.set(id, file);
-    const info = await metadata(file);
-    const base = { ...info, id, title:info.title || path.basename(file,path.extname(file)),artist:info.artist || 'Unknown artist',book:bookMode || info.book,added:Date.now() };
-    if(base.book && info.chapters?.length){
-      for(const [index,chapter] of info.chapters.entries()){
-        const chapterId=`${id}:chapter:${index}`;localFiles.set(chapterId,file);
-        tracks.push(cleanTrack({...base,id:chapterId,album:info.album||base.title,title:chapter.title,trackNumber:index+1,duration:chapter.end-chapter.start,startTime:chapter.start,endTime:chapter.end}));
-      }
-    }else tracks.push(cleanTrack(base));
+  const selected = paths.slice(0, 2000);
+  for (let offset = 0; offset < selected.length; offset += 2) {
+    const batch = await Promise.all(selected.slice(offset, offset + 2).map(async file => {
+      if (!extension.test(file)) return null;
+      const stat = await fsp.stat(file).catch(() => null);
+      if (!stat?.isFile()) return null;
+      return { file, info: await metadata(file) };
+    }));
+    for (const item of batch) {
+      if (!item) continue;
+      const { file, info } = item;
+      const id = `local:${createHash('sha256').update(file).digest('hex')}`;
+      localFiles.set(id, file);
+      const base = { ...info, id, title:info.title || path.basename(file,path.extname(file)),artist:info.artist || 'Unknown artist',book:bookMode || info.book,added:Date.now() };
+      if(base.book && info.chapters?.length){
+        for(const [index,chapter] of info.chapters.entries()){
+          const chapterId=`${id}:chapter:${index}`;localFiles.set(chapterId,file);
+          tracks.push(cleanTrack({...base,id:chapterId,album:info.album||base.title,title:chapter.title,trackNumber:index+1,duration:chapter.end-chapter.start,startTime:chapter.start,endTime:chapter.end}));
+        }
+      }else tracks.push(cleanTrack(base));
+    }
   }
   await persist(); return tracks;
 }
