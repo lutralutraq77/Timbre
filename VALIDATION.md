@@ -226,3 +226,42 @@ playback continues. Android song/video menus expose reactive download, cancellat
 and removal actions; inline song-row play/download buttons are removed. Logs:
 `test-output/mobile-popup-{unit,desktop,android,package}.log`.
 Physical Android runtime testing remains unavailable without a connected device.
+
+## Shared desktop interface on Android (1.2.0 preview)
+
+Android now launches DesktopActivity, hosting the same generated `timbre.js`,
+`timbre.css` and `player.js` shipped by desktop. Asset bytes in the APK were
+compared with desktop source. The Android bridge replaces Electron IPC and HTML
+Audio with local Kotlin storage/file pickers, Media3 playback and the existing
+native stream resolver. It does not require a PC or a hosted web application.
+
+- JavaScript syntax checks and all 97 regression tests pass, including new bridge
+  source-before-play ordering, chapter seek/events, cancellation and asset tests.
+- Source Electron integration passes menus/mobile popup, real cached-stream
+  download, ZIP export, M4B chapters/resume, Opus conversion, custom CSS, sleep
+  timer and playback/queue advancement while the window is hidden.
+- Android Gradle build and Timbre unit suite pass: 11 passed, one skipped.
+- APK package ID remains `io.github.lutralutraq77.timbre`, code 7, version
+  `1.2.0-debug`, min API 24, target API 37. It retains the existing debug signing
+  certificate so earlier previews can be upgraded in place.
+- Signature certificate SHA256:
+  `a8d7610efa2f975035d0800322a2aa73405a5e2ecf772d63944cf288764e0f88`.
+
+Evidence: `test-output/desktop-port-tests-final.log`,
+`test-output/desktop-port-desktop.log`, `test-output/desktop-port-build-final.log`.
+
+Runtime validation is incomplete. An API 35 emulator installed and started an
+intermediate APK and exposed the Timbre WebView, but the host repeatedly crashed
+with `KVM: entry failed, hardware error 0x0` before the full native playback suite
+could run. Software emulation did not finish booting in the attempted window.
+`node test/android-runtime.cjs` contains an isolated emulator-only test for the
+next working environment; it has not passed here. No physical Android device was
+connected. Build/unit results are not evidence that every native workflow works
+on a phone; this release remains a preview.
+
+Android platform differences are explicit in Settings/README: desktop Discord
+IPC is unavailable, system file choosers replace desktop paths, notifications
+replace the tray, and APK installation replaces AppImage updates. Native online
+library/favourite/playlist records migrate without altering the original Room
+schema; unavailable local file permissions require re-import. Personalized online
+recommendations and PC library contents are not automatically synchronized.

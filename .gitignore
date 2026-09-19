@@ -22,3 +22,5 @@ android/.kotlin/
 android/local.properties
 *.jks
 *.keystore
+
+android/ComposeN-Zik/src/androidMain/assets/timbre/

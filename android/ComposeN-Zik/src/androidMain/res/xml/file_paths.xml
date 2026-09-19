@@ -6,4 +6,6 @@
     <files-path
         name="app_covers"
         path="app_covers/" />
+    <files-path name="desktop_audio" path="desktop/audio/" />
+    <cache-path name="desktop_cached_audio" path="desktop-audio/" />
 </paths>

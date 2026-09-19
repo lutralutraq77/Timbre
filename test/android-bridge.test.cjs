@@ -1,0 +1,38 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+execFileSync(process.execPath,['scripts/build-android-ui.cjs'],{cwd:root});
+const directory=path.join(root,'android/ComposeN-Zik/src/androidMain/assets/timbre');
+function bridge(){
+ const calls=[],window={TimbreAndroid:{request:raw=>calls.push(JSON.parse(raw))}};
+ vm.runInNewContext(fs.readFileSync(path.join(directory,'preload.js'),'utf8'),{window,EventTarget,Event,Response,AbortController,AbortSignal,setTimeout,clearTimeout,console});
+ return {window,calls,reply:(call,value)=>window.timbreNativeReply(call.id,{ok:true,value})};
+}
+test('Android bundles the actual desktop interface, stylesheet and queue state machine',()=>{
+ for(const name of ['timbre.js','timbre.css','player.js'])assert.deepEqual(fs.readFileSync(path.join(directory,name)),fs.readFileSync(path.join(root,'src',name)));
+ assert.match(fs.readFileSync(path.join(directory,'index.html'),'utf8'),/preload.js.*player.js.*timbre.js/);
+});
+test('native audio waits for its source, emits playback events and seeks chapter positions',async()=>{
+ const {window,calls,reply}=bridge(),audio=window.musicalAudio;
+ audio.src='timbre:12345678901';const play=audio.play();
+ assert.equal(calls.length,1);assert.equal(calls[0].method,'audio-source');reply(calls[0],null);await new Promise(r=>setImmediate(r));
+ assert.equal(calls[1].method,'audio-play');reply(calls[1],null);await play;
+ let ended=0;audio.addEventListener('ended',()=>ended++);
+ audio.addEventListener('loadedmetadata',()=>{audio.currentTime=45},{once:true});
+ window.timbreNativeEvent('audio',{type:'loadedmetadata',state:{duration:120,paused:false,currentTime:0}});
+ assert.equal(calls.at(-1).method,'audio-seek');assert.equal(calls.at(-1).args[0],45);
+ assert.equal(audio.getAttribute('src'),'timbre:12345678901');
+ window.timbreNativeEvent('audio',{type:'ended',state:{duration:120,paused:true,currentTime:120}});
+ assert.equal(ended,1);assert.equal(audio.paused,true);
+});
+test('bridge downloads and cancellation retain IDs and errors reach the interface',async()=>{
+ const {window,calls,reply}=bridge();const track={id:'12345678901',kind:'youtube',title:'Track'};
+ const job=window.musical.download(track);assert.equal(calls[0].method,'download');assert.equal(calls[0].args[0].id,track.id);
+ const cancel=window.musical.cancelDownload(track.id);reply(calls[1],null);await cancel;
+ window.timbreNativeReply(calls[0].id,{ok:false,error:'Cancelled'});await assert.rejects(job,/Cancelled/);
+ let events=0;const unsubscribe=window.musical.onDownloadProgress(()=>events++);window.timbreNativeEvent('download-progress',{id:track.id,received:1});unsubscribe();window.timbreNativeEvent('download-progress',{id:track.id,received:2});assert.equal(events,1);
+});

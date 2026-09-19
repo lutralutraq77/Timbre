@@ -1150,3 +1150,10 @@ private fun DataSpec.processForDownload(
         throw e
     }
 }
+
+/** Shared desktop-interface host uses the same native stream resolver. */
+@UnstableApi
+internal suspend fun resolveDesktopStream(videoId: String): CachedStreamUrl {
+    require(videoId.matches(Regex("[\\w-]{11}")))
+    return streamUrlCache[videoId] ?: resolveStreamUriInternal(videoId, AudioQualityFormat.High, false, false)
+}

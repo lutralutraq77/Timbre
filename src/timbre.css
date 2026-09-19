@@ -149,3 +149,5 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 .mobile-menu-play{display:none!important}
 @media(max-width:779px),(pointer:coarse){.track-queue-actions,.home-card-actions,.home-quick>.bi,.cover-play{display:none!important}.mobile-menu-play{display:flex!important}.home-quick{width:100%}.home-quick-item{gap:0}}
+
+@media(max-width:779px),(pointer:coarse){.track-context-menu{max-height:calc(100dvh - 16px);overflow:auto}.track-context-menu button{min-height:48px}}

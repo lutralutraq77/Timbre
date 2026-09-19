@@ -1,22 +1,34 @@
 # Timbre for Android
 
-Native Android port based on the supplied GPL-3.0 N-Zik source. Application ID:
-`io.github.lutralutraq77.timbre`. Android 7.0 (API 24) or newer is required.
+Android now launches the actual desktop Timbre interface, generated from the same
+`ui/timbre.jsx`, `ui/home.jsx`, CSS and `src/player.js` sources. The previous native
+interface is no longer the launcher. Application ID stays
+`io.github.lutralutraq77.timbre`; updates retain existing app data and signing.
 
-Includes online search/discovery, streaming, local music, favourites, playlists,
-queue management, background playback, lyrics, download progress/cancellation,
-and offline playback. Tap a song row to open **Play next**, **Enqueue**, and **Add to playlist**.
-Select **Play now** inside the popup for immediate playback. Long-press menus remain available.
-Enqueue adds to the end without replacing playback. The expanded player's download button saves streamed songs
-for offline playback. Existing downloads and library data survive in-place updates.
+A local Android bridge implements the desktop API with Media3 playback, Android
+file pickers, private file storage, FFmpeg/FFprobe conversion and chapter parsing,
+notifications, lock-screen controls, Last.fm and the existing native stream resolver.
+No running PC or central server is required. Search uses the desktop search parser
+and YouTube Music requests; Android stream URLs come from the existing native engine.
 
-The native interface follows Timbre's colours and music-first navigation. Desktop
-custom CSS, audiobook chapter tools, and ZIP/format-conversion exports are not
-part of this Android port.
+Music, audiobooks/chapter resume, favourites, playlists, queue, themes/custom CSS,
+sleep timer, local imports, streaming downloads, offline cache, ZIP exports,
+MP3/Opus conversion and audio-output selection use the desktop interface.
+Mobile song taps open the popup with Play now, Play next, Enqueue, Add to playlist
+and Download. Online library records, favourites and playlists migrate on first
+launch; existing on-device records retain MediaStore references. Original native
+Room data remains intact. Re-import files if Android no longer grants access.
+
+Platform differences: Android shares files through its chooser, updates through
+APK installation, and uses notifications instead of a desktop tray. Discord's
+local desktop IPC cannot operate on Android; Settings reports this limitation.
+The shared interface does not imply identical personalized recommendations or
+automatic PC-library synchronization. Experimental metadata sync remains separate.
 
 ## Build
 
-From the repository root, with Java 21 and an Android SDK installed:
+From the repository root, with Node dependencies installed (`npm ci`), Java 21
+and an Android SDK installed:
 
 ```sh
 JAVA_HOME=/path/to/java21 \
@@ -31,6 +43,18 @@ APK and runs `app.n_zik.android.timbre.*` unit tests. It writes the APK under
 `TIMBRE_ANDROID_BUILD_DIR` controls intermediate output (default `/tmp/timbre-android-build`).
 Gradle's SDK location must agree with `ANDROID_HOME`; remove a stale ignored
 `android/local.properties` or update its `sdk.dir` value.
+
+## 1.2.0 desktop-interface port
+
+The build script generates Android assets directly from the desktop sources before
+Gradle runs. A clean checkout must use `scripts/build-android.sh` so these assets
+exist. Desktop and Android API bridges differ; the application interface and queue
+state machine are shared. The original native source is retained for its playback,
+download and database services and to preserve existing data.
+
+This is a debug-signed preview. Build and regression checks pass; complete native
+runtime validation is still pending because the available emulator repeatedly
+crashed in host KVM. See `../VALIDATION.md` for exact evidence and limits.
 
 ## 1.1.4 main preview
 

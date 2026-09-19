@@ -11,9 +11,10 @@ claims of completion.
   backend efficiency.
 - Publish the completed menu correction as its own preview, following the user's
   request to finish the missing menu. Complete Android desktop equivalence next.
-  The current native preview is not equivalent: custom CSS, audiobook chapter
-  tools and ZIP/format-conversion export remain documented gaps. Audit search,
-  discovery, settings and library workflows too; matching colours is insufficient.
+  The 1.2.0 preview now bundles the actual desktop interface and supplies Android
+  playback/storage/export adapters. Native runtime validation remains incomplete
+  because of host emulator failures; verify on a working device before claiming
+  complete functional parity. See VALIDATION.md for the remaining platform limits.
 - Verify builds and regression tests, disclose unavailable device testing, push
   source to Timbre and publish the corresponding APK with checksums.
 
