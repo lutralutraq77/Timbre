@@ -27,4 +27,29 @@ async function downloadTo(fetch, entry, destination, { signal, progress = () => 
     return destination;
   } finally { await fsp.unlink(partial).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
 }
-module.exports = { downloadTo };
+// Keep a handle open while the save dialog is shown so cache eviction cannot
+// remove the source underneath an explicitly requested download.
+async function openCachedDownload(file) {
+  if (!file) return null;
+  let handle;
+  try {
+    handle = await fsp.open(file, 'r');
+    const { size } = await handle.stat();
+    const header = Buffer.alloc(12);
+    await handle.read(header, 0, header.length, 0);
+    const extension = header.readUInt32BE(0) === 0x1a45dfa3 ? 'webm' : header.toString('ascii', 4, 8) === 'ftyp' ? 'm4a' : null;
+    if (!extension || size < 12) { await handle.close(); return null; }
+    return {
+      entry: { url: 'https://cache.invalid/audio', extension, headers: {} },
+      fetch: async () => new Response(Readable.toWeb(handle.createReadStream({ start: 0, autoClose: false })), {
+        headers: { 'Content-Type': extension === 'webm' ? 'audio/webm' : 'audio/mp4', 'Content-Length': String(size) }
+      }),
+      close: () => handle.close()
+    };
+  } catch (error) {
+    await handle?.close();
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+module.exports = { downloadTo, openCachedDownload };

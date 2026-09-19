@@ -14,7 +14,7 @@ const { MusicSearch } = require('./search.cjs');
 const { metadata, transcode, exportZip, OfflineCache, safeName } = require('./library-tools.cjs');
 const { Connections } = require('./connections.cjs');
 const { Updates } = require('./updates.cjs');
-const { downloadTo } = require('./download.cjs');
+const { downloadTo, openCachedDownload } = require('./download.cjs');
 const { createBackgroundPlayer } = require('./background.cjs');
 const root = path.resolve(__dirname, '..');
 const smoke = process.argv.includes('--smoke-test');
@@ -226,9 +226,10 @@ app.whenReady().then(async () => {
     let finished;
     controller.done = new Promise(resolve => { finished = resolve; });
     downloads.set(clean.id, controller);
-    let destination, ownsPath = false;
+    let destination, cachedDownload, ownsPath = false;
     try {
-      const entry = await backend.stream(clean.id); controller.signal.throwIfAborted();
+      cachedDownload = await openCachedDownload(await offlineCache.get(clean.id));
+      const entry = cachedDownload?.entry || await backend.stream(clean.id); controller.signal.throwIfAborted();
       const name = clean.title.replace(/[\x00-\x1f/\\:*?"<>|]/g, '_').slice(0, 130);
       const result = await dialog.showSaveDialog(win, { title: 'Download song', buttonLabel: 'Download',
         defaultPath: path.join(app.getPath('music'), `${name}.${entry.extension}`),
@@ -238,7 +239,7 @@ app.whenReady().then(async () => {
       if (path.extname(destination).toLowerCase() !== `.${entry.extension}`) throw new Error(`Save this audio with the .${entry.extension} extension, then retry.`);
       if (downloadPaths.has(destination)) throw new Error('Another download is using that filename. Choose a different name.');
       downloadPaths.add(destination); ownsPath = true;
-      await downloadTo((...args) => net.fetch(...args), entry, destination, { signal: controller.signal, progress: details => {
+      await downloadTo(cachedDownload?.fetch || ((...args) => fetch(...args)), entry, destination, { signal: controller.signal, progress: details => {
         if (!win.isDestroyed()) win.webContents.send('download-progress', { id: clean.id, ...details });
       } });
       const imported = await importPaths([destination]);
@@ -247,7 +248,7 @@ app.whenReady().then(async () => {
     } catch (error) {
       if (controller.signal.aborted) return null;
       throw error;
-    } finally { downloads.delete(clean.id); if (ownsPath) downloadPaths.delete(destination); finished(); }
+    } finally { try { await cachedDownload?.close(); } finally { downloads.delete(clean.id); if (ownsPath) downloadPaths.delete(destination); finished(); } }
   });
   handle('cancel-download', id => { if (typeof id === 'string') downloads.get(id)?.abort(); });
   handle('related', async track => {
@@ -357,6 +358,7 @@ app.whenReady().then(async () => {
         win.destroy();
       });
   });
+  if(smoke)win.webContents.on('console-message',event=>console.log('Renderer:',event.message));
   await win.loadURL('musical://app/index.html');
   updates.start();
   if (smoke) {

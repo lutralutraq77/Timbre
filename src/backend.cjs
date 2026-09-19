@@ -46,7 +46,7 @@ function trackFrom(entry) {
 }
 class Backend {
   constructor(root, { delay = ms => new Promise(resolve => setTimeout(resolve, ms)), engine = null, tokens = null, metadataExecutable = null } = {}) {
-    this.python = metadataExecutable || path.join(root, '.venv/bin/python'); this.metadataArgs = metadataExecutable ? [] : ['-m', 'yt_dlp']; this.jobs = new Set(); this.cache = new Map(); this.pendingStreams = new Map();
+    this.python = metadataExecutable || path.join(root, '.venv/bin/python'); this.metadataArgs = metadataExecutable ? [] : ['-m', 'yt_dlp']; this.jobs = new Set(); this.cache = new Map(); this.pendingStreams = new Map(); this.relatedCache = new Map(); this.pendingRelated = new Map();
     this.delay = delay; this.closed = false; this.failedClients = new Map();
     this.engine = engine || new InnerTubeEngine(root, { tokens });
   }
@@ -91,9 +91,23 @@ class Backend {
   }
   async related(track) {
     if (!VIDEO_ID.test(track.id)) throw new Error('Invalid song.');
-    const data = await this.run(['--flat-playlist', '--dump-single-json', '--playlist-end', '25', '--',
-      `https://www.youtube.com/watch?v=${track.id}&list=RD${track.id}`]);
-    return (data.entries || []).map(trackFrom).filter(Boolean);
+    if (this.closed) throw new Error('Music backend is closed.');
+    const cached = this.relatedCache.get(track.id);
+    if (cached && cached.expires > Date.now()) return structuredClone(cached.tracks);
+    if (!this.pendingRelated.has(track.id)) {
+      const job = this.run(['--flat-playlist', '--dump-single-json', '--playlist-end', '25', '--',
+        `https://www.youtube.com/watch?v=${track.id}&list=RD${track.id}`]).then(data => {
+        const tracks = (data.entries || []).map(trackFrom).filter(Boolean);
+        if (!this.closed && tracks.length) {
+          this.relatedCache.delete(track.id);
+          this.relatedCache.set(track.id, { tracks, expires: Date.now() + 5 * 60 * 1000 });
+          while (this.relatedCache.size > 50) this.relatedCache.delete(this.relatedCache.keys().next().value);
+        }
+        return tracks;
+      }).finally(() => this.pendingRelated.delete(track.id));
+      this.pendingRelated.set(track.id, job);
+    }
+    return structuredClone(await this.pendingRelated.get(track.id));
   }
   async stream(id, refresh = false) {
     if (!VIDEO_ID.test(id)) throw new Error('Invalid song.');
@@ -130,6 +144,6 @@ class Backend {
     if (this.cache.size > 100) this.cache.delete(this.cache.keys().next().value);
     this.cache.set(id, stream); return stream;
   }
-  close() { this.closed = true; this.engine.close(); for (const job of this.jobs) job.kill('SIGKILL'); }
+  close() { this.closed = true; this.relatedCache.clear(); this.engine.close(); for (const job of this.jobs) job.kill('SIGKILL'); }
 }
 module.exports = { Backend, youtubeId, trackFrom, VIDEO_ID, requestError };

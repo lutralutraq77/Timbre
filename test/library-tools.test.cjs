@@ -10,3 +10,9 @@ test('audio metadata, real conversion and safe ZIP export',async()=>{const dir=a
  const controller=new AbortController();controller.abort();await assert.rejects(exportZip({tracks,files:new Map([['local:test',source]]),destination:path.join(dir,'cancel.zip'),format:'Opus 128',signal:controller.signal}));assert.ok(!(await fs.readdir(dir)).some(n=>n.startsWith('.timbre-export-')));
  }finally{await fs.rm(dir,{recursive:true,force:true});}});
 test('offline cache enforces eviction order and reports actual stored bytes',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'timbre-cache-'));try{const cache=new OfflineCache(dir,()=>{throw new Error('not used')});await cache.init(128);const a=cache.filename('dQw4w9WgXcQ'),b=cache.filename('pk9qhimEE-w');await fs.writeFile(a,'1234');await fs.utimes(a,new Date(0),new Date(0));await fs.writeFile(b,'5678');cache.limit=4;await cache.trim();assert.equal(await cache.get('dQw4w9WgXcQ'),null);assert.equal((await cache.status()).bytes,4);assert.ok(await cache.get('pk9qhimEE-w'));await cache.clear();assert.equal((await cache.status()).tracks,0);assert.throws(()=>cache.filename('../../secret'));}finally{await fs.rm(dir,{recursive:true,force:true});}});
+test('overlapping offline cache requests reserve one slot before disk lookup',async()=>{
+ const cache=new OfflineCache('/tmp',async()=>{throw new Error('must not resolve after cancellation');});let release,lookups=0;
+ cache.get=async()=>{lookups++;return new Promise(r=>{release=r;});};
+ const first=cache.store('dQw4w9WgXcQ');await cache.store('dQw4w9WgXcQ');await cache.store('pk9qhimEE-w');
+ assert.equal(lookups,1);assert.equal(cache.jobs.size,1);cache.close();release(null);await first;assert.equal(cache.jobs.size,0);
+});

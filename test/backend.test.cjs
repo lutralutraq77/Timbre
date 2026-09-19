@@ -71,3 +71,19 @@ test('failed clients are retained for five minutes and a cipher refresh clears f
   backend.cache.delete('dQw4w9WgXcQ'); await backend.stream('dQw4w9WgXcQ'); assert.deepEqual(requests.at(-1)[2], ['WEB']);
   configRefreshed = true; await backend.stream('dQw4w9WgXcQ', true); assert.equal(backend.failedClients.size, 0);
 });
+test('recommendations share one helper request, cache results and isolate callers', async () => {
+ const backend=new Backend('/tmp');let calls=0,release;
+ backend.run=async()=>{calls++;await new Promise(r=>{release=r;});return {entries:[{id:'dQw4w9WgXcQ',title:'Song',duration:60}]};};
+ const track={id:'pk9qhimEE-w'};const first=backend.related(track),second=backend.related(track);release();
+ const [a,b]=await Promise.all([first,second]);assert.equal(calls,1);a[0].title='Changed';assert.equal(b[0].title,'Song');
+ assert.equal((await backend.related(track))[0].title,'Song');assert.equal(calls,1);
+ backend.relatedCache.get(track.id).expires=0;const fresh=backend.related(track);release();await fresh;assert.equal(calls,2);
+ backend.close();await assert.rejects(backend.related(track),/closed/);
+});
+test('failed recommendations can retry and the cache stays bounded', async () => {
+ const backend=new Backend('/tmp');backend.run=async()=>{throw new Error('offline');};
+ await assert.rejects(backend.related({id:'dQw4w9WgXcQ'}),/offline/);assert.equal(backend.pendingRelated.size,0);
+ backend.run=async()=>({entries:[{id:'dQw4w9WgXcQ',title:'Song',duration:60}]});
+ for(let i=0;i<55;i++)await backend.related({id:String(i).padStart(11,'0')});
+ assert.equal(backend.relatedCache.size,50);
+});

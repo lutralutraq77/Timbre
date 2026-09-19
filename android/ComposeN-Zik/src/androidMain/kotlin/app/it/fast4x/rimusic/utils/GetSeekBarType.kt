@@ -1,0 +1,292 @@
+package app.it.fast4x.rimusic.utils
+
+import androidx.annotation.OptIn
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import app.n_zik.android.R
+import app.kreate.android.themed.rimusic.screen.player.timeline.DurationIndicator
+import app.n_zik.android.LocalPlayerServiceBinder
+import app.n_zik.android.colorPalette
+import app.it.fast4x.rimusic.enums.ColorPaletteMode
+import app.it.fast4x.rimusic.enums.PauseBetweenSongs
+import app.it.fast4x.rimusic.enums.PlayerTimelineType
+import app.it.fast4x.rimusic.models.ui.UiMedia
+import app.n_zik.android.typography
+import app.n_zik.android.extensions.audiobar.views.ProgressPercentage
+import app.it.fast4x.rimusic.ui.components.SeekBar
+import app.n_zik.android.extensions.audiobar.views.SeekBarVisualizer
+import app.it.fast4x.rimusic.ui.components.SeekBarColored
+import app.it.fast4x.rimusic.ui.components.SeekBarCustom
+import app.it.fast4x.rimusic.ui.components.SeekBarThin
+import app.it.fast4x.rimusic.ui.components.SeekBarWaved
+import app.it.fast4x.rimusic.ui.styling.collapsedPlayerProgressBar
+import app.it.fast4x.rimusic.ui.styling.favoritesIcon
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import app.n_zik.android.uiRoundnessShape
+import app.n_zik.android.extensions.audiobar.views.SeekBarStaticAudioWaves
+
+const val DURATION_INDICATOR_HEIGHT = 20
+
+@OptIn(UnstableApi::class)
+@Composable
+fun GetSeekBar(
+    position: () -> Long,
+    duration: () -> Long,
+    mediaId: String,
+    media: UiMedia,
+    shouldBePlaying: Boolean,
+    isBuffering: Boolean
+    ) {
+    val binder = LocalPlayerServiceBinder.current
+    binder?.player ?: return
+    val playerTimelineType by rememberPreference(playerTimelineTypeKey, PlayerTimelineType.Wavy)
+    var scrubbingPosition by remember(mediaId) {
+        mutableStateOf<Long?>(null)
+    }
+    var transparentbar by rememberPreference(transparentbarKey, true)
+    val scope = rememberCoroutineScope()
+
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(horizontal = 10.dp)
+            .fillMaxWidth()
+    ) {
+
+        if (duration() == C.TIME_UNSET) {
+            if (shouldBePlaying) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colorPalette().collapsedPlayerProgressBar
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = { 0f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colorPalette().collapsedPlayerProgressBar
+                )
+            }
+        } else {
+
+        if (playerTimelineType != PlayerTimelineType.Default
+            && playerTimelineType != PlayerTimelineType.Wavy
+            && playerTimelineType != PlayerTimelineType.AudioWaves
+            && playerTimelineType != PlayerTimelineType.ThinBar
+            && playerTimelineType != PlayerTimelineType.ColoredBar
+            && playerTimelineType != PlayerTimelineType.VisualizerBar
+            && playerTimelineType != PlayerTimelineType.BodiedBar
+        )
+            SeekBarCustom(
+                type = playerTimelineType,
+                value = scrubbingPosition ?: position(),
+                minimumValue = 0,
+                maximumValue = duration(),
+                onDragStart = {
+                    scrubbingPosition = it
+                },
+                onDrag = { delta ->
+                    scrubbingPosition = if (duration() != C.TIME_UNSET) {
+                        scrubbingPosition?.plus(delta)?.coerceIn(0, duration())
+                    } else {
+                        null
+                    }
+                },
+                onDragEnd = {
+                    scrubbingPosition?.let(binder.player::seekTo)
+                    scrubbingPosition = null
+                },
+                color = colorPalette().collapsedPlayerProgressBar,
+                backgroundColor = if (transparentbar) Color.Transparent else colorPalette().textSecondary,
+                shape = uiRoundnessShape(),
+                //modifier = Modifier.pulsatingEffect(currentValue = scrubbingPosition?.toFloat() ?: position().toFloat(), isVisible = true)
+            )
+
+        if (playerTimelineType == PlayerTimelineType.Default)
+            SeekBar(
+                value = scrubbingPosition ?: position(),
+                minimumValue = 0,
+                maximumValue = duration(),
+                onDragStart = {
+                    scrubbingPosition = it
+                },
+                onDrag = { delta ->
+                    scrubbingPosition = if (duration() != C.TIME_UNSET) {
+                        scrubbingPosition?.plus(delta)?.coerceIn(0, duration())
+                    } else {
+                        null
+                    }
+                },
+                onDragEnd = {
+                    scrubbingPosition?.let(binder.player::seekTo)
+                    scrubbingPosition = null
+                },
+                color = colorPalette().collapsedPlayerProgressBar,
+                backgroundColor = if (transparentbar) Color.Transparent else colorPalette().textSecondary,
+                shape = uiRoundnessShape(),
+                //modifier = Modifier.pulsatingEffect(currentValue = scrubbingPosition?.toFloat() ?: position().toFloat(), isVisible = true)
+            )
+
+        if (playerTimelineType == PlayerTimelineType.ThinBar)
+            SeekBarThin(
+                value = scrubbingPosition ?: position(),
+                minimumValue = 0,
+                maximumValue = duration(),
+                onDragStart = {
+                    scrubbingPosition = it
+                },
+                onDrag = { delta ->
+                    scrubbingPosition = if (duration() != C.TIME_UNSET) {
+                        scrubbingPosition?.plus(delta)?.coerceIn(0, duration())
+                    } else {
+                        null
+                    }
+                },
+                onDragEnd = {
+                    scrubbingPosition?.let(binder.player::seekTo)
+                    scrubbingPosition = null
+                },
+                color = colorPalette().collapsedPlayerProgressBar,
+                backgroundColor = if (transparentbar) Color.Transparent else colorPalette().textSecondary,
+                shape = uiRoundnessShape(),
+                //modifier = Modifier.pulsatingEffect(currentValue = scrubbingPosition?.toFloat() ?: position().toFloat(), isVisible = true)
+            )
+
+        if (playerTimelineType == PlayerTimelineType.Wavy) {
+            SeekBarWaved(
+                position = { scrubbingPosition?.toFloat() ?: position().toFloat() },
+                range = 0f..media.duration.toFloat(),
+                onSeekStarted = {
+                    scrubbingPosition = it.toLong()
+                },
+                onSeek = { delta ->
+                    scrubbingPosition = if (duration() != C.TIME_UNSET) {
+                        scrubbingPosition?.plus(delta)?.coerceIn(0F, duration().toFloat())
+                            ?.toLong()
+                    } else {
+                        null
+                    }
+                },
+                onSeekFinished = {
+                    scrubbingPosition?.let(binder.player::seekTo)
+                    scrubbingPosition = null
+                },
+                color = colorPalette().collapsedPlayerProgressBar,
+                isActive = binder.player.isPlaying,
+                backgroundColor = if (transparentbar) Color.Transparent else colorPalette().textSecondary,
+                shape = uiRoundnessShape(),
+            )
+        }
+
+        if (playerTimelineType == PlayerTimelineType.VisualizerBar) {
+            SeekBarVisualizer(
+                audioSessionIdProvider = { try { binder.player.audioSessionId } catch (e: Exception) { null } },
+                isPlaying = binder.player.isPlaying,
+                progressPercentage = { ProgressPercentage.safeValue((position().toFloat() / duration().toFloat()).coerceIn(0f, 1f)) },
+                playedColor = colorPalette().accent,
+                notPlayedColor = if (transparentbar) Color.Transparent else colorPalette().textSecondary,
+                waveInteraction = {
+                    scrubbingPosition = (it.value * duration().toFloat()).toLong()
+                    binder.player.seekTo(scrubbingPosition!!)
+                    scrubbingPosition = null
+                },
+                modifier = Modifier
+                    .height(50.dp)
+            )
+        }
+
+        if (playerTimelineType == PlayerTimelineType.AudioWaves) {
+            SeekBarStaticAudioWaves(
+                uiMedia = media,
+                position = scrubbingPosition ?: position(),
+                duration = duration(),
+                isPlaying = binder.player.isPlaying,
+                onPositionChange = { scrubbingPosition = it },
+                onPositionChangeFinished = {
+                    scrubbingPosition?.let { binder.player.seekTo(it) }
+                    scrubbingPosition = null
+                },
+                audioSessionId = { try { binder.player.audioSessionId } catch (e: Exception) { -1 } },
+                unplayedColor = if (transparentbar) Color.Transparent else colorPalette().textSecondary.copy(alpha = 0.3f),
+                modifier = Modifier.fillMaxWidth().height(40.dp)
+            )
+        }
+
+        if (playerTimelineType == PlayerTimelineType.ColoredBar)
+            SeekBarColored(
+                value = scrubbingPosition ?: position(),
+                minimumValue = 0,
+                maximumValue = duration(),
+                onDragStart = {
+                    scrubbingPosition = it
+                },
+                onDrag = { delta ->
+                    scrubbingPosition = if (duration() != C.TIME_UNSET) {
+                        scrubbingPosition?.plus(delta)?.coerceIn(0, duration())
+                    } else {
+                        null
+                    }
+                },
+                onDragEnd = {
+                    scrubbingPosition?.let(binder.player::seekTo)
+                    scrubbingPosition = null
+                },
+                color = colorPalette().collapsedPlayerProgressBar,
+                backgroundColor = colorPalette().textSecondary,
+                shape = uiRoundnessShape()
+            )
+        }
+    }
+
+    Spacer( modifier = Modifier.height( 8.dp ) )
+
+    DurationIndicator( binder, scrubbingPosition, position(), duration() )
+}
+
+
+
+
+

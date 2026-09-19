@@ -159,3 +159,41 @@ the exact MAPHRA cover as first result and the expanded queue (timbre-cover-sour
 Live baseline: songs403ms, videos313ms, combined330ms; one-run network timings only.
 
 Final AppImage integration passes the expanded queue, exact MAPHRA search, online/cached playback and existing features (test-output/timbre-queue-cover-packaged.log). Installed package matches build; library unchanged during installation.
+
+## 2026-09-19 stream downloads, queue controls and Android preview
+
+Desktop changes add current-song download buttons to both player views, reuse
+completed offline-cache audio, and use the playback HTTP transport for uncached
+downloads. Cached-file handles remain open across the save dialog to survive
+cache eviction. Duplicate renderer requests are suppressed. Recommendations
+share in-flight helper processes and a bounded five-minute cache; offline cache
+jobs reserve their concurrency slot before disk lookup.
+
+Quick picks and playable search suggestions now expose Add to queue; discovery,
+search-result and library actions give confirmation while retaining current
+playback. The desktop regression suite (11 test files) and syntax checks pass.
+New tests cover recommendation coalescing/expiry/failure, cache concurrency,
+format/byte preservation, cache eviction during save, and cancellation.
+
+Source Electron integration passes with `--smoke-test --download-smoke
+--background-smoke --disable-gpu`: actual save-dialog handling, cached stream
+playback/download without interruption, local-library import, queue append,
+exports, audiobook chapters, narrow layout, and hidden background playback.
+Evidence: `test-output/stream-download-deterministic.log`. The download fixture
+is confined to the isolated test profile. A live search/download run also passed
+earlier this session; subsequent live runs encountered YouTube stream failures.
+The deterministic result does not imply remote-service reliability.
+
+Android 1.1.2 (code 4) builds successfully. Nine Timbre unit tests pass, including
+bounded download workers and existing theme/home/default behavior. APK signature
+verified with apksigner; package ID `io.github.lutralutraq77.timbre`, minimum API
+24, target API 37. Evidence: `test-output/android-build-final.log` and Gradle test
+results under `/tmp/timbre-android-build`. No Android device was connected, so
+physical-device playback/download/UI behavior remains unverified. The native
+port retains its existing Enqueue and download actions; desktop-only audiobook
+and export features are not claimed as Android features.
+
+Final packaged desktop integration also passes the deterministic download,
+queue and background suite (`test-output/stream-download-packaged.log`). Existing
+upstream Android files contain whitespace warnings; new desktop changes pass
+`git diff --check`, and imported legacy Android code was not reformatted.

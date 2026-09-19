@@ -247,3 +247,18 @@ or Settings, or press Ctrl+Q. No automatic startup at login is enabled.
 
 The optional `themes/mainlib.css` matches Mainlib’s ember terminal palette. Paste
 it into Settings → Custom CSS and press Apply.
+
+## Stream downloads, queue controls, and Android
+
+Download the current online song using the download icon in the bottom player or
+**Download song** in expanded Now Playing. Playback continues during the save.
+Completed offline-cache audio is reused when available; otherwise the original
+stream is downloaded. Files keep their original M4A/WebM format and are added to
+the local library. Progress and cancellation remain available in the library view.
+
+Use the **+** buttons on Quick picks, discovery cards, online results, and playable
+search suggestions to append songs to the queue. Library track menus also provide
+**Add to queue**. Adding a song preserves the current song and playback position.
+
+The native Android port, build instructions, supported features, and desktop-only
+limitations are documented in [android/README-TIMBRE.md](android/README-TIMBRE.md).
