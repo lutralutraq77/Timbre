@@ -1,5 +1,6 @@
 package app.n_zik.android.components.menu.video
 
+import app.n_zik.android.timbre.TimbreDownloadAction
 import app.n_zik.android.timbre.TimbreQueuePopup
 import app.n_zik.android.timbre.isQueuePopupAction
 
@@ -493,6 +494,8 @@ class VideoItemMenu private constructor(
             }
 
             TimbreQueuePopup(buttons.filterIsInstance<MenuIcon>())
+
+            TimbreDownloadAction(song)
 
             if( menuStyle == MenuStyle.List )
                 ListMenu()

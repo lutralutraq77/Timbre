@@ -216,3 +216,13 @@ upstream Android files contain whitespace warnings; new desktop changes pass
   `test-output/queue-popup-android-final.log`.
 - No connected Android device: runtime tap and playback behaviour is not physically
   verified. Full Android parity and experimental server sync remain outstanding.
+
+## Popup-only mobile controls and menu downloads (2026-09-19)
+
+Mobile Home hides inline play/queue buttons and a song tap opens the popup.
+Desktop right-click Download uses the existing streamed download flow. The isolated
+integration performs a real cached-stream save through that menu and verifies
+playback continues. Android song/video menus expose reactive download, cancellation
+and removal actions; inline song-row play/download buttons are removed. Logs:
+`test-output/mobile-popup-{unit,desktop,android,package}.log`.
+Physical Android runtime testing remains unavailable without a connected device.

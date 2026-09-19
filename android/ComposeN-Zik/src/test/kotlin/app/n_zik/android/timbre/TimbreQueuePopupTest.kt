@@ -18,6 +18,15 @@ class TimbreQueuePopupTest {
         assertEquals(listOf("menu", "play", "play"), calls)
     }
 
+    @Test
+    fun `download action distinguishes new active and completed downloads`() {
+        assertEquals("Download", downloadActionLabel(null))
+        assertEquals("Cancel download", downloadActionLabel(androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING))
+        assertEquals("Cancel download", downloadActionLabel(androidx.media3.exoplayer.offline.Download.STATE_QUEUED))
+        assertEquals("Remove download", downloadActionLabel(androidx.media3.exoplayer.offline.Download.STATE_COMPLETED))
+        assertEquals("Download", downloadActionLabel(androidx.media3.exoplayer.offline.Download.STATE_FAILED))
+    }
+
     private data class Action(val icon: Int, val run: () -> Unit)
 
     @Test

@@ -1,5 +1,6 @@
 package app.n_zik.android.components.menu.song
 
+import app.n_zik.android.timbre.TimbreDownloadAction
 import app.n_zik.android.timbre.TimbreQueuePopup
 import app.n_zik.android.timbre.isQueuePopupAction
 
@@ -606,6 +607,8 @@ class SongItemMenu private constructor(
                 popupBinder?.player?.forcePlay(song.asMediaItem)
                 menuState.hide()
             })
+
+            TimbreDownloadAction(song)
 
             if( menuStyle == MenuStyle.List )
                 ListMenu()

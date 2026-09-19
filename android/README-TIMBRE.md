@@ -6,7 +6,7 @@ Native Android port based on the supplied GPL-3.0 N-Zik source. Application ID:
 Includes online search/discovery, streaming, local music, favourites, playlists,
 queue management, background playback, lyrics, download progress/cancellation,
 and offline playback. Tap a song row to open **Play next**, **Enqueue**, and **Add to playlist**.
-Use its play button for immediate playback. Long-press menus remain available.
+Select **Play now** inside the popup for immediate playback. Long-press menus remain available.
 Enqueue adds to the end without replacing playback. The expanded player's download button saves streamed songs
 for offline playback. Existing downloads and library data survive in-place updates.
 
@@ -31,6 +31,13 @@ APK and runs `app.n_zik.android.timbre.*` unit tests. It writes the APK under
 `TIMBRE_ANDROID_BUILD_DIR` controls intermediate output (default `/tmp/timbre-android-build`).
 Gradle's SDK location must agree with `ANDROID_HOME`; remove a stale ignored
 `android/local.properties` or update its `sdk.dir` value.
+
+## 1.1.4 main preview
+
+- Removed inline song-row play and download buttons; actions live in the popup.
+- Download is available in both song and video popups, with cancel/remove states.
+- Desktop right-click menus also include Download for streamed songs.
+- Main-branch build, without experimental sync. Full Android parity remains pending.
 
 ## 1.1.3 preview
 

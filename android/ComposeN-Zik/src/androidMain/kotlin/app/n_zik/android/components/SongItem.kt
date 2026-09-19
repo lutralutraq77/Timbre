@@ -367,71 +367,7 @@ fun SongItem(
 
                 Spacer( Modifier.padding(horizontal = 4.dp) )
 
-                // Show download icon when song is NOT local
-                if( !song.isLocal ) {
-                    val downloadStatesMap = LocalDownloadStatesMap.current
-                    val cacheState = downloadStatesMap[song.id] ?: downloadedStateMedia( song.id )
-                    val downloadState = getDownloadState( song.id )
 
-                    val color = when( cacheState ) {
-                        DownloadedStateMedia.NOT_CACHED_OR_DOWNLOADED -> colorPalette().textDisabled
-                        else                                          -> colorPalette().text
-                    }
-
-                    if (downloadState == Download.STATE_DOWNLOADING) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(uiRoundnessShape()).clickable {
-                                    binder?.cache?.removeResource( song.id )
-                                    Database.asyncTransaction {
-                                        formatTable.deleteBySongId( song.id )
-                                    }
-                                    MyDownloadHelper.handleDownload( context, song, true )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val progress = getDownloadProgress(song.id)
-                            if (progress > 0.01f && downloadState == Download.STATE_DOWNLOADING) {
-                                CircularWavyProgressIndicator(
-                                    progress = { progress },
-                                    color = colorPalette().accent,
-                                    trackColor = colorPalette().textDisabled,
-                                    modifier = Modifier.size(DOWNLOAD_INDICATOR_SIZE_NORMAL.dp),
-                                    stroke = Stroke(width = with(LocalDensity.current) { DOWNLOAD_INDICATOR_STROKE_WIDTH.dp.toPx() }),
-                                    trackStroke = Stroke(width = with(LocalDensity.current) { DOWNLOAD_INDICATOR_STROKE_WIDTH.dp.toPx() })
-                                )
-                            } else {
-                                CircularWavyProgressIndicator(
-                                    color = colorPalette().accent,
-                                    trackColor = colorPalette().textDisabled,
-                                    modifier = Modifier.size(DOWNLOAD_INDICATOR_SIZE_NORMAL.dp),
-                                    stroke = Stroke(width = with(LocalDensity.current) { DOWNLOAD_INDICATOR_STROKE_WIDTH.dp.toPx() }),
-                                    trackStroke = Stroke(width = with(LocalDensity.current) { DOWNLOAD_INDICATOR_STROKE_WIDTH.dp.toPx() })
-                                )
-                            }
-                        }
-                    } else {
-                        val icon = when( downloadState ) {
-                            Download.STATE_REMOVING     -> R.drawable.download
-                            Download.STATE_QUEUED       -> R.drawable.download_progress
-                            Download.STATE_RESTARTING   -> R.drawable.download_progress
-                            else                        -> cacheState.iconId
-                        }
-                        IconButton(
-                            icon = icon,
-                            color = color,
-                            modifier = Modifier.size( 20.dp ),
-                            onClick = {
-                                binder?.cache?.removeResource( song.id )
-                                Database.asyncTransaction {
-                                    formatTable.deleteBySongId( song.id )
-                                }
-                                MyDownloadHelper.handleDownload( context, song, true )
-                            }
-                        )
-                    }
-                }
             }
         }
 
@@ -461,15 +397,6 @@ fun SongItem(
                 )
         }
 
-        // Keep one-tap playback available while a row tap opens song actions.
-        if ((menu != null || onLongClick != null) && itemSelector?.isActive != true) {
-            IconButton(
-                icon = R.drawable.play,
-                color = colorPalette.text,
-                onClick = onClick,
-                modifier = Modifier.minimumInteractiveComponentSize().size(24.dp)
-            )
-        }
         trailingContent?.invoke( this )
     }
 }

@@ -48,10 +48,10 @@ module.exports=async({win,root,dialog})=>{
  console.log('PASS: Quick picks and search suggestions append to queue without replacing current playback');
  await run("document.querySelector('.home-quick').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:400,clientY:250}))");
  await wait("document.querySelector('.track-context-menu')!==null");
- assert.equal(await run("document.querySelectorAll('.track-context-menu [role=menuitem]').length"),3);
+ assert.equal(await run("[...document.querySelectorAll('.track-context-menu [role=menuitem]')].filter(b=>b.getBoundingClientRect().height).length"),3);
  await fs.writeFile(path.join(root,'test-output/queue-context-menu.png'),(await win.webContents.capturePage()).toPNG());
  const menuId=await run('timbre.state.trackMenu.track.id');
- await run("document.querySelector('.track-context-menu button').click()");
+ await run("document.querySelector('.track-context-menu .bi-skip-end').parentElement.click()");
  assert.equal(await run('timbre.player.queue[timbre.player.index+1].id'),menuId);
  assert.equal(await run('timbre.player.current.id'),beforeQueue.current);
  assert.equal(await run('timbre.audio.src'),beforeQueue.src);
@@ -59,11 +59,11 @@ module.exports=async({win,root,dialog})=>{
  await run("document.querySelector('.home-quick').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:window.innerWidth-1,clientY:window.innerHeight-1}))");
  await wait("document.querySelector('.track-context-menu')!==null");
  assert.ok(await run("(()=>{const r=document.querySelector('.track-context-menu').getBoundingClientRect();return r.right<=innerWidth&&r.bottom<=innerHeight})()"));
- await run("document.querySelectorAll('.track-context-menu button')[1].click()");
+ await run("document.querySelector('.track-context-menu .bi-plus-lg').parentElement.click()");
  assert.equal(await run('timbre.player.queue.at(-1).id'),menuId);
  await run("timbre.setState(s=>({pls:[...s.pls,{id:'menu-test',name:'Menu test',ids:[],virtual:false}]}));document.querySelector('.home-quick').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:400,clientY:250}))");
  await wait("document.querySelector('.track-context-menu')!==null");
- await run("document.querySelectorAll('.track-context-menu button')[2].click()");
+ await run("document.querySelector('.track-context-menu .bi-music-note-list').parentElement.click()");
  await wait('timbre.state.plPick!==null');
  await run("[...document.querySelectorAll('[role=dialog][aria-label=\"Add to playlist\"] button')].find(b=>b.textContent.includes('Menu test')).click()");
  await wait("timbre.state.pls.find(p=>p.id==='menu-test').ids.length===1");
@@ -94,7 +94,9 @@ module.exports=async({win,root,dialog})=>{
   let downloadFile;
   try{
    dialog.showSaveDialog=async(_win,options)=>{downloadFile=path.join(root,'test-output',`stream-download${path.extname(options.defaultPath)}`);return {canceled:false,filePath:downloadFile};};
-   await run("document.querySelector('footer .now-download').click();timbre.setState({npOpen:true})");
+   await run("timbre.openTrackMenu(new MouseEvent('contextmenu',{clientX:300,clientY:200}),timbre.player.current)");
+   await wait("document.querySelector('.track-context-menu .bi-download')!==null");
+   await run("document.querySelector('.track-context-menu .bi-download').parentElement.click();timbre.setState({npOpen:true})");
    await wait("document.querySelector('[data-now-controls] .now-download')?.disabled===true");
    await wait('Object.keys(timbre.state.jobs).length===0',180000);
    assert.ok(downloadFile);assert.ok((await fs.stat(downloadFile)).size>1000);
@@ -151,6 +153,18 @@ module.exports=async({win,root,dialog})=>{
  const layout=await run(`(()=>{const f=document.querySelector('footer'),r=f.getBoundingClientRect(),like=f.querySelector('[title="Favourite"]').getBoundingClientRect(),play=f.querySelector('[title="Play/pause"]').getBoundingClientRect(),seek=f.querySelector('[data-transport]>div:last-child').getBoundingClientRect();return {likeY:like.y+like.height/2,playY:play.y+play.height/2,seekCenter:seek.x+seek.width/2,center:r.x+r.width/2,seekWidth:seek.width,footerWidth:r.width};})()`);
  assert.ok(Math.abs(layout.likeY-layout.playY)<2);assert.ok(Math.abs(layout.seekCenter-layout.center)<2);assert.ok(layout.seekWidth>layout.footerWidth*.9);
  console.log('PASS: narrow player like/control alignment and centered full-width progress');
+ await run("timbre.setState({view:'music',musicTab:'Home',npOpen:false})");
+ await wait("document.querySelector('.home-quick')!==null");
+ assert.equal(await run("document.querySelector('.quick-queue-add').getBoundingClientRect().height"),0);
+ assert.equal(await run("document.querySelector('.home-quick>.bi').getBoundingClientRect().height"),0);
+ const beforeMobileTap=await run('timbre.player.current?.id');
+ await run("document.querySelector('.home-quick').click()");
+ await wait("document.querySelector('.track-context-menu .mobile-menu-play').getBoundingClientRect().height>0");
+ assert.equal(await run('timbre.player.current?.id'),beforeMobileTap);
+ await sleep(250);
+ await fs.writeFile(path.join(root,'test-output/mobile-song-popup.png'),(await win.webContents.capturePage()).toPNG());
+ await run('timbre.closeTrackMenu()');
+ console.log('PASS: mobile song tap opens popup with no inline action buttons or playback interruption');
  if(process.argv.includes('--background-smoke')){
   await run('timbre.audio.muted=true;void timbre.player.playQueue(timbre.D.tracks.slice(0,2))');
   await wait('!timbre.audio.paused&&timbre.audio.currentTime>0');
