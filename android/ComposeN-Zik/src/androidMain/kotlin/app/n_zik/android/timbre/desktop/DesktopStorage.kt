@@ -78,18 +78,24 @@ class DesktopStorage(private val host: DesktopService) {
             JSONObject().put("id",id).put("kind","youtube").put("title",data.getString("title")).put("artist",data.optString("author_name")).put("duration",0).put("artwork","https://i.ytimg.com/vi/$id/hqdefault.jpg")
         }
     }
-    fun http(url: String, options: JSONObject): JSONObject {
+    private val httpRequests = DesktopHttpRequests()
+    fun cancelHttp(token: String) = httpRequests.cancel(token)
+    fun cancelAllHttp() = httpRequests.cancelAll()
+    fun http(url: String, options: JSONObject, token: String): JSONObject {
         val uri=Uri.parse(url);require(uri.scheme=="https"&&uri.host=="music.youtube.com") { "Blocked network destination" }
         val builder=Request.Builder().url(url).header("User-Agent","Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36")
         val headers=options.optJSONObject("headers") ?: JSONObject()
         headers.keys().forEach { key -> if(key.lowercase() in listOf("user-agent","content-type","origin"))builder.header(key,headers.getString(key)) }
         if(options.optString("method")=="POST")builder.post(options.optString("body").toRequestBody("application/json".toMediaType()))
-        httpClient.newCall(builder.build()).execute().use { response ->
+        require(token.length in 1..100)
+        val call = httpClient.newCall(builder.build())
+        httpRequests.register(token, call::cancel)
+        try { call.execute().use { response ->
             val body=response.body ?: error("Empty response")
             require(body.contentLength()<=8_000_000) { "Response too large" }
             val data=body.byteStream().readLimited(8_000_001);require(data.size<=8_000_000)
             return JSONObject().put("status",response.code).put("body",String(data))
-        }
+        } } finally { httpRequests.finish(token) }
     }
     fun playbackUri(track: JSONObject): Uri {
         val id=track.getString("id")

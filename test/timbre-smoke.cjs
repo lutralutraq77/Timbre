@@ -38,13 +38,19 @@ module.exports=async({win,root,dialog})=>{
  assert.equal(await run('timbre.player.queue.length'),beforeQueue.ids.length+1);
  assert.equal(await run('timbre.player.current.id'),beforeQueue.current);
  assert.equal(await run('timbre.audio.src'),beforeQueue.src);
- await run("timbre.setState({q:timbre.state.library[0].title,searchOpen:true})");
+ await run("timbre.setState({view:'search',q:timbre.state.library[0].title,searchOpen:false})");
  await wait("document.querySelector('.search-queue-add')!==null");
+ assert.equal(await run("timbre.renderVals().searchOpen"),false);
+ assert.equal(await run("document.querySelector('#search').getAttribute('role')"),'searchbox');
+ await sleep(150);
+ await fs.writeFile(path.join(root,'test-output/126-desktop-search.png'),(await win.webContents.capturePage()).toPNG());
+ await run("timbre.searchKey({key:'ArrowDown',preventDefault(){},stopPropagation(){}})");
+ assert.ok(await run("document.activeElement.matches('.android-search-play,.android-search-terms button')"));
  await run("document.querySelector('.search-queue-add').click()");
  assert.equal(await run('timbre.player.queue.length'),beforeQueue.ids.length+2);
  assert.equal(await run('timbre.player.current.id'),beforeQueue.current);
  assert.equal(await run('timbre.audio.src'),beforeQueue.src);
- await run("timbre.setState({q:'',searchOpen:false})");
+ await run("timbre.setState({view:'music',musicTab:'Home',q:'',searchOpen:false})");
  console.log('PASS: Quick picks and search suggestions append to queue without replacing current playback');
  await run("document.querySelector('.home-quick').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:400,clientY:250}))");
  await wait("document.querySelector('.track-context-menu')!==null");
@@ -264,6 +270,10 @@ module.exports=async({win,root,dialog})=>{
   await ar("timbre.setState({view:'album',albumId:timbre.D.albums[0].id})");await sleep(100);
   assert.ok(await ar("document.querySelector('[data-screen-label=Album] img').naturalWidth>0"));
   console.log('PASS: artist metadata loads automatically and artist/album detail covers render');
+  const durationResult=await ar(`(()=>{const saved={queue:timbre.player.queue,index:timbre.player.index,state:timbre.state},keys=['src','duration','currentTime'],descriptors=Object.fromEntries(keys.map(k=>[k,Object.getOwnPropertyDescriptor(timbre.audio,k)]));try{Object.defineProperties(timbre.audio,{src:{value:'fixture:audio',configurable:true},duration:{value:180,writable:true,configurable:true},currentTime:{value:30,writable:true,configurable:true}});timbre.player.queue=[{...timbre.state.library[0],duration:2}];timbre.player.index=0;timbre.state={...timbre.state,elapsed:30};const first=timbre.renderVals();timbre.audio.duration=240;const updated=timbre.renderVals();return {total:first.totalLabel,remaining:first.remainingLabel,progress:first.progress,updated:updated.totalLabel};}finally{for(const key of keys){if(descriptors[key])Object.defineProperty(timbre.audio,key,descriptors[key]);else delete timbre.audio[key];}timbre.player.queue=saved.queue;timbre.player.index=saved.index;timbre.state=saved.state;}})()`);
+  assert.equal(durationResult.total,'3:00');assert.equal(durationResult.remaining,'2:30');assert.ok(Math.abs(durationResult.progress-100/6)<.01);assert.equal(durationResult.updated,'4:00');
+  console.log('PASS: Android progress replaces incorrect two-second metadata with native duration and responds to duration changes');
+
   await ar('timbre.focusSearch()');await sleep(50);
   assert.equal(await ar("document.activeElement.id"),'search');
   await ar("window.searchStarted=performance.now();timbre.searchInput('fixture song')");

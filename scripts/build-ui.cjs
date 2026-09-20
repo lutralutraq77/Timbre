@@ -45,7 +45,7 @@ function compile(node, index = 0) {
     if (key === 'style-hover') { const id = `hover${++hoverId}`; props.push(`"data-hover":${JSON.stringify(id)}`); css += `\n[data-hover="${id}"]:hover{${val}}`; continue; }
     props.push(JSON.stringify(casing[key] || key) + ':' + (key === 'style' ? `style(${value(val)})` : value(val)));
   }
-  if (node.name === 'input' && attrs.type === 'search') props.push('onKeyDown:this.searchKey, enterKeyHint:"search", autoComplete:"off", onCompositionStart:()=>this.compositionStart(), onCompositionEnd:e=>{this.composing=false;this.searchInput(e.target.value)}, id:"search", "aria-label":"Search music", role:values.mobileSearch?"searchbox":"combobox", "aria-expanded":values.mobileSearch?undefined:!!searchOpen');
+  if (node.name === 'input' && attrs.type === 'search') props.push('onKeyDown:this.searchKey, enterKeyHint:"search", autoComplete:"off", onCompositionStart:()=>this.compositionStart(), onCompositionEnd:e=>{this.composing=false;this.searchInput(e.target.value)}, id:"search", "aria-label":"Search music", role:values.searchPage?"searchbox":"combobox", "aria-expanded":values.searchPage?undefined:!!searchOpen');
   const element = `React.createElement(${JSON.stringify(node.name)},{${props.join(',')}},${children()}${node.name==='div'&&attrs.onclick==='{{ r.open }}'?',this.renderSearchQueue(r)':''})`;
   if(node.name==='input'&&attrs.type==='search')return `React.createElement(React.Fragment,null,${element},this.renderSearchClear())`;
   return node.name==='button'&&attrs.title==='Favourite'&&attrs.onclick==='{{ toggleFav }}'?`React.createElement(React.Fragment,null,${element},this.renderMobileSleep())`:element;

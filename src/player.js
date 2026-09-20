@@ -13,6 +13,8 @@
       audio.addEventListener('timeupdate', () => {
         if (this.current?.endTime > 0 && audio.currentTime >= this.current.endTime && !this.loading && this.intent && this.chapterEnding !== this.loadVersion) { this.chapterEnding = this.loadVersion; audio.pause(); void this.next(true); }
       });
+      audio.addEventListener('loadedmetadata', () => this.changed());
+      audio.addEventListener('durationchange', () => this.changed());
       audio.addEventListener('play', () => this.changed());
       audio.addEventListener('pause', () => this.changed());
       audio.addEventListener('waiting', () => { this.buffering = true; this.changed(); });
@@ -26,6 +28,16 @@
       });
     }
     get current() { return this.queue[this.index] || null; }
+    get duration() {
+      const track = this.current;
+      if (!track) return 0;
+      // A chapter's bounds stay relative to the chapter, not the whole audio file.
+      if (track.endTime > (track.startTime || 0)) return track.endTime - (track.startTime || 0);
+      const native = this.audio.duration;
+      const duration = this.audio.src && Number.isFinite(native) && native > 0 ? native : Number(track.duration) || 0;
+      // An expired estimate must not leave a still-playing stream pinned at 100%.
+      return this.audio.currentTime > duration + 0.5 ? 0 : Math.max(0, duration);
+    }
     async playQueue(tracks, index = 0) {
       this.generation++; this.filling = null; this.attempted.clear(); this.visited.clear();
       this.planned = null; this.warmTarget = null;

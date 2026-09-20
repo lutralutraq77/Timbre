@@ -5,7 +5,17 @@ function call(method,...args){return new Promise((resolve,reject)=>{const id=++s
 window.timbreNativeReply=(id,result)=>{const p=pending.get(id);if(!p)return;pending.delete(id);result.ok?p.resolve(result.value):p.reject(new Error(result.error));};
 window.timbreNativeEvent=(name,value)=>{for(const fn of listeners.get(name)||[])fn(value);};
 const subscribe=name=>fn=>{if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn);return()=>listeners.get(name)?.delete(fn);};
-const nativeFetch=async(url,options={})=>{options.signal?.throwIfAborted();const data=await call('http',url,{method:options.method||'GET',headers:options.headers||{},body:options.body||''});options.signal?.throwIfAborted();return new Response(data.body,{status:data.status});};
+const httpSession=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);let httpSequence=0;
+const nativeFetch=async(url,options={})=>{
+ const signal=options.signal;signal?.throwIfAborted();const token=httpSession+'-'+(++httpSequence);
+ const data=await new Promise((resolve,reject)=>{
+  const abort=()=>{void call('http-cancel',token).catch(()=>{});reject(signal.reason||new Error('Request cancelled'));};
+  signal?.addEventListener('abort',abort,{once:true});
+  call('http',url,{method:options.method||'GET',headers:options.headers||{},body:options.body||''},token).then(resolve,reject).finally(()=>signal?.removeEventListener('abort',abort));
+  if(signal?.aborted)abort();
+ });
+ signal?.throwIfAborted();return new Response(data.body,{status:data.status});
+};
 const search=new MusicSearch(nativeFetch),discovery=new MusicSearch(nativeFetch);
 // Discovery and typed search share one client bootstrap, but retain separate cancellation.
 discovery.client=()=>search.client();
@@ -19,16 +29,16 @@ api.related=async track=>{if(track.kind==='local')return(await api.load()).libra
 for(const [name,event]of Object.entries({onUpdateStatus:'update-status',onDownloadProgress:'download-progress',onExportProgress:'export-progress'}))api[name]=subscribe(event);
 window.musical=api;
 class NativeAudio extends EventTarget{
- constructor(){super();this.state={paused:true,currentTime:0,duration:NaN,volume:1,error:null,src:''};subscribe('audio')(event=>{Object.assign(this.state,event.state);if(event.type)this.dispatchEvent(new Event(event.type));});}
+ constructor(){super();this.state={paused:true,currentTime:0,duration:NaN,volume:1,error:null,src:''};subscribe('audio')(event=>{if(event.src!==undefined&&event.src!==this.src)return;const previous=this.duration;Object.assign(this.state,event.state);if(!(this.state.duration>0))this.state.duration=NaN;if(!Object.is(previous,this.duration))this.dispatchEvent(new Event('durationchange'));if(event.type)this.dispatchEvent(new Event(event.type));});}
  getAttribute(name){return name==='src'?this.src:null;}
  get paused(){return this.state.paused;}get duration(){return this.state.duration;}get error(){return this.state.error;}get readyState(){return Number.isFinite(this.duration)?4:0;}
  get currentTime(){return this.state.currentTime;}set currentTime(value){this.state.currentTime=value;void call('audio-seek',value);}
  get volume(){return this.state.volume;}set volume(value){this.state.volume=value;void call('audio-volume',value);}
- get src(){return this.state.src;}set src(value){this.state.src=value;this.state.error=null;this.sourceJob=call('audio-source',value);}
+ get src(){return this.state.src;}set src(value){this.state.src=value;this.state.currentTime=0;this.state.duration=NaN;this.state.error=null;this.sourceJob=call('audio-source',value);}
  get muted(){return !!this.state.muted;}set muted(value){this.state.muted=value;void call('audio-volume',value?0:this.volume);}
  setSinkId(id){return call('audio-output',id);}
  async play(){await this.sourceJob;await call('audio-play');}pause(){void call('audio-pause');}
- removeAttribute(name){if(name==='src'){this.state.src='';this.sourceJob=call('audio-clear');}}load(){}
+ removeAttribute(name){if(name==='src'){this.state.src='';this.state.currentTime=0;this.state.duration=NaN;this.state.paused=true;this.sourceJob=call('audio-clear');}}load(){}
 }
 window.musicalAudio=new NativeAudio();
 subscribe('transport')(action=>{const app=window.timbre;if(!app)return;if(action==='next')void app.next();else if(action==='previous')void app.prev();else void app.toggle();});

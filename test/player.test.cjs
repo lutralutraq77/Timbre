@@ -190,3 +190,13 @@ test('Play next in an empty queue stays paused and removing it clears its priori
  const {player,audio}=setup();player.playNext(track('a'));assert.equal(player.queue[0].id,'a');assert.equal(audio.paused,true);
  player.queue=[track('a'),track('b')];player.index=0;player.playNext(track('c'));player.remove(1);assert.equal(player.nextIndex(),1);assert.equal(player.queue[1].id,'b');
 });
+
+test('playback duration overrides bad song metadata and respects chapter bounds',async()=>{
+ const {player,audio}=setup();player.autoplay=false;
+ await player.playQueue([{...track('duration'),duration:2}]);
+ audio.duration=180;audio.currentTime=30;assert.equal(player.duration,180);
+ audio.duration=NaN;assert.equal(player.duration,0);
+ audio.duration=200;assert.equal(player.duration,200);
+ player.queue=[{...track('chapter'),book:true,startTime:30,endTime:90,duration:60}];
+ assert.equal(player.duration,60);
+});

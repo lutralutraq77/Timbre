@@ -128,7 +128,7 @@ class DesktopService : Service() {
         if(error!=null)playbackError=error
         val duration = if(player.duration>0) player.duration/1000.0 else 0.0
         DesktopMediaControls.playback(mediaSession,current,player.currentPosition,player.duration,player.playWhenReady,player.playbackState==Player.STATE_BUFFERING,player.playbackState==Player.STATE_ENDED,playbackError)
-        event("audio",JSONObject().put("type",type).put("state",JSONObject().put("paused",!player.playWhenReady).put("currentTime",player.currentPosition/1000.0).put("duration",duration).put("error",playbackError?.let { JSONObject().put("message",it) } ?: JSONObject.NULL)))
+        event("audio",JSONObject().put("src",player.currentMediaItem?.mediaId?.let { "timbre:$it" } ?: "").put("type",type).put("state",JSONObject().put("paused",!player.playWhenReady).put("currentTime",player.currentPosition/1000.0).put("duration",duration).put("error",playbackError?.let { JSONObject().put("message",it) } ?: JSONObject.NULL)))
     }
     private suspend fun invoke(method: String, args: JSONArray): Any? { return when(method) {
         "book-artwork" -> withContext(Dispatchers.IO) { storage.cover(args.getJSONObject(0)) }
@@ -140,7 +140,8 @@ class DesktopService : Service() {
         "load" -> withContext(Dispatchers.IO) { storage.load() }
         "save" -> { stateLock.lock();try { withContext(Dispatchers.IO) { storage.save(args.getJSONObject(0)) } }finally { stateLock.unlock() }; null }
         "video-info" -> withContext(Dispatchers.IO) { storage.videoInfo(args.getString(0)) }
-        "http" -> withContext(Dispatchers.IO) { storage.http(args.getString(0),args.getJSONObject(1)) }
+        "http-cancel" -> { storage.cancelHttp(args.getString(0)); null }
+        "http" -> withContext(Dispatchers.IO) { storage.http(args.getString(0),args.getJSONObject(1),args.getString(2)) }
         "stream" -> { val track=args.getJSONObject(0); val id=track.getString("id");require(id.startsWith("local:")||id.matches(Regex("[\\w-]{11}")));tracks[id]=track;if(args.optBoolean(1))streamUrlCache.invalidate(id);"timbre:$id" }
         "audio-source" -> { val version=++sourceVersion;val id=args.getString(0).removePrefix("timbre:"); val track=requireNotNull(tracks[id]); current=track; loaded=false;playbackError=null
             artworkJob?.cancel();artwork=null
@@ -225,5 +226,5 @@ class DesktopService : Service() {
     }
     private fun notification() { if(started||player.playWhenReady) { foreground();getSystemService(NotificationManager::class.java).notify(410,buildNotification()) } }
     override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int { intent?.action?.let { transport(it) };return START_NOT_STICKY }
-    override fun onDestroy() { scope.cancel();getSystemService(NotificationManager::class.java).cancel(DesktopMediaControls.NOTIFICATION_ID);mediaSession.release();player.release();web.destroy();super.onDestroy() }
+    override fun onDestroy() { storage.cancelAllHttp();scope.cancel();getSystemService(NotificationManager::class.java).cancel(DesktopMediaControls.NOTIFICATION_ID);mediaSession.release();player.release();web.destroy();super.onDestroy() }
 }

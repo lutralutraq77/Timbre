@@ -57,3 +57,29 @@ test('Android prewarms and shares its search client bootstrap',async()=>{
  reply(calls[0],{status:200,body:'"INNERTUBE_CLIENT_VERSION":"test"'});await Promise.all([first,second]);
  await window.musical.prepareSearch();assert.equal(calls.length,1);
 });
+
+test('cancelling Android search aborts its native HTTP call without cancelling the next query',async()=>{
+ const {window,calls,reply}=bridge();const bootstrap=window.musical.prepareSearch();
+ reply(calls[0],{status:200,body:'"INNERTUBE_CLIENT_VERSION":"test"'});await bootstrap;
+ const old=window.musical.search('old query');const rejected=assert.rejects(old);await new Promise(r=>setImmediate(r));
+ const oldCall=calls.at(-1);assert.equal(oldCall.method,'http');assert.equal(typeof oldCall.args[2],'string');
+ window.musical.cancelSearch();const cancellation=calls.at(-1);assert.equal(cancellation.method,'http-cancel');assert.equal(cancellation.args[0],oldCall.args[2]);
+ reply(cancellation,null);await rejected;
+ const fresh=window.musical.search('new query');await new Promise(r=>setImmediate(r));const newCall=calls.at(-1);
+ assert.equal(newCall.method,'http');assert.notEqual(newCall.args[2],oldCall.args[2]);
+ window.timbreNativeReply(oldCall.id,{ok:false,error:'Cancelled'});
+ reply(newCall,{status:200,body:'{}'});assert.equal((await fresh).length,0);
+});
+
+test('native duration updates reset between tracks and ignore old-source audio events',()=>{
+ const {window}=bridge(),audio=window.musicalAudio;let changes=0;
+ audio.addEventListener('durationchange',()=>changes++);audio.src='timbre:first';
+ window.timbreNativeEvent('audio',{src:'timbre:first',type:'timeupdate',state:{duration:2,currentTime:1,paused:false}});
+ assert.equal(audio.duration,2);
+ audio.src='timbre:second';assert.ok(Number.isNaN(audio.duration));assert.equal(audio.currentTime,0);
+ window.timbreNativeEvent('audio',{src:'timbre:first',type:'timeupdate',state:{duration:2,currentTime:2,paused:false}});
+ assert.ok(Number.isNaN(audio.duration));
+ window.timbreNativeEvent('audio',{src:'timbre:second',type:'timeupdate',state:{duration:180,currentTime:30,paused:false}});
+ assert.equal(audio.duration,180);assert.equal(changes,2);
+ audio.removeAttribute('src');assert.ok(Number.isNaN(audio.duration));assert.equal(audio.currentTime,0);
+});
