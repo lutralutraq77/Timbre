@@ -367,7 +367,7 @@ export class Reference extends DCLogic {
       const tm = D.tracks.filter(x => x.title.toLowerCase().includes(q)).slice(0, 8);
       const onDisk = (x) => D.localTrackIds.has(x.id);
       if (am[0]) topResult = { kind: 'Album', title: am[0].title, sub: am[0].artist + ' · ' + am[0].year + ' · ' + am[0].fmt, open: () => this.setState({ view: 'album', albumId: am[0].id, searchOpen: false, q: '' }) };
-      else if (tm[0]) topResult = { kind: 'Track', title: tm[0].title, sub: tm[0].artist + ' · ' + tm[0].album, open: () => { this.play(tm[0].id); this.setState({ searchOpen: false }); } };
+      else if (tm[0]) topResult = { track: tm[0], kind: 'Track', title: tm[0].title, sub: tm[0].artist + ' · ' + tm[0].album, open: () => { this.play(tm[0].id); this.setState({ searchOpen: false }); } };
       const libRows = tm.map(x => ({
         title: x.title, sub: x.artist + ' · ' + x.album, meta: this.fmtTime(x.dur),
         icon: 'bi bi-music-note', badge: onDisk(x) ? BADGE.disk : BADGE.lib, track: x, enqueue: () => this.enqueue(x), playNext: () => this.playNext(x),
@@ -400,7 +400,7 @@ export class Reference extends DCLogic {
         play: () => this.play(artist.tracks[0].id),
         shuffle: () => { this.setState({ shuffle: true }); this.play(artist.tracks[Math.floor(Math.random() * artist.tracks.length)].id); },
         albums: artist.albums.map(a => ({
-          title: a.title, year: a.year,  meta: a.n + ' tracks · ' + a.fmt,
+          title: a.title, artwork:a.artwork, year: a.year,  meta: a.n + ' tracks · ' + a.fmt,
           open: () => this.setState({ view: 'album', albumId: a.id })
         }))
       },
@@ -542,7 +542,7 @@ export class Reference extends DCLogic {
         go: () => this.setState({ sort: k, sortOpen: false })
       })),
       album: {
-        title: album.title, artist: album.artist, 
+        title: album.title, artist: album.artist, artwork:album.artwork,
         meta: album.year + ' · ' + album.n + ' tracks · ' + album.fmt,
         play: () => this.play(album.tracks[0].id),
         shuffle: () => { this.setState({ shuffle: true }); this.play(album.tracks[Math.floor(Math.random() * album.n)].id); }

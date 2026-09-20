@@ -10,7 +10,7 @@ const { promisify } = require('node:util');
 const { Backend, VIDEO_ID } = require('./backend.cjs');
 const { NzikTokens } = require('./nzik-tokens.cjs');
 const { AudioCache } = require('./audio-cache.cjs');
-const { cleanArtistMetadata, MusicSearch } = require('./search.cjs');
+const { cleanArtistMetadata, safeArtistImage, MusicSearch } = require('./search.cjs');
 const { artwork,metadata, transcode, exportZip, OfflineCache, safeName } = require('./library-tools.cjs');
 const { Connections } = require('./connections.cjs');
 const { Updates } = require('./updates.cjs');
@@ -59,7 +59,7 @@ function cleanTrack(track) {
     size: Math.max(0,Number(track.size)||0),bitrate:Math.max(0,Number(track.bitrate)||0),sampleRate:Math.max(0,Number(track.sampleRate)||0),channels:Math.max(0,Number(track.channels)||0),
     book: local ? track.book === true : false, narrator:String(track.narrator||'').slice(0,300),description:String(track.description||'').slice(0,5000),
     startTime:Math.max(0,Number(track.startTime)||0),endTime:Math.max(0,Number(track.endTime)||0),added:Math.max(0,Number(track.added)||Date.now()),
-    downloaded:local&&track.downloaded===true,sourceId:VIDEO_ID.test(track.sourceId||'')?track.sourceId:'',hasArtwork:local&&track.hasArtwork===true,artwork: local ? (track.hasArtwork?`musical://app/cover/${encodeURIComponent(track.id)}`:'') : `https://i.ytimg.com/vi/${track.id}/hqdefault.jpg` };
+    downloaded:local&&track.downloaded===true,sourceId:VIDEO_ID.test(track.sourceId||'')?track.sourceId:'',hasArtwork:local&&track.hasArtwork===true,sourceArtwork:safeArtistImage(track.sourceArtwork)?track.sourceArtwork:'',artwork: local ? (track.hasArtwork?`musical://app/cover/${encodeURIComponent(track.id)}`:safeArtistImage(track.sourceArtwork)?track.sourceArtwork:'') : safeArtistImage(track.artwork)?track.artwork:`https://i.ytimg.com/vi/${track.id}/hqdefault.jpg` };
 }
 function cleanState(state) {
   if (!state || typeof state !== 'object' || JSON.stringify(state).length > 5_000_000) throw new Error('Library is too large to save.');
@@ -252,7 +252,7 @@ app.whenReady().then(async () => {
       } });
       const imported = await importPaths([destination]);
       if (!imported[0]) throw new Error('Saved the file, but could not add it to Local music.');
-      return { ...imported[0], title: clean.title, artist: clean.artist,downloaded:true,sourceId:clean.id };
+      return { ...imported[0], title: clean.title, artist: clean.artist,album:clean.album||imported[0].album,artistId:clean.artistId,sourceArtwork:clean.artwork,artwork:imported[0].artwork||clean.artwork,downloaded:true,sourceId:clean.id };
     } catch (error) {
       if (controller.signal.aborted) return null;
       throw error;

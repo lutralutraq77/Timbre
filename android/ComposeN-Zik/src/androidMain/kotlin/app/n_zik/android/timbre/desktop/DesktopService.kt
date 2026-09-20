@@ -175,6 +175,7 @@ class DesktopService : Service() {
         "save-audio" -> backgroundTask { storage.exportOne(args.getJSONObject(0),args.getString(1)) }
         "export-library" -> backgroundTask { storage.exportZip(args.getJSONArray(0),args.getString(1)) }
         "cancel-export" -> { storage.cancelExport();null }
+        "saved-storage" -> withContext(Dispatchers.IO) { storage.savedStorage(args.getJSONArray(0)) }
         "cache-status" -> withContext(Dispatchers.IO) { storage.cacheStatus() }
         "cache-limit" -> withContext(Dispatchers.IO) { storage.cacheLimit(args.getInt(0)) }
         "cache-clear" -> withContext(Dispatchers.IO) { storage.clearCache() }

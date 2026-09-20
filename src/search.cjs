@@ -22,10 +22,12 @@ function parseSongs(data) {
     const meta = columns.slice(1).flat();
     const artistRuns = meta.filter(run => ['MUSIC_PAGE_TYPE_ARTIST', 'MUSIC_PAGE_TYPE_USER_CHANNEL'].includes(run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType));
     const artists=artistRuns.map(run=>run.text);
+    const albumRun=meta.find(run=>run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType==='MUSIC_PAGE_TYPE_ALBUM');
+    const thumbnail=collect(item.thumbnail,'thumbnails').flat().map(t=>t.url).filter(safeArtistImage).at(-1);
     const durationText = meta.find(run => /^\d+(?::\d{2}){1,2}$/.test(run.text || ''))?.text;
     seen.add(id); songs.push({ id, title: title.slice(0, 500), artist: artists.join(', ') || 'YouTube Music',artistId:artistRuns[0]?.navigationEndpoint?.browseEndpoint?.browseId||'',
       duration: durationText ? durationText.split(':').reduce((n, part) => n * 60 + Number(part), 0) : 0,
-      kind: 'youtube', artwork: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
+      kind: 'youtube', album:albumRun?.text||'', artwork:thumbnail||`https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
   }
   return songs.slice(0, 50);
 }
@@ -111,4 +113,4 @@ class MusicSearch {
 }
 function safeArtistImage(value){try{const u=new URL(value);return u.protocol==='https:'&&['i.ytimg.com','lh3.googleusercontent.com','yt3.ggpht.com','yt3.googleusercontent.com'].includes(u.hostname);}catch{return false;}}
 function cleanArtistMetadata(value){return Object.fromEntries(Object.entries(value||{}).slice(0,2000).filter(([key,v])=>key.length<=300&&v&&typeof v==='object'&&/^UC[\w-]{22}$/.test(v.artistId||'')).map(([key,v])=>[key,{artistId:v.artistId,name:String(v.name||'').slice(0,300),description:String(v.description||'').slice(0,5000),artwork:safeArtistImage(v.artwork)?v.artwork:''}]));}
-module.exports = { MusicSearch, parseSongs, parseSuggestions,cleanArtistMetadata };
+module.exports = { MusicSearch, parseSongs, parseSuggestions,cleanArtistMetadata, safeArtistImage };

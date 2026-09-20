@@ -1,12 +1,15 @@
-# Timbre for Android 1.2.1 preview
+# Timbre for Android 1.2.2 preview
 
-- Lock-screen media session, artwork, playback controls and chapter-relative seeking.
-- Native sleep timer with presets, custom minutes and end-of-song/chapter mode.
-- Embedded M4A/M4B book artwork and artwork refresh for existing imports.
-- Artist images and biographies from the associated YouTube Music profile.
-- Downloads view for downloaded and imported songs saved on this device.
-- Remove Android Discord settings and connection actions; retain Last.fm.
+- Tap a song to play now; hold it to open Favourite, Play next, Enqueue and Download.
+- Cancel a hold when scrolling and prevent release from accidentally playing.
+- Show the sleep timer on mobile, including presets, custom minutes and song/chapter end.
+- Remove Keyboard shortcuts and Navigation selector from Android Settings.
+- Show saved-song storage usage, including downloads and imports, with device free space.
+- Centre and enlarge expanded-player play/pause and skip controls.
+- Keep Music tabs fixed while switching Downloads, Albums, Tracks and Artists.
+- Keep Artists inside Music and remove its duplicate bottom navigation item.
+- Show the mobile search bar only in Search; reduce search delay and cache repeated queries.
+- Load artist profiles automatically and retain album names and artwork through search and downloads.
+- Retain the smaller standalone processor-specific APKs and universal fallback.
 
-Debug-signed preview using the existing signing identity. JavaScript, shared UI
-integration and native unit checks pass. Physical-device runtime validation remains
-outstanding. Automatic APK updates and cross-device library sync are not included.
+Debug-signed preview. Physical-device runtime validation remains outstanding.

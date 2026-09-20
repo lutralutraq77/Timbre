@@ -15,7 +15,7 @@ The installed application and source are in `/home/dan/Musical`. Keep this folde
 ## Music features
 
 - Search YouTube Music for songs, covers and music videos, or paste a YouTube song link. Combined search keeps the best-match card and its artist/channel name.
-- Live music suggestions after a 200 ms typing pause, automatic song results after 500 ms, recent searches, and matching local songs. Use Up/Down and Enter to choose suggestions, Escape to dismiss, and Ctrl+K to focus search. Repeated queries are cached for five minutes; changing or clearing the query cancels older requests.
+- Live music suggestions after a 120 ms typing pause, automatic song results after 250 ms, recent searches, and matching local songs. Use Up/Down and Enter to choose suggestions, Escape to dismiss, and Ctrl+K to focus search. Repeated queries are cached for five minutes; changing or clearing the query cancels older requests.
 - Download an online song with its **↓** button. Choose the filename and folder in the save dialog; progress and cancellation appear above the results. Completed downloads are added to Local music and work offline. Audio is saved in its original format without re-encoding; normally M4A. Up to two downloads can run at once.
 - Play audio without a video page.
 - Import local files or a music folder, including MP3, M4A, FLAC, Ogg, Opus, WAV, AAC, and WebM. Folder import includes up to 2,000 files per operation, skips symlinks, and does not modify your files.

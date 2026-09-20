@@ -121,10 +121,10 @@
       </nav>
     </sc-if>
 
-    <div style="flex:1;min-width:90px;position:relative;display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;background:var(--bezel);border:0;box-shadow:var(--bezel-shadow);border-radius:6px">
+    <sc-if value="{{ showTopSearch }}"><div style="flex:1;min-width:90px;position:relative;display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;background:var(--bezel);border:0;box-shadow:var(--bezel-shadow);border-radius:6px">
       <i class="bi bi-search" style="font-size:14px;color:var(--color-neutral-500)"></i>
       <input value="{{ q }}" onInput="{{ onSearch }}" onFocus="{{ onSearchFocus }}" ref="{{ searchRef }}" type="search" placeholder="Search tracks, albums, artists…" spellcheck="false" style="flex:1;min-width:0;border:0;background:none;outline:none;font-size:13px;color:var(--color-text)">
-    </div>
+    </div></sc-if>
 
     <div style="margin-left:auto;display:flex;align-items:center;gap:12px">
       <div style="position:relative">
@@ -178,11 +178,7 @@
             <h1 style="margin:0;font-family:var(--font-heading);font-weight:500;font-size:22px;letter-spacing:-.02em">Music</h1>
             <span style="font-size:12px;color:var(--color-neutral-500)">{{ albumCount }} albums · {{ trackCount }} tracks</span>
             <div style="flex:1"></div>
-            <div data-seg="1" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--color-neutral-900);box-shadow:inset 0 0 0 .5px var(--color-divider)">
-              <sc-for list="{{ musicTabs }}" as="mt" hint-placeholder-count="3">
-                <button onClick="{{ mt.go }}" style="padding:3px 12px;border:0;border-radius:5px;font-size:12px;font-weight:500;cursor:pointer;background:{{ mt.bg }};color:{{ mt.fg }};box-shadow:{{ mt.ring }}">{{ mt.label }}</button>
-              </sc-for>
-            </div>
+
             <div style="position:relative">
               <button data-menu="1" data-touch="1" onClick="{{ toggleSort }}" style="display:flex;align-items:center;gap:6px;min-height:26px;padding:0 9px;border:0;border-radius:var(--radius-sm);background:var(--bezel);box-shadow:var(--bezel-shadow);color:var(--color-text);font-size:12px;cursor:pointer">{{ sort }}<i class="bi bi-chevron-down" style="font-size:9px;opacity:.7"></i></button>
               <sc-if value="{{ sortOpen }}" hint-placeholder-val="{{ false }}">
@@ -220,7 +216,7 @@
               <sc-for list="{{ albums }}" as="a" hint-placeholder-count="8">
                 <div onClick="{{ a.open }}" style="cursor:pointer">
                   <div style="position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset {{ a.ring }},inset 0 0 0 .5px var(--art-edge)">
-                    <i class="bi bi-music-note-beamed" style="font-size:28px;color:var(--art-ink)"></i>
+                    <sc-if value="{{ a.artwork }}"><img src="{{ a.artwork }}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"/></sc-if><sc-if value="{{ !a.artwork }}"><i class="bi bi-music-note-beamed" style="font-size:28px;color:var(--art-ink)"></i></sc-if>
                     <button onClick="{{ a.play }}" title="Play" style="position:absolute;right:7px;bottom:7px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:var(--color-accent);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:pointer"><i class="bi bi-play-fill" style="font-size:15px"></i></button>
                   </div>
                   <div style="margin-top:8px;font-size:13px;font-weight:500;color:{{ a.titleFg }};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ a.title }}</div>
@@ -280,7 +276,7 @@
           <button onClick="{{ goMusic }}" style="display:flex;align-items:center;gap:5px;margin-bottom:14px;padding:3px 8px 3px 5px;border:0;border-radius:5px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="bi bi-chevron-left" style="font-size:11px"></i>Music</button>
           <div style="display:flex;flex-wrap:wrap;gap:20px;margin-bottom:22px">
             <div style="flex:none;width:168px;height:168px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
-              <i class="bi bi-music-note-beamed" style="font-size:34px;color:var(--art-ink)"></i>
+              <sc-if value="{{ album.artwork }}"><img src="{{ album.artwork }}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"/></sc-if><sc-if value="{{ !album.artwork }}"><i class="bi bi-music-note-beamed" style="font-size:34px;color:var(--art-ink)"></i></sc-if>
             </div>
             <div style="flex:1;min-width:220px;display:flex;flex-direction:column;justify-content:flex-end">
               <h1 style="margin:0 0 4px;font-family:var(--font-heading);font-weight:500;font-size:26px;letter-spacing:-.02em;text-wrap:pretty">{{ album.title }}</h1>
@@ -429,11 +425,7 @@
           <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;row-gap:10px;margin-bottom:16px">
             <h1 style="margin:0;font-family:var(--font-heading);font-weight:500;font-size:22px;letter-spacing:-.02em">Artists</h1>
             <div style="flex:1"></div>
-            <div data-seg="1" style="display:flex;gap:2px;padding:2px;border-radius:6px;background:var(--color-neutral-900);box-shadow:inset 0 0 0 .5px var(--color-divider)">
-              <sc-for list="{{ musicTabs }}" as="mt" hint-placeholder-count="3">
-                <button onClick="{{ mt.go }}" style="padding:3px 12px;border:0;border-radius:5px;font-size:12px;font-weight:500;cursor:pointer;background:{{ mt.bg }};color:{{ mt.fg }};box-shadow:{{ mt.ring }}">{{ mt.label }}</button>
-              </sc-for>
-            </div>
+
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:18px">
             <sc-for list="{{ artistCards }}" as="ac" hint-placeholder-count="6">
@@ -454,7 +446,7 @@
           <button onClick="{{ goArtists }}" style="display:flex;align-items:center;gap:5px;margin-bottom:14px;padding:3px 8px 3px 5px;border:0;border-radius:5px;background:transparent;color:var(--color-accent-300);font-size:12px;cursor:pointer" style-hover="background:var(--color-neutral-900)"><i class="bi bi-chevron-left" style="font-size:11px"></i>Artists</button>
           <div style="display:flex;flex-wrap:wrap;gap:20px;margin-bottom:26px">
             <div style="flex:none;width:120px;height:120px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
-              <i class="bi bi-mic" style="font-size:30px;color:var(--art-ink)"></i>
+              <sc-if value="{{ artist.artwork }}"><img src="{{ artist.artwork }}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"/></sc-if><sc-if value="{{ !artist.artwork }}"><i class="bi bi-mic" style="font-size:30px;color:var(--art-ink)"></i></sc-if>
             </div>
             <div style="flex:1;min-width:240px;display:flex;flex-direction:column;justify-content:center">
               <h1 style="margin:0 0 3px;font-family:var(--font-heading);font-weight:500;font-size:26px;letter-spacing:-.02em">{{ artist.name }}</h1>
@@ -471,7 +463,7 @@
             <sc-for list="{{ artist.albums }}" as="aa" hint-placeholder-count="3">
               <div onClick="{{ aa.open }}" style="cursor:pointer">
                 <div style="aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge)">
-                  <i class="bi bi-music-note-beamed" style="font-size:26px;color:var(--art-ink)"></i>
+                  <sc-if value="{{ aa.artwork }}"><img src="{{ aa.artwork }}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit"/></sc-if><sc-if value="{{ !aa.artwork }}"><i class="bi bi-music-note-beamed" style="font-size:26px;color:var(--art-ink)"></i></sc-if>
                 </div>
                 <div style="margin-top:8px;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ aa.title }}</div>
                 <div style="font-size:12px;color:var(--color-neutral-500)">{{ aa.year }} · {{ aa.meta }}</div>
@@ -559,7 +551,7 @@
               <dt style="font-size:12px;color:var(--color-neutral-500)">{{ fl.k }}</dt>
               <dd style="margin:0;font:12px/1.5 var(--font-mono);color:var(--color-neutral-300);overflow-wrap:anywhere">{{ fl.v }}</dd>
             </sc-for>
-          </dl>
+          </dl></sc-if>
         </section>
       </sc-if>
 
@@ -705,13 +697,13 @@
             </div>
           </div>
 
-          <h2 id="settings-keyboard" tabindex="-1" style="margin:0 0 10px;font-family:var(--font-heading);font-weight:500;font-size:15px;letter-spacing:-.01em;outline:none">Keyboard</h2>
+          <sc-if value="{{ showKeyboard }}"><h2 id="settings-keyboard" tabindex="-1" style="margin:0 0 10px;font-family:var(--font-heading);font-weight:500;font-size:15px;letter-spacing:-.01em;outline:none">Keyboard</h2>
           <dl style="max-width:560px;display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:0 0 10px;padding:16px;background:var(--color-surface);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)">
             <sc-for list="{{ shortcuts }}" as="k" hint-placeholder-count="10">
               <dt style="font:12px/1.5 var(--font-mono);color:var(--color-neutral-300)">{{ k.k }}</dt>
               <dd style="margin:0;font-size:12px;color:var(--color-neutral-500)">{{ k.v }}</dd>
             </sc-for>
-          </dl>
+          </dl></sc-if>
         </section>
       </sc-if>
 
@@ -883,7 +875,7 @@
             <div style="display:flex;justify-content:space-between;margin-top:8px;font:12px/1 var(--font-num);color:var(--color-neutral-500)">
               <span>{{ elapsedLabel }}</span><span>-{{ remainingLabel }}</span>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;margin-top:16px">
+            <div class="now-playing-transport" style="display:flex;align-items:center;gap:6px;margin-top:16px">
               <button onClick="{{ prev }}" title="Previous" style="width:38px;height:38px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:var(--color-neutral-300);cursor:pointer"><i class="bi bi-rewind-fill" style="font-size:17px"></i></button>
               <button onClick="{{ toggle }}" title="Play/pause" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:transparent;color:var(--color-text);cursor:pointer"><i class="{{ playIcon }}" style="font-size:20px"></i></button>
               <button onClick="{{ next }}" title="Next" style="width:38px;height:38px;display:flex;align-items:center;justify-content:center;border:0;border-radius:var(--radius-sm);background:none;color:var(--color-neutral-300);cursor:pointer"><i class="bi bi-fast-forward-fill" style="font-size:17px"></i></button>
@@ -1368,7 +1360,7 @@ class Component extends DCLogic {
       const tm = D.tracks.filter(x => x.title.toLowerCase().includes(q)).slice(0, 8);
       const onDisk = (x) => D.localTrackIds.has(x.id);
       if (am[0]) topResult = { kind: 'Album', title: am[0].title, sub: am[0].artist + ' · ' + am[0].year + ' · ' + am[0].fmt, open: () => this.setState({ view: 'album', albumId: am[0].id, searchOpen: false, q: '' }) };
-      else if (tm[0]) topResult = { kind: 'Track', title: tm[0].title, sub: tm[0].artist + ' · ' + tm[0].album, open: () => { this.play(tm[0].id); this.setState({ searchOpen: false }); } };
+      else if (tm[0]) topResult = { track: tm[0], kind: 'Track', title: tm[0].title, sub: tm[0].artist + ' · ' + tm[0].album, open: () => { this.play(tm[0].id); this.setState({ searchOpen: false }); } };
       const libRows = tm.map(x => ({
         title: x.title, sub: x.artist + ' · ' + x.album, meta: this.fmtTime(x.dur),
         icon: 'bi bi-music-note', badge: onDisk(x) ? BADGE.disk : BADGE.lib, track: x, enqueue: () => this.enqueue(x), playNext: () => this.playNext(x),
@@ -1402,7 +1394,7 @@ class Component extends DCLogic {
         play: () => this.play(artist.tracks[0].id),
         shuffle: () => { this.setState({ shuffle: true }); this.play(artist.tracks[Math.floor(Math.random() * artist.tracks.length)].id); },
         albums: artist.albums.map(a => ({
-          title: a.title, year: a.year,  meta: a.n + ' tracks · ' + a.fmt,
+          title: a.title, artwork:a.artwork, year: a.year,  meta: a.n + ' tracks · ' + a.fmt,
           open: () => this.setState({ view: 'album', albumId: a.id })
         }))
       },
@@ -1544,7 +1536,7 @@ class Component extends DCLogic {
         go: () => this.setState({ sort: k, sortOpen: false })
       })),
       album: {
-        title: album.title, artist: album.artist, 
+        title: album.title, artist: album.artist, artwork:album.artwork,
         meta: album.year + ' · ' + album.n + ' tracks · ' + album.fmt,
         play: () => this.play(album.tracks[0].id),
         shuffle: () => { this.setState({ shuffle: true }); this.play(album.tracks[Math.floor(Math.random() * album.n)].id); }

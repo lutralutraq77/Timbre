@@ -14,8 +14,8 @@ and YouTube Music requests; Android stream URLs come from the existing native en
 Music, audiobooks/chapter resume, favourites, playlists, queue, themes/custom CSS,
 sleep timer, local imports, streaming downloads, offline cache, ZIP exports,
 MP3/Opus conversion and audio-output selection use the desktop interface.
-Mobile song taps open the popup with Play now, Play next, Enqueue, Add to playlist
-and Download. Online library records, favourites and playlists migrate on first
+Mobile song taps play immediately. Hold a song for Favourite, Play next, Enqueue,
+Add to playlist and Download. Online library records, favourites and playlists migrate on first
 launch; existing on-device records retain MediaStore references. Original native
 Room data remains intact. Re-import files if Android no longer grants access.
 
@@ -24,6 +24,20 @@ APK installation, and uses notifications instead of a desktop tray. Discord's
 local desktop IPC cannot operate on Android; its settings and bridge actions are removed.
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
+
+## 1.2.2 preview
+
+The Music section has a fixed tab bar for Home, Downloads, Albums, Tracks and
+Artists. Artists stays inside Music; the duplicate bottom item is removed.
+Search appears only on the Search screen on Android, starts after 250 ms of idle
+typing, and reuses recent results without another request. Artist profiles load
+automatically; search and downloads preserve available album names and covers.
+
+Mobile playback has a visible sleep timer and larger, centred expanded-player
+controls. Android Settings omit Keyboard and Navigation and include saved-song
+storage usage (downloaded and imported audio), unknown-size counts and free space.
+ABI-specific builds keep all features while avoiding other processors' binaries.
+Native physical-device validation is still outstanding.
 
 ## Build
 

@@ -121,3 +121,11 @@ test('artist header artwork accepts the current YouTube host and rejects lookali
  for(const url of ['https://yt3.googleusercontent.com.evil.test/image','http://yt3.googleusercontent.com/image'])
   assert.equal(cleanArtistMetadata({artist:{...result,artwork:url}}).artist.artwork,'');
 });
+
+test('music results retain associated album names and YouTube Music cover thumbnails',()=>{
+ const row=JSON.parse(JSON.stringify(item));
+ row.flexColumns[1].musicResponsiveListItemFlexColumnRenderer.text.runs.push({text:'Album title',navigationEndpoint:{browseEndpoint:{browseEndpointContextSupportedConfigs:{browseEndpointContextMusicConfig:{pageType:'MUSIC_PAGE_TYPE_ALBUM'}}}}});
+ row.thumbnail={musicThumbnailRenderer:{thumbnail:{thumbnails:[{url:'https://lh3.googleusercontent.com/album-cover'}]}}};
+ const result=parseSongs({musicResponsiveListItemRenderer:row})[0];
+ assert.equal(result.album,'Album title');assert.equal(result.artwork,'https://lh3.googleusercontent.com/album-cover');
+});

@@ -43,3 +43,17 @@ test('Android sleep timer arms native countdown and receives expiry independent 
 test('Android exposes no Discord connection controls',()=>{
  const {window}=bridge();assert.equal(window.musical.discordConnect,undefined);assert.equal(window.musical.discordDisconnect,undefined);assert.equal(typeof window.musical.bookArtwork,'function');
 });
+
+test('saved song storage requests native file measurements and returns usage',async()=>{
+ const {window,calls,reply}=bridge();const job=window.musical.savedStorage([{id:'local:a',kind:'local'}]);
+ assert.equal(calls[0].method,'saved-storage');assert.equal(calls[0].args[0][0].id,'local:a');
+ reply(calls[0],{bytes:2048,tracks:1,totalBytes:10000,freeBytes:5000});
+ assert.equal((await job).bytes,2048);
+});
+
+test('Android prewarms and shares its search client bootstrap',async()=>{
+ const {window,calls,reply}=bridge();const first=window.musical.prepareSearch(),second=window.musical.prepareSearch();
+ assert.equal(calls.length,1);assert.equal(calls[0].method,'http');
+ reply(calls[0],{status:200,body:'"INNERTUBE_CLIENT_VERSION":"test"'});await Promise.all([first,second]);
+ await window.musical.prepareSearch();assert.equal(calls.length,1);
+});

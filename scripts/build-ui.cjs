@@ -21,7 +21,7 @@ function value(text) {
   }).join(' + ') || '""';
 }
 function compile(node, index = 0) {
-  if (node.type === 'text') return value(node.data);
+  if (node.type === 'text') return /^\s*$/.test(node.data) ? 'null' : value(node.data);
   if (!node.name) return 'null';
   const attrs = node.attribs || {}, children = () => (node.children || []).map(compile).join(',');
   if (node.name === 'sc-if') return `(${value(attrs.value)} ? React.createElement(React.Fragment,null,${children()}) : null)`;
@@ -30,12 +30,15 @@ function compile(node, index = 0) {
   if (node.name === 'details') return 'null'; // Prototype implementation notes do not belong in the player.
   if (node.name === 'x-dc') return `React.createElement(React.Fragment,null,${children()})`;
   const props = [`key:${index}`];
-  if(node.name==='div' && attrs.style==='max-width:640px;margin-top:30px')return `React.createElement('div',{'data-now-controls':true,style:style(${value(attrs.style)})},${children()},this.renderNowDownload(),this.renderNowQueue())`;
+  if(node.name==='div' && attrs.style==='max-width:640px;margin-top:30px')return `React.createElement('div',{'data-now-controls':true,style:style(${value(attrs.style)})},${children()},this.renderMobileSleep(true),this.renderNowDownload(),this.renderNowQueue())`;
   if(node.name==='div' && (attrs.style||'').includes('max-height:calc(100vh - 190px)'))return `this.renderNowArtwork(style(${value(attrs.style)}))`;
   if(attrs.onclick==='{{ openNp }}' && (attrs.style||'').includes('width:44px')){ variables.add('nowArtwork'); variables.add('openNp'); return `React.createElement('div',{onClick:openNp,style:style(${value(attrs.style)})},nowArtwork?React.createElement('img',{src:nowArtwork,alt:'',className:'art-real'}):React.createElement('i',{className:'bi bi-music-note-beamed',style:{color:'var(--art-ink)'}}))`; }
+  if(attrs.onclick==='{{ topResult.open }}')props.push('onPointerDown:e=>this.songPress(e,topResult.track)');
+  if(attrs.onclick==='{{ qr.play }}')props.push('onPointerDown:e=>this.songPress(e,qr.track)');
+  if(['{{ r.play }}','{{ r.open }}'].includes(attrs.onclick))props.push('onPointerDown:e=>this.songPress(e,r.track)', '"data-song-press":!!r.track');
   if(attrs.onclick==='{{ r.open }}'){props.push('onContextMenu:e=>r.track&&this.openTrackMenu(e,r.track)', 'role:"option"', '"aria-selected":!!r.selected', 'onMouseDown:e=>e.preventDefault()');}
   if (node.name === 'button' && attrs.title === 'Now playing') return `React.createElement(React.Fragment,null,this.renderNowDownload(true),React.createElement('button',{title:'Now playing',onClick:()=>this.setState({npOpen:true,queueOpen:false}),style:style(${value(attrs.style)})},${children()}))`;
-  if (node.name === 'main') { const old = children; return `React.createElement('main',{style:style(${value(attrs.style)})},this.renderMainExtras(),${old()},this.renderSettingsExtras())`; }
+  if (node.name === 'main') { const old = children; return `React.createElement('div',{className:'music-content',style:{flex:1,minWidth:0,minHeight:0,display:'flex',flexDirection:'column'}},this.renderMusicNav(),React.createElement('main',{style:style(${value(attrs.style)})},this.renderMainExtras(),${old()},this.renderSettingsExtras()))`; }
   const casing = { class:'className', tabindex:'tabIndex', spellcheck:'spellCheck', onclick:'onClick', oncontextmenu:'onContextMenu', oninput:'onInput', onchange:'onChange', onfocus:'onFocus', onsubmit:'onSubmit', onkeydown:'onKeyDown', onpointerdown:'onPointerDown' };
   for (const [key, val] of Object.entries(attrs)) {
     if (key.startsWith('hint-')) continue;
@@ -43,7 +46,7 @@ function compile(node, index = 0) {
     props.push(JSON.stringify(casing[key] || key) + ':' + (key === 'style' ? `style(${value(val)})` : value(val)));
   }
   if (node.name === 'input' && attrs.type === 'search') props.push('onKeyDown:this.searchKey, onCompositionStart:()=>this.compositionStart(), onCompositionEnd:e=>{this.composing=false;this.searchInput(e.target.value)}, id:"search", "aria-label":"Search music", role:"combobox", "aria-expanded":!!searchOpen');
-  return `React.createElement(${JSON.stringify(node.name)},{${props.join(',')}},${children()}${node.name==='div'&&attrs.onclick==='{{ r.open }}'?',this.renderSearchQueue(r)':''})`;
+  return `React.createElement(${JSON.stringify(node.name)},{${props.join(',')}},${children()}${node.name==='div'&&attrs.onclick==='{{ r.open }}'?',this.renderSearchQueue(r)':''}${node.name==='footer'?',this.renderMobileSleep()':''})`;
 }
 const nodes = parseDocument(template).children;
 const result = nodes.map(compile).join(',');

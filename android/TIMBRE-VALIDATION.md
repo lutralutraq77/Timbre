@@ -41,3 +41,37 @@ load no longer queue another full refresh for identical settings.
 Unit coverage: TimbreHomePerformanceTest (request count, failure recovery, bounded
 retries, cancellation, shelf selection and keys). Actual Pixel9a frame timing is
 not measured here; the APK still needs on-device validation.
+
+## 2026-09-20 Android 1.2.2 mobile interaction update
+
+Tap plays now; a 500 ms touch/pen hold opens Favourite, Play next, Enqueue,
+playlist and Download actions. Movement/scroll cancels the hold and release cannot
+start playback. Expanded mobile transport is centred with 80 px play/pause and
+64 px skip targets. Mobile sleep presets, custom time, end-of-song/chapter and
+Off use the native timer. Android Settings omit Keyboard and Navigation and
+report saved audio bytes/count, unknown sizes and device free space. Saved audio
+includes imports and downloads, with duplicate file references counted once.
+
+Music uses a fixed Home/Downloads/Albums/Tracks/Artists bar; Artists is removed
+from Android bottom navigation. Android top search appears only in Search.
+Search shares its client bootstrap, starts after 250 ms (suggestions 120 ms),
+caches up to 80 queries for five minutes and rejects stale responses. Artist
+profiles load automatically; available artist IDs, album names and allowed image
+URLs survive search/downloads, and album/detail templates render covers.
+
+Validation: 116 JavaScript tests, syntax and isolated Electron integration pass.
+Renderer checks cover tap/hold/scroll, favourites, timer, settings/storage,
+artist/album covers, identical tab-bar geometry and centred enlarged controls.
+Fixture search returns in about 280 ms and repeats without a second request;
+this is not a live YouTube latency benchmark. Native build succeeds, with 21
+unit tests (20 passed, one skipped). All four APK signatures match the existing
+certificate; package/code9/version1.2.2-debug verified. Bundled JS/CSS/player
+match source, ABI builds preserve universal payloads for their processors and
+all native libraries remain losslessly compressed. ARM64 is 81943614 bytes,
+ARMv7 82042587, x86-64 83855347, universal 112185766. APKs copied to Downloads.
+No phone is connected; physical Android runtime remains unverified. The existing
+desktop installation and real library are untouched.
+Evidence: test-output/android-122-{unit,electron,build-final}.log and
+android-122-verification.json. A sandbox EPERM on the asset-build subprocess was
+resolved by running the JS checks outside the sandbox. The preview is prepared
+for the previously authorized source push and android-v1.2.2 publication.

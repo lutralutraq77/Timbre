@@ -199,9 +199,32 @@ class DesktopStorage(private val host: DesktopService) {
             if(cached.exists())withContext(Dispatchers.IO){cached.copyTo(file,true)} else fetchAudio(track,file,true)
             // Determine the container from its header rather than assuming M4A.
             val actual=withContext(Dispatchers.IO){val bytes=file.inputStream().use{it.readLimited(12)};if(bytes.size>=4&&bytes[0]==0x1a.toByte()&&bytes[1]==0x45.toByte())File(audioDir,file.nameWithoutExtension+".webm").also{require(file.renameTo(it))}else file}
-            val local=withContext(Dispatchers.IO){metadata(actual,track.getString("title"),false).first().put("title",track.getString("title")).put("artist",track.optString("artist")).put("downloaded",true).put("sourceId",id)}
+            val local=withContext(Dispatchers.IO){metadata(actual,track.getString("title"),false).first().put("title",track.getString("title")).put("artist",track.optString("artist")).put("downloaded",true).put("sourceId",id).put("artistId",track.optString("artistId")).put("sourceArtwork",track.optString("artwork")).also { if(track.optString("album").isNotBlank())it.put("album",track.optString("album"));if(it.optString("artwork").isBlank())it.put("artwork",track.optString("artwork")) }}
             return local
         }catch(e:Exception){file.delete();throw e}
+    }
+    fun savedStorage(tracks: JSONArray): JSONObject {
+        val entries = (0 until tracks.length()).mapNotNull { index ->
+            val track = tracks.optJSONObject(index) ?: return@mapNotNull null
+            if (track.optString("kind") != "local" || track.optBoolean("book")) return@mapNotNull null
+            val location = files[track.optString("id")] ?: return@mapNotNull null
+            val size = if (location.startsWith("content://")) {
+                runCatching {
+                    host.contentResolver.query(Uri.parse(location), arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                        if (it.moveToFirst() && !it.isNull(0)) it.getLong(0).takeIf { value -> value >= 0 } else null
+                    }
+                }.getOrNull()
+            } else {
+                val file = File(location)
+                if (!file.isFile) return@mapNotNull null
+                file.length()
+            }
+            DesktopSongStorage.Entry(location, size)
+        }
+        val usage = DesktopSongStorage.measure(entries)
+        val disk = android.os.StatFs(directory.absolutePath)
+        return JSONObject().put("bytes", usage.bytes).put("tracks", usage.tracks).put("unknown", usage.unknown)
+            .put("totalBytes", disk.totalBytes).put("freeBytes", disk.availableBytes)
     }
     fun cacheStatus(): JSONObject { val entries=cacheDir.listFiles()?.filter{it.extension=="audio"}.orEmpty();return JSONObject().put("bytes",entries.sumOf{it.length()}).put("tracks",entries.size).put("limit",prefs.getInt("cacheMb",512)*1048576L).put("working",warming.size) }
     fun cacheLimit(mb: Int): JSONObject { prefs.edit().putInt("cacheMb",mb.coerceIn(128,4096)).apply();trimCache();return cacheStatus() }
