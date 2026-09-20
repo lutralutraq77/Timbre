@@ -219,6 +219,8 @@ module.exports=async({win,root,dialog})=>{
  await run('timbre.refreshSavedStorage()');
  assert.ok(await run("document.querySelector('.saved-song-storage meter').value>0"));
  assert.equal(await run('timbre.state.savedStorage.tracks'),await run("timbre.state.library.filter(t=>t.kind==='local'&&!t.book).length"));
+ assert.ok(await run("!!document.getElementById('settings-keyboard')"));assert.ok(await run("[...document.querySelectorAll('label')].some(l=>l.textContent.includes('Navigation'))"));assert.equal(await run('timbre.renderVals().showDiscord'),true);
+ console.log('PASS: desktop retains Keyboard, Navigation and Discord settings');
  console.log('PASS: menu Favourite toggles and saved-song storage meter shows library usage');
  await run("timbre.setState({view:'music',musicTab:'Downloads',trackWindow:1})");await sleep(50);
  assert.equal(await run('timbre.renderAllTrackRows().length'),1);
@@ -227,7 +229,7 @@ module.exports=async({win,root,dialog})=>{
  await run("timbre.setState({view:'settings',trackWindow:400})");await sleep(50);assert.equal(await run('timbre.renderAllTrackRows().length'),0);
  console.log('PASS: Downloads pagination retains tracks, reuses sorting and skips hidden track rows');
  const {BrowserWindow}=require('electron');
- const androidSettings=new BrowserWindow({width:420,height:840,show:false,webPreferences:{preload:path.join(root,'test/android-settings-preload.cjs'),contextIsolation:true,sandbox:true}});
+ const androidSettings=new BrowserWindow({width:420,height:840,show:false,webPreferences:{preload:path.join(__dirname,'android-settings-preload.cjs'),contextIsolation:true,sandbox:true}});
  try{
   await androidSettings.loadURL('musical://app/index.html');
   const ar=code=>androidSettings.webContents.executeJavaScript(code);
@@ -271,6 +273,34 @@ module.exports=async({win,root,dialog})=>{
   assert.equal(await ar("timbre.state.online[0]?.title"),'fixture song');
   assert.equal((await ar('musical.testSearchCalls()')).length,1);
   console.log('PASS: Android uncached search starts within 500ms; repeat search is immediate without another request ('+Math.round(firstSearch)+'ms first fixture result)');
+  assert.equal(await ar('timbre.state.view'),'search');assert.equal(await ar('timbre.renderVals().searchOpen'),false);
+  const resultY=await ar("document.querySelector('.android-search-results').getBoundingClientRect().y");
+  await ar("musical.testSearchMode('slow');timbre.searchInput('slow fixture')");await sleep(350);
+  assert.equal(await ar("document.querySelector('.android-search-play strong').textContent"),'fixture song');
+  assert.equal(await ar("document.querySelector('.android-search-results').getBoundingClientRect().y"),resultY);
+  await ar("musical.testSearchMode('normal');timbre.searchInput('new fixture')");await sleep(350);
+  await ar('musical.testResolveSearch()');await sleep(50);
+  assert.equal(await ar('timbre.state.online[0].title'),'new fixture');
+  await ar("musical.testSearchMode('error');timbre.searchInput('failed fixture')");await sleep(350);
+  assert.match(await ar("document.querySelector('.android-search-status').textContent"),/Fixture connection failed/);
+  assert.equal(await ar('timbre.state.online[0].title'),'new fixture');
+  await ar("musical.testSearchMode('normal');document.querySelector('.android-search-status button').click()");await sleep(50);
+  assert.equal(await ar('timbre.state.online[0].title'),'failed fixture');
+  await ar("timbre.openTrackMenu({clientX:400,clientY:830,preventDefault(){},stopPropagation(){}},timbre.state.online[0])");await sleep(50);
+  assert.ok(await ar("document.querySelector('.track-context-menu').getBoundingClientRect().bottom<=innerHeight-7"));
+  assert.ok(await ar("document.querySelector('.track-context-menu').textContent.includes('Save to library')"));
+  await ar("timbre.closeTrackMenu();document.querySelector('.search-clear').click()");await sleep(350);
+  assert.equal(await ar('timbre.state.online.length'),0);assert.equal(await ar('timbre.state.q'),'');assert.equal(await ar('document.activeElement.id'),'search');
+  console.log('PASS: Android search keeps stable results, rejects stale responses, retries errors, preserves actions and clears cleanly');
+  await ar("timbre.searchInput('Fixture artist')");await sleep(350);
+  assert.ok(await ar("document.querySelectorAll('.android-search-collections button').length>=2"));assert.ok(await ar("document.querySelector('.android-search-local')!==null"));
+  const callsBeforeFocus=(await ar('musical.testSearchCalls()')).length;await ar('timbre.focusSearch()');await sleep(350);assert.equal((await ar('musical.testSearchCalls()')).length,callsBeforeFocus);
+  androidSettings.showInactive();androidSettings.webContents.enableDeviceEmulation({screenPosition:'mobile',screenSize:{width:420,height:840},viewSize:{width:420,height:840},deviceScaleFactor:1,scale:1});await sleep(300);
+  await fs.writeFile(path.join(root,'test-output/android-125-search.png'),(await androidSettings.webContents.capturePage({x:0,y:0,width:420,height:840})).toPNG());
+  await ar("document.querySelector('.android-search-collections button').click()");await sleep(50);assert.equal(await ar('timbre.state.view'),'album');
+  console.log('PASS: Android library song/album/artist search retained; refocusing does not restart requests');
+
+
 
   await ar("timbre.setState({view:'music'})");await sleep(50);
   assert.equal(await ar("!!document.getElementById('search')"),false);

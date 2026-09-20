@@ -3,7 +3,7 @@ module.exports = {
   appId: 'io.github.lutralutraq77.musical', productName: 'Timbre',
   // External Java and metadata processes need real files, not paths in ASAR.
   asar: false,
-  files: ['src/**', 'test/timbre-smoke.cjs', 'assets/**', 'package.json', 'update-feed.json', 'LICENSE', 'vendor/n-zik-playback/**'],
+  files: ['src/**', 'test/timbre-smoke.cjs', 'test/android-settings-preload.cjs', 'assets/**', 'package.json', 'update-feed.json', 'LICENSE', 'vendor/n-zik-playback/**'],
   extraResources: [
     { from: '.runtime/java', to: 'app/.runtime/java' },
     { from: '.runtime/tools', to: 'app/.runtime/tools', filter: ['yt-dlp'] },

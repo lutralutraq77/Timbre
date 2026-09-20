@@ -1,7 +1,7 @@
 {
   "name": "timbre",
   "productName": "Timbre",
-  "version": "1.2.0",
+  "version": "1.2.5",
   "description": "A desktop music and audiobook player with the N-Zik playback engine",
   "private": true,
   "license": "GPL-3.0-only",
@@ -34,7 +34,7 @@
   "author": "Musical contributors",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lutralutraq77/Musical.git"
+    "url": "https://github.com/lutralutraq77/Timbre.git"
   },
   "desktopName": "timbre.desktop"
 }

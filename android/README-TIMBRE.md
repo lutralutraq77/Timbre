@@ -25,6 +25,15 @@ local desktop IPC cannot operate on Android; its settings and bridge actions are
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
 
+## 1.2.5 preview
+
+Android Search stays on one screen with inline suggestions/recent queries and
+roomier song rows. Results remain visible while a new request loads; errors have
+an inline retry. Clear search preserves input focus, and refocusing does not
+restart a request. Saved songs, albums and artists stay searchable. Song actions
+(including Save, Download and Favourite) are available from the row menu or hold.
+Late responses cannot replace newer results, and menus fit inside the viewport.
+
 ## 1.2.4 preview
 
 The compact sleep menu stays anchored above the player at different window sizes.

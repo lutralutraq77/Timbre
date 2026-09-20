@@ -133,3 +133,33 @@ No signing keys or real user library data were changed or uploaded.
 Final 1.2.4 native build succeeded in 4m12s; 21 native tests (20 pass, one
 skipped), 117 JS tests and the isolated UI suite pass. Compact timer screenshot:
 test-output/android-124-compact-timer.png. No real-device runtime pass claimed.
+
+## 2026-09-20 version 1.2.5 Android search and desktop refresh
+
+Android uses a stable Search screen with inline suggestions/recent queries,
+retained results while loading, inline error/retry, clear preserving focus,
+local song/album/artist matches and touch-sized rows. Song controls are consolidated
+behind the actions menu/hold; Save to library retained. Search does not switch
+views or reopen the desktop overlay. Refocusing avoids duplicate requests, stale
+responses are rejected, and action menus measure their height to fit the viewport.
+
+Desktop version bumped to 1.2.5 with existing features retained. Update feed and
+package repository use current Timbre name. Desktop Keyboard/Navigation/Discord
+settings explicitly regression checked. Tests cover playback, queue, favourites,
+playlists, chapters/resume/artwork, ZIP export, conversion, downloads and background
+playback, as well as new Android search races, retry, clear and library matches.
+117 JS tests pass. Source integration passes. Live packaged checks passed search,
+streaming, recommendations, stream download and offline-cache playback. That run
+later failed due to a test-only preload path using the writable test root; changed
+to __dirname and included the fixture in package files for the final packaged run.
+Final native build/signature/asset checks and packaged results recorded in
+125-*.log and android-125-*.log. No connected physical Android device.
+Desktop installation uses the existing installer with .previous rollback copy;
+no forced restart or real-library migration. Library SHA256 recorded before work.
+
+Final 1.2.5 verification: 117 JS tests, final packaged integration, and 21 native
+tests (20 pass/one skipped). APK signatures, code12/version and shared assets match
+source. Desktop updater SHA512 and packaged runtime dependencies verified. Desktop
+AppImage installed via existing launcher, matching previous build retained as
+Musical.AppImage.previous; real library SHA256 unchanged. Both platform artifacts
+are in Downloads. Current running app was not forcibly restarted.

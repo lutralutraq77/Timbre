@@ -10,7 +10,7 @@ Find **Timbre** in your application menu, or run:
 /home/dan/.local/bin/timbre
 ```
 
-The installed application and source are in `/home/dan/Musical`. Keep this folder in place: the launcher points to it. Closing the window stops playback and saves the library. Reopening restores your queue paused.
+The installed application and source are in `/home/dan/Musical`. Keep this folder in place: the launcher points to it. Closing the window keeps playback running in the background. Reopen Timbre to return to the same player; use Quit to exit.
 
 ## Music features
 
@@ -146,7 +146,7 @@ FUSE support (or the AppImage runtime's extract-and-run mode). System Node and
 ffprobe remain optional helpers for metadata; the playback engine is bundled.
 
 **Private feed access:** `update-feed.json` currently points to the private
-`lutralutraq77/Musical` repository. The installed app cannot fetch private releases
+`lutralutraq77/Timbre` repository. The installed app cannot fetch private releases
 until this laptop is connected. Run `node scripts/connect-updates.cjs` in a terminal
 and enter a fine-grained GitHub token restricted to this repository with
 **Contents: Read-only** permission. Input is hidden; the token is verified and
@@ -262,3 +262,12 @@ search suggestions to append songs to the queue. Library track menus also provid
 
 The native Android port, build instructions, supported features, and desktop-only
 limitations are documented in [android/README-TIMBRE.md](android/README-TIMBRE.md).
+
+## 1.2.5 desktop refresh
+
+The desktop AppImage includes the current shared UI, faster library grouping,
+render caches, artwork/metadata fixes and player controls. Desktop Keyboard and
+Navigation settings, search overlay, Discord, Last.fm, local/online playback,
+downloads, playlists, audiobooks, export/conversion and background playback remain.
+The private update feed now uses the repository's current Timbre name. Android's
+new inline search screen is platform-specific; desktop keeps its existing search.
