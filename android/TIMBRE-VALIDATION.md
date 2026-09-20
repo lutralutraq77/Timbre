@@ -103,3 +103,33 @@ Final 1.2.3 checks passed: 117 JS tests, isolated Electron UI integration and
 temporary KSP caches and failed; the subsequent single build regenerated the
 cache and succeeded in 3m31s (android-123-build-complete.log). No source compiler
 errors remain. Final APK/source assets and existing signature are verified.
+
+## 2026-09-20 Android 1.2.4 compact timer and render caching
+
+The compact sleep menu is absolutely anchored 8 px above the player, replacing a
+fixed screen offset. Its moon button stays next to Favourite; narrower spacing
+and a 36 px thumbnail prevent overlap with transport controls on small screens.
+Checks cover 320x640, 360x740, 420x840, 600x700 and 740x520 viewports, including
+resizing while the menu stays open. Expanded timer options remain available.
+
+Library content React elements are reused across elapsed-time and sleep-countdown
+updates. Playback view models are reused across elapsed-only changes, while time
+labels/progress update independently. State changes, dimensions, data and player
+revisions invalidate caches, including in-place queue edits. Synthetic 5,000-track
+renderer checks measured about 6-10 ms for full view-model preparation versus
+0.3 ms for cached progress updates on this laptop. Not a phone frame-time claim.
+Regression checks verify favourites invalidate the cache and progress remains live.
+117 JavaScript tests and isolated UI integration pass. Native tests and APK
+verification are recorded under test-output/android-124-*. No physical phone test.
+
+User also asked about longevity. Inspected native source: operation needs no
+user-hosted server, but streaming depends on YouTube/InnerTubeX and remote player
+config fallbacks. Updates are manual APK installs from GitHub. Preserve the current
+signing key privately, source history and known-good releases; test extraction
+updates before release. Current ZIP export contains audio only, not full playlist,
+favourite/settings restore. A future full backup/restore feature is advisable.
+No signing keys or real user library data were changed or uploaded.
+
+Final 1.2.4 native build succeeded in 4m12s; 21 native tests (20 pass, one
+skipped), 117 JS tests and the isolated UI suite pass. Compact timer screenshot:
+test-output/android-124-compact-timer.png. No real-device runtime pass claimed.

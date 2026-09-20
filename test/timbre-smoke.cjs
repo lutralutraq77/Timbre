@@ -240,6 +240,19 @@ module.exports=async({win,root,dialog})=>{
   assert.equal(await ar("timbre.renderVals().settingsJumps.some(j=>j.label==='Keyboard')"),false);
   assert.equal(await ar("[...document.querySelectorAll('label')].some(l=>l.textContent.includes('Navigation'))"),false);
   assert.equal(await ar("document.querySelector('.saved-song-storage meter').value"),4096);
+  for(const [width,height] of [[320,640],[360,740],[420,840],[600,700],[740,520]]){
+   androidSettings.webContents.enableDeviceEmulation({screenPosition:'mobile',screenSize:{width,height},viewSize:{width,height},deviceScaleFactor:1,scale:1});
+   await ar("timbre.setState({npOpen:false,sleepOpen:true})");await sleep(100);
+   const geometry=await ar(`(()=>{const f=document.querySelector('footer'),heart=f.querySelector('[title="Favourite"]').getBoundingClientRect(),timer=f.querySelector('.mobile-sleep-toggle').getBoundingClientRect(),menu=f.querySelector('.mobile-sleep-options').getBoundingClientRect(),transport=f.querySelector('[data-transport]>div').getBoundingClientRect(),r=f.getBoundingClientRect();return {gap:r.top-menu.bottom,left:menu.left,right:menu.right,width:innerWidth,heartY:heart.y+heart.height/2,timerY:timer.y+timer.height/2,timerRight:timer.right,transportLeft:transport.left};})()`);
+   assert.ok(Math.abs(geometry.gap-8)<2,JSON.stringify(geometry));assert.ok(geometry.left>=0&&geometry.right<=geometry.width);assert.ok(Math.abs(geometry.heartY-geometry.timerY)<2);assert.ok(geometry.timerRight<=geometry.transportLeft,JSON.stringify(geometry));
+  }
+  androidSettings.webContents.enableDeviceEmulation({screenPosition:'mobile',screenSize:{width:420,height:840},viewSize:{width:420,height:840},deviceScaleFactor:1,scale:1});
+  await ar("timbre.setState({sleepOpen:false})");await sleep(100);
+  console.log('PASS: compact timer stays beside heart; menu anchored 8px above player at five viewport sizes');
+  const performanceResult=await ar(`(()=>{const original=timbre.state;try{timbre.state={...original,view:'music',musicTab:'Tracks',library:Array.from({length:5000},(_,i)=>({id:'perf'+i,title:'Track '+i,artist:'Artist '+(i%200),album:'Album '+(i%400),kind:'local',duration:180})),elapsed:0};const initial=timbre.renderVals();let uncached=performance.now();for(let i=0;i<20;i++)timbre.buildRenderVals();uncached=(performance.now()-uncached)/20;let cached=performance.now(),same=true;for(let i=1;i<=20;i++){timbre.state={...timbre.state,elapsed:i};const next=timbre.renderVals();same&&=next.allTrackRows===initial.allTrackRows&&next.elapsedLabel===timbre.fmtTime(i);}cached=(performance.now()-cached)/20;const main=timbre.renderStableMain(()=>({}));timbre.state={...timbre.state,elapsed:21,sleepLeft:90};const mainSame=main===timbre.renderStableMain(()=>({}));timbre.state={...timbre.state,fav:{perf0:true}};const invalidated=timbre.renderVals().allTrackRows!==initial.allTrackRows&&main!==timbre.renderStableMain(()=>({}));return {uncachedMs:uncached,cachedMs:cached,same,mainSame,invalidated};}finally{timbre.state=original;}})()`);
+  assert.ok(performanceResult.same&&performanceResult.mainSame&&performanceResult.invalidated,JSON.stringify(performanceResult));
+  await fs.writeFile(path.join(root,'test-output/android-124-render-benchmark.json'),JSON.stringify(performanceResult,null,2));
+  console.log('PASS: elapsed/countdown updates reuse library view; favourites invalidate cache; benchmark '+JSON.stringify(performanceResult));
   await ar("document.querySelector('.mobile-sleep-toggle').click()");await sleep(50);
   await ar("[...document.querySelectorAll('.mobile-sleep-options>button')].find(b=>b.textContent==='15 minutes').click()");await sleep(50);
   assert.equal((await ar('musical.testTimerCalls()')).at(-1).seconds,900);
@@ -271,7 +284,7 @@ module.exports=async({win,root,dialog})=>{
   console.log('PASS: Downloads/Albums/Tracks/Artists tab bar keeps identical position and dimensions');
   await ar("timbre.setState({view:'settings'})");await sleep(50);
   await fs.writeFile(path.join(root,'test-output/android-122-settings.png'),(await androidSettings.webContents.capturePage()).toPNG());
-  androidSettings.showInactive();androidSettings.webContents.enableDeviceEmulation({screenPosition:'mobile',screenSize:{width:420,height:840},viewSize:{width:420,height:840},deviceScaleFactor:1,scale:1});await ar("timbre.setState({npOpen:true})");await sleep(100);await ar("document.querySelector('.now-playing-transport').scrollIntoView({block:'center'})");await sleep(300);
+  androidSettings.showInactive();androidSettings.webContents.enableDeviceEmulation({screenPosition:'mobile',screenSize:{width:420,height:840},viewSize:{width:420,height:840},deviceScaleFactor:1,scale:1});await ar("timbre.setState({npOpen:false,sleepOpen:true})");await sleep(300);await fs.writeFile(path.join(root,'test-output/android-124-compact-timer.png'),(await androidSettings.webContents.capturePage({x:0,y:0,width:420,height:840})).toPNG());await ar("timbre.setState({npOpen:true,sleepOpen:false})");await sleep(100);await ar("document.querySelector('.now-playing-transport').scrollIntoView({block:'center'})");await sleep(300);
   await fs.writeFile(path.join(root,'test-output/android-122-expanded-phone.png'),(await androidSettings.webContents.capturePage()).toPNG());
   console.log('PASS: Android renderer hides Keyboard/Navigation, displays native storage usage, and arms native sleep timer');
  }finally{androidSettings.destroy();}

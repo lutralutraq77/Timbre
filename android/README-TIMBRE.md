@@ -25,6 +25,12 @@ local desktop IPC cannot operate on Android; its settings and bridge actions are
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
 
+## 1.2.4 preview
+
+The compact sleep menu stays anchored above the player at different window sizes.
+Playback progress and sleep countdown reuse the library view instead of rebuilding
+it each second. Track, queue, favourite and navigation changes refresh normally.
+
 ## 1.2.3 preview
 
 Mobile sleep timer is a moon button next to Favourite. Expanded play/pause is
@@ -128,3 +134,20 @@ crashed in host KVM. See `../VALIDATION.md` for exact evidence and limits.
 - Build and unit tests verified; physical-device runtime testing remains outstanding.
 
 See `PROVENANCE.md` and `LICENSE` for upstream attribution and licensing.
+
+## Keeping Timbre working
+
+Retain repository history, known-good APKs and a private backup of the existing
+signing keystore. Updates must preserve the package and compatible signing identity.
+The current preview uses the local Android debug signing identity. Never publish
+its private key. Android updates are manual APK installs from the GitHub releases.
+
+Streaming depends on YouTube and the InnerTubeX resolver, including remote player
+configuration fallbacks. Periodically review upstream fixes, run the test suite
+and test streaming/downloads/background playback on Android before shipping an
+upgrade. Pin dependency versions until an upgrade is verified. Timbre does not
+need a PC or user-hosted server for normal Android operation.
+
+Keep independent copies of downloaded audio. ZIP export currently exports audio;
+it is not a full backup/restore of favourites, playlists, settings and resume state.
+Do not uninstall or clear application data as an update procedure.

@@ -38,7 +38,7 @@ function compile(node, index = 0) {
   if(['{{ r.play }}','{{ r.open }}'].includes(attrs.onclick))props.push('onPointerDown:e=>this.songPress(e,r.track)', '"data-song-press":!!r.track');
   if(attrs.onclick==='{{ r.open }}'){props.push('onContextMenu:e=>r.track&&this.openTrackMenu(e,r.track)', 'role:"option"', '"aria-selected":!!r.selected', 'onMouseDown:e=>e.preventDefault()');}
   if (node.name === 'button' && attrs.title === 'Now playing') return `React.createElement(React.Fragment,null,this.renderNowDownload(true),React.createElement('button',{title:'Now playing',onClick:()=>this.setState({npOpen:true,queueOpen:false}),style:style(${value(attrs.style)})},${children()}))`;
-  if (node.name === 'main') { const old = children; return `React.createElement('div',{className:'music-content',style:{flex:1,minWidth:0,minHeight:0,display:'flex',flexDirection:'column'}},this.renderMusicNav(),React.createElement('main',{style:style(${value(attrs.style)})},this.renderMainExtras(),${old()},this.renderSettingsExtras()))`; }
+  if (node.name === 'main') { const old = children; return `this.renderStableMain(()=>React.createElement('div',{className:'music-content',style:{flex:1,minWidth:0,minHeight:0,display:'flex',flexDirection:'column'}},this.renderMusicNav(),React.createElement('main',{style:style(${value(attrs.style)})},this.renderMainExtras(),${old()},this.renderSettingsExtras())))`; }
   const casing = { class:'className', tabindex:'tabIndex', spellcheck:'spellCheck', onclick:'onClick', oncontextmenu:'onContextMenu', oninput:'onInput', onchange:'onChange', onfocus:'onFocus', onsubmit:'onSubmit', onkeydown:'onKeyDown', onpointerdown:'onPointerDown' };
   for (const [key, val] of Object.entries(attrs)) {
     if (key.startsWith('hint-')) continue;

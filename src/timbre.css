@@ -182,7 +182,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
  footer .mobile-sleep-toggle{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;background:transparent;font-size:18px}
  footer .mobile-sleep-label{display:none}
  footer .mobile-sleep-toggle[data-active=true]{color:var(--color-accent)}
- footer .mobile-sleep-options{position:fixed;right:12px;bottom:calc(144px + env(safe-area-inset-bottom,0px))}
+ footer[data-bar]{position:relative}
+ footer .mobile-sleep{position:static;align-self:center}
+ footer .mobile-sleep-options{position:absolute;right:12px;bottom:calc(100% + 8px);box-sizing:border-box}
 }
 
 @media(max-width:779px){.now-playing-screen{scrollbar-gutter:stable both-edges}}
+
+@media(max-width:779px){
+ #shell[data-narrow="1"] footer[data-bar]{grid-template-columns:minmax(0,1fr) 140px;column-gap:4px!important}
+ #shell[data-narrow="1"] footer[data-bar]>div:first-child{gap:4px!important}
+ #shell[data-narrow="1"] footer[data-bar]>div:first-child>div:first-child{width:36px!important;height:36px!important}
+}

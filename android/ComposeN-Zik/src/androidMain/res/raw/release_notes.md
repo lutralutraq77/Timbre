@@ -1,9 +1,8 @@
-# Timbre for Android 1.2.3 preview
+# Timbre for Android 1.2.4 preview
 
-- Move the mobile sleep timer beside the heart button as a compact moon control.
-- Remove the extra timer row, restoring space for the library.
-- Centre the expanded play/pause control against the screen, including scrollbar space.
-- Speed up large-library grouping and skip hidden track rows; cache sorting and page Downloads.
-- Retain all timer options and the expanded-player timer.
+- Anchor the compact sleep menu to the player instead of a fixed screen offset.
+- Keep the moon button beside Favourite without overlapping transport controls on small screens.
+- Reuse library views during playback progress and timer countdown updates.
+- Cache playback view models while still updating elapsed time and progress.
 
 Debug-signed preview. Physical-device runtime validation remains outstanding.
