@@ -36,7 +36,7 @@ class DesktopConnections(private val host: DesktopService) {
         return (store.getKey("timbre-desktop-connections",null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").apply { init(KeyGenParameterSpec.Builder("timbre-desktop-connections",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()) }.generateKey()
     }
     private fun save() { val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());prefs.edit().putString("encrypted",Base64.encodeToString(cipher.iv+cipher.doFinal(config.toString().toByteArray()),Base64.NO_WRAP)).apply() }
-    fun state()=JSONObject().put("lastfm",config.has("session")).put("lastfmName",config.optString("username")).put("lastfmPending",token!=null).put("lastfmError",error).put("discord",false).put("discordOn",false).put("discordStatus","Discord desktop IPC is unavailable on Android")
+    fun state()=JSONObject().put("lastfm",config.has("session")).put("lastfmName",config.optString("username")).put("lastfmPending",token!=null).put("lastfmError",error)
     private suspend fun request(method: String,values: Map<String,String> = emptyMap()): JSONObject = withContext(Dispatchers.IO) {
         val params=(values+mapOf("method" to method,"api_key" to config.getString("apiKey"))).toSortedMap()
         val signature=MessageDigest.getInstance("MD5").digest((params.entries.joinToString(""){it.key+it.value}+config.getString("apiSecret")).toByteArray()).joinToString(""){"%02x".format(it)}

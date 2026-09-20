@@ -2,16 +2,17 @@ export const emptyTrack={id:'',title:'Nothing playing',artist:'',album:'',fmt:'â
 export const emptyAlbum={id:'',title:'No albums yet',artist:'',year:'',n:0,fmt:'â€”',tracks:[],addedDays:0};
 export const emptyArtist={id:'',name:'',bio:'',plays:0,tracks:[],albums:[]};
 export const emptyBook={id:'',title:'Import an audiobook',author:'',narrator:'',blurb:'',chapters:[emptyTrack],atChapter:0,pct:0,leftLabel:'',lengthLabel:''};
-export function makeLibrary(library,others,positions={},playCounts={},artistTracks=[]){
+export function makeLibrary(library,others,positions={},playCounts={},artistTracks=[],artistMetadata={}){
  const tracks=[],albums=[],books=[],artists=[];const albumMap=new Map(),bookMap=new Map();
  const convert=t=>({...t,dur:t.duration||0,fmt:t.format||(t.kind==='local'?'Audio':'Stream'),n:t.trackNumber||1,plays:playCounts[t.id]||0,album:t.album||'Singles'});
  for(const raw of library){const t=convert(raw);const key=t.artist+'\0'+t.album;
-  if(t.book){let b=bookMap.get(key);if(!b){b={id:key,title:t.album==='Singles'?t.title:t.album,author:t.artist,narrator:t.narrator||'',blurb:t.description||'',chapters:[],atChapter:0};bookMap.set(key,b);books.push(b);}t.bi=books.indexOf(b);b.chapters.push(t);}
+  if(t.book){let b=bookMap.get(key);if(!b){b={id:key,title:t.album==='Singles'?t.title:t.album,author:t.artist,narrator:t.narrator||'',artwork:t.artwork||'',blurb:t.description||'',chapters:[],atChapter:0};bookMap.set(key,b);books.push(b);}t.bi=books.indexOf(b);b.chapters.push(t);}
   else{let a=albumMap.get(key);if(!a){a={id:key,title:t.album,artist:t.artist,year:t.year||'',tracks:[],fmt:t.fmt,addedDays:(Date.now()-(t.added||Date.now()))/86400000};albumMap.set(key,a);albums.push(a);}t.ai=albums.indexOf(a);a.tracks.push(t);tracks.push(t);}
  }
  for(const a of albums){a.tracks.sort((a,b)=>a.n-b.n);a.n=a.tracks.length;}
  for(const b of books){b.chapters.sort((a,b)=>a.n-b.n);const total=b.chapters.reduce((n,c)=>n+c.dur,0);let done=0;b.chapters.forEach((c,i)=>{const p=positions[c.id];if(p!==undefined){done+=Math.min(c.dur,Math.max(0,p-(c.startTime||0)));b.atChapter=i;}});b.pct=Math.min(100,Math.round(done/Math.max(1,total)*100));b.lengthLabel=Math.round(total/60)+' min';b.leftLabel=Math.round((total-done)/60)+' min left';b.dur=total;b.author=b.author||'Unknown author';}
  const artistPool=[...new Map([...tracks,...artistTracks.filter(t=>!t.book).map(convert)].map(t=>[t.id,t])).values()];const names=[...new Set(artistPool.map(t=>t.artist))];for(const name of names){const aa=albums.filter(a=>a.artist===name),tt=artistPool.filter(t=>t.artist===name);artists.push({id:name,name,bio:'',albums:aa,tracks:tt,plays:tt.reduce((n,t)=>n+t.plays,0)});}
+ for(const a of artists){const meta=artistMetadata[a.id];if(meta){a.bio=meta.description||'';a.artwork=meta.artwork||'';}}
  const all=new Map([...tracks,...books.flatMap(b=>b.chapters)].map(t=>[t.id,t]));for(const t of others)if(t&&!all.has(t.id))all.set(t.id,convert(t));
  return {tracks,albums,books,artists,bookTracks:books.flatMap(b=>b.chapters),local:{},localTrackIds:new Set(library.filter(t=>t.kind==='local').map(t=>t.id)),all};
 }

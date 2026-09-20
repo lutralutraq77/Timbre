@@ -265,3 +265,89 @@ replace the tray, and APK installation replaces AppImage updates. Native online
 library/favourite/playlist records migrate without altering the original Room
 schema; unavailable local file permissions require re-import. Personalized online
 recommendations and PC library contents are not automatically synchronized.
+
+## Desktop Discord presence service (2026-09-19)
+
+Reviewed TIDAL Hi-Fi's Discord integration at
+https://github.com/Mastermindzh/tidal-hifi/blob/b1326db2f257543d350e02ec20c8a00daf48261c/src/scripts/discord.ts
+and Discord's official RPC documentation:
+https://github.com/discord/discord-api-docs/blob/main/developers/topics/rpc.mdx.
+Both apps use `@xhayper/discord-rpc` over local desktop IPC. Timbre now isolates
+that lifecycle in `src/discord-presence.cjs`, observing playback snapshots from
+the existing renderer/main-process bridge. This is an independent implementation;
+TIDAL's application ID, branding and assets are not reused.
+
+The service deduplicates steady playback, updates after seeks/duration discovery,
+coalesces rapid changes to the latest snapshot and serializes sends with a 4.5s
+minimum interval. Failed sends do not poison its cache. Discord restarts trigger
+reconnection and replay of current presence. Startup failure retries every ten
+seconds for five attempts, then once per minute while enabled. Disabling cancels
+pending timers and invalidates late connections; disconnect clears activity.
+Connection status is pushed to Settings. A saved application ID enables one-click
+reconnection. Existing audiobook privacy, media artwork, listen links, paused
+presence and Last.fm behavior are retained.
+
+Syntax checks and 104 unit tests pass. Seven new lifecycle regressions cover
+coalescing/seek/pause, newly known duration/privacy, reconnect/latest snapshot,
+backoff/cancellation, late login completion, failed/slow sends and saved-ID reuse.
+Evidence: `test-output/discord-architecture-tests.log`.
+No live Discord account presence was posted in these tests. This computer has no
+saved Timbre Discord application ID; a real application ID remains necessary for
+initial setup. A shared bundled Timbre ID has not been supplied. Android still
+has its explicit desktop-IPC limitation; no Android release was changed here.
+
+## Android 1.2.1 checkpoint completion (2026-09-20)
+
+- Fixed the artist image allowlist for the observed YouTube Music immersive header
+  host `yt3.googleusercontent.com`, including renderer CSP and native image loading.
+  Regression covers nested thumbnail parsing, persistence and rejection of lookalike
+  hosts/HTTP. Live Rick Astley profile resolved its associated artist ID and downloaded
+  a JPEG (HTTP 200, 192526 bytes). This uses YouTube Music's supplied biography,
+  including any attribution it carries; there is no separate Wikipedia request.
+- `npm run check` and 109 JavaScript tests pass (`android-121-unit.log`). Initial
+  sandbox run could not spawn the bridge asset builder; unrestricted rerun passed.
+- Isolated Electron integration passes (`android-121-electron.log`), with a real
+  M4B fixture containing attached JPEG artwork and two chapters. FFmpeg extraction,
+  rendered cover, chapter resume, Opus export, downloads and background queue pass.
+- Android build and 19 native tests pass (18 passed, one skipped). Initial sandbox
+  invocation could not initialize Gradle's local lock socket; unrestricted build
+  succeeded. Tests cover notification/session attachment and native sleep expiry,
+  pause, cancellation and end-of-chapter behavior.
+- Native runtime remains unverified on a physical phone. Prior KVM emulator failure
+  is not a passed runtime test. Desktop smoke does not prove Android file pickers,
+  lock-screen controls or background service survival on a particular device.
+- Final APK retains package/version code 8 and the existing debug certificate.
+  Shared JS/CSS/player assets byte-match source in all four APKs.
+- Final review found a zero-initialized Android bitmap sample size. Extracted
+  bounded decoding into `DesktopArtwork`, initialized sampling to one and added
+  native tests for small/large PNGs plus invalid/oversized input. Final native
+  evidence: `test-output/android-121-size-final.log`.
+- No ADB device was connected during the final check.
+
+## Lossless APK size reduction (2026-09-20)
+
+Enabled native-library ZIP compression and standalone ABI outputs, retaining the
+universal APK. Updated Gradle output names and copy logic to select by ABI metadata.
+The first split packaging run stalled because upstream output names collided; it
+was terminated and the unique-name build succeeded. The first new bitmap test used
+Robolectric's fake graphics; switching to native graphics verified real decoding.
+Final result: 19 native tests, 18 passed, one skipped; zero failures/errors.
+
+Against the 157647014-byte pre-compression build:
+
+| APK | Bytes | Reduction |
+| --- | ---: | ---: |
+| Timbre-1.2.1-preview.apk | 111958882 | 29.0% |
+| Timbre-1.2.1-x86_64-preview.apk | 83628459 | 47.0% |
+| Timbre-1.2.1-arm64-v8a-preview.apk | 81716730 | 48.2% |
+| Timbre-1.2.1-armeabi-v7a-preview.apk | 81815699 | 48.1% |
+
+All 2905 non-signature/non-manifest universal entries are byte-identical to the
+pre-compression APK. Each ABI build retains all non-native entries and identical
+native binaries for that ABI (2876 entries each). No codecs, code, translations,
+assets or resources were stripped. Native libraries use ZIP deflation and the
+manifest enables extraction; compressed download size is not installed size.
+All four signatures match the existing debug certificate, package and version
+remain unchanged, and shared JS/CSS/player assets match the final source.
+Evidence: `android-121-size-verification.json`, `android-121-signatures.log`,
+`android-121-size-final.log`; helper: `test-output/verify-android-size.py`.

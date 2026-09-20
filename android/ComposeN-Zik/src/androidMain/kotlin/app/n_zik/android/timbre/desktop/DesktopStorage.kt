@@ -33,6 +33,7 @@ import java.util.zip.ZipOutputStream
 @UnstableApi
 class DesktopStorage(private val host: DesktopService) {
     private val directory=File(host.filesDir,"desktop").apply { mkdirs() }
+    val coverDir=File(directory,"covers").apply { mkdirs() }
     private val audioDir=File(directory,"audio").apply { mkdirs() }
     private val cacheDir=File(host.cacheDir,"desktop-audio").apply { mkdirs() }
     private val stateFile=AtomicFile(File(directory,"library.json"))
@@ -101,6 +102,32 @@ class DesktopStorage(private val host: DesktopService) {
         val cached=File(cacheDir,"$id.audio")
         return if(cached.exists())Uri.fromFile(cached) else Uri.parse("https://www.youtube.com/watch?v=$id")
     }
+    fun cover(track: JSONObject): String {
+        val id=track.optString("id");val location=files[id] ?: return ""
+        val name=java.security.MessageDigest.getInstance("SHA-256").digest(location.toByteArray()).joinToString(""){"%02x".format(it)}+".jpg"
+        val file=File(coverDir,name)
+        if(!file.exists()) {
+            val bitmap=artwork(track) ?: return ""
+            file.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,it)) }
+        }
+        return "https://appassets.androidplatform.net/covers/$name"
+    }
+    fun artwork(track: JSONObject): android.graphics.Bitmap? = runCatching {
+        val bytes=if(track.optString("kind")=="local") {
+            val location=files[track.optString("id")] ?: return null
+            val reader=android.media.MediaMetadataRetriever()
+            try { if(location.startsWith("content://"))reader.setDataSource(host,Uri.parse(location))else reader.setDataSource(location);reader.embeddedPicture }finally{reader.release()}
+        }else {
+            val url=track.optString("artwork");val uri=Uri.parse(url)
+            if(uri.scheme!="https"||uri.host !in setOf("i.ytimg.com","lh3.googleusercontent.com","yt3.ggpht.com","yt3.googleusercontent.com"))return null
+            httpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if(!response.isSuccessful)return null
+                response.body?.byteStream()?.use { it.readLimited(4_000_001) }
+            }
+        } ?: return null
+        if(bytes.size>4_000_000)return null
+        DesktopArtwork.decode(bytes)
+    }.getOrNull()
     private fun displayName(uri: Uri): String = host.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst())it.getString(0) else null } ?: "Audio"
     suspend fun importFiles(folder: Boolean,books: Boolean): JSONArray {
         val intent=if(folder)Intent(Intent.ACTION_OPEN_DOCUMENT_TREE) else Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("audio/*","video/mp4","application/ogg","application/octet-stream"))
@@ -128,6 +155,7 @@ class DesktopStorage(private val host: DesktopService) {
         val data=runCatching { JSONObject(session.output ?: "{}") }.getOrDefault(JSONObject());val format=data.optJSONObject("format") ?: JSONObject();val rawTags=format.optJSONObject("tags") ?: JSONObject();val tags=JSONObject();rawTags.keys().forEach { tags.put(it.lowercase(),rawTags.get(it)) };val streams=data.optJSONArray("streams") ?: JSONArray();val audio=(0 until streams.length()).map{streams.getJSONObject(it)}.firstOrNull{it.optString("codec_type")=="audio"} ?: JSONObject()
         val id="local:${UUID.randomUUID()}";register(id,file)
         val base=JSONObject().put("id",id).put("kind","local").put("title",tags.optString("title",name.substringBeforeLast('.'))).put("artist",tags.optString("artist",tags.optString("author","Unknown artist"))).put("album",tags.optString("album")).put("duration",format.optDouble("duration",0.0)).put("format",file.extension.uppercase()).put("size",file.length()).put("bitrate",format.optLong("bit_rate")).put("sampleRate",audio.optInt("sample_rate")).put("channels",audio.optInt("channels")).put("year",tags.optString("date").take(4).toIntOrNull() ?: 0).put("trackNumber",tags.optString("track").substringBefore('/').toIntOrNull() ?: 0).put("book",books||file.extension.equals("m4b",true)||tags.optString("genre").contains("audiobook",true)).put("narrator",tags.optString("narrator",tags.optString("composer"))).put("description",tags.optString("description")).put("added",System.currentTimeMillis())
+        base.put("artwork",cover(base))
         val chapters=data.optJSONArray("chapters") ?: JSONArray()
         if(!base.optBoolean("book")||chapters.length()==0)return listOf(base)
         return (0 until chapters.length()).mapNotNull { i -> val chapter=chapters.getJSONObject(i);val start=chapter.optDouble("start_time",0.0);val end=chapter.optDouble("end_time",0.0);if(end<=start)null else { val chapterId="$id:chapter:$i";register(chapterId,file);JSONObject(base.toString()).put("id",chapterId).put("album",tags.optString("album",base.getString("title"))).put("title",chapter.optJSONObject("tags")?.optString("title") ?: "Chapter ${i+1}").put("trackNumber",i+1).put("startTime",start).put("endTime",end).put("duration",end-start) } }
@@ -171,7 +199,7 @@ class DesktopStorage(private val host: DesktopService) {
             if(cached.exists())withContext(Dispatchers.IO){cached.copyTo(file,true)} else fetchAudio(track,file,true)
             // Determine the container from its header rather than assuming M4A.
             val actual=withContext(Dispatchers.IO){val bytes=file.inputStream().use{it.readLimited(12)};if(bytes.size>=4&&bytes[0]==0x1a.toByte()&&bytes[1]==0x45.toByte())File(audioDir,file.nameWithoutExtension+".webm").also{require(file.renameTo(it))}else file}
-            val local=withContext(Dispatchers.IO){metadata(actual,track.getString("title"),false).first().put("title",track.getString("title")).put("artist",track.optString("artist"))}
+            val local=withContext(Dispatchers.IO){metadata(actual,track.getString("title"),false).first().put("title",track.getString("title")).put("artist",track.optString("artist")).put("downloaded",true).put("sourceId",id)}
             return local
         }catch(e:Exception){file.delete();throw e}
     }

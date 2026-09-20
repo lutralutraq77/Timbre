@@ -115,9 +115,22 @@ module.exports=async({win,root,dialog})=>{
  const {execFile}=require('node:child_process');const {promisify}=require('node:util');const exec=promisify(execFile);
  const bookMeta=path.join(root,'test-output/book-metadata.txt'),bookFile=path.join(root,'test-output/test-book.m4b');
  await fs.writeFile(bookMeta,';FFMETADATA1\ntitle=Test book\nalbum=Test book\nartist=Test author\ngenre=Audiobook\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=Chapter One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=2000\nEND=4000\ntitle=Chapter Two\n');
- await exec('/usr/bin/ffmpeg',['-hide_banner','-loglevel','error','-y','-i',path.join(root,'test-output/first.wav'),'-i',bookMeta,'-map_metadata','1','-c:a','aac',bookFile]);
+ const bookCover=path.join(root,'test-output/book-cover.jpg');
+ await exec('/usr/bin/ffmpeg',['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','color=c=blue:s=320x480','-frames:v','1',bookCover]);
+ await exec('/usr/bin/ffmpeg',['-hide_banner','-loglevel','error','-y','-i',path.join(root,'test-output/first.wav'),'-i',bookMeta,'-i',bookCover,'-map','0:a','-map','2:v','-map_metadata','1','-map_chapters','1','-c:a','aac','-c:v','copy','-disposition:v:0','attached_pic',bookFile]);
+ const bookTools=require('../src/library-tools.cjs');
+ assert.equal((await bookTools.metadata(bookFile)).hasArtwork,true);
+ assert.ok((await bookTools.artwork(bookFile)).length>100);
+
  const nativeOpen=dialog.showOpenDialog;
  try{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[bookFile]});await run('timbre.importMusic(false,true)');await wait('timbre.D.books.length===1');assert.equal(await run('timbre.D.books[0].chapters.length'),2);
+ await run("timbre.setState({view:'books'})");
+ await wait("[...document.querySelectorAll('img')].some(i=>i.src.includes('/cover/')&&i.naturalWidth>0)");
+ console.log('PASS: embedded M4B JPEG extraction and rendered book cover');
+ await run("timbre.setState({view:'music',musicTab:'Downloads'})");
+ assert.ok(await run('timbre.renderVals().allTrackRows.length>0'));
+ assert.ok(await run("timbre.D.tracks.filter(t=>t.kind==='local').length===timbre.renderVals().allTrackRows.length"));
+ console.log('PASS: Downloads includes saved local songs');
  await run('timbre.audio.muted=true;timbre.player.positions[timbre.D.books[0].chapters[1].id]=2.5;void timbre.play(timbre.D.books[0].chapters[1].id)');await wait('!timbre.player.loading&&!timbre.audio.paused&&timbre.audio.currentTime>2.5');await run('timbre.pause()');
  dialog.showSaveDialog=async()=>({canceled:false,filePath:path.join(root,'test-output/chapter.opus')});await run("timbre.saveAudio(timbre.D.books[0].chapters[1],'Opus 128')");assert.ok((await fs.stat(path.join(root,'test-output/chapter.opus'))).size>1000);console.log('PASS: M4B chapter import, chapter resume and real Opus conversion');
  }finally{dialog.showOpenDialog=nativeOpen;dialog.showSaveDialog=nativeSave;}

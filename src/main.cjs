@@ -10,8 +10,8 @@ const { promisify } = require('node:util');
 const { Backend, VIDEO_ID } = require('./backend.cjs');
 const { NzikTokens } = require('./nzik-tokens.cjs');
 const { AudioCache } = require('./audio-cache.cjs');
-const { MusicSearch } = require('./search.cjs');
-const { metadata, transcode, exportZip, OfflineCache, safeName } = require('./library-tools.cjs');
+const { cleanArtistMetadata, MusicSearch } = require('./search.cjs');
+const { artwork,metadata, transcode, exportZip, OfflineCache, safeName } = require('./library-tools.cjs');
 const { Connections } = require('./connections.cjs');
 const { Updates } = require('./updates.cjs');
 const { downloadTo, openCachedDownload } = require('./download.cjs');
@@ -52,21 +52,21 @@ function cleanTrack(track) {
   if (!track || typeof track.id !== 'string' || !(VIDEO_ID.test(track.id) || localFiles.has(track.id))) return null;
   const local = localFiles.get(track.id);
   return { id: track.id, title: String(track.title || 'Untitled').slice(0, 500),
-    artist: String(track.artist || (local ? 'Local music' : 'YouTube')).slice(0, 300),
+    artistId:/^UC[\w-]{22}$/.test(track.artistId||'')?track.artistId:'',artist: String(track.artist || (local ? 'Local music' : 'YouTube')).slice(0, 300),
     duration: Math.max(0, Number(track.duration) || 0), kind: local ? 'local' : 'youtube',
     album: String(track.album || '').slice(0,500), year: Math.max(0,Number(track.year)||0), trackNumber:Math.max(0,Number(track.trackNumber)||0),
     format: String(track.format || (local ? path.extname(local).slice(1).toUpperCase() : 'Stream')).slice(0,30),
     size: Math.max(0,Number(track.size)||0),bitrate:Math.max(0,Number(track.bitrate)||0),sampleRate:Math.max(0,Number(track.sampleRate)||0),channels:Math.max(0,Number(track.channels)||0),
     book: local ? track.book === true : false, narrator:String(track.narrator||'').slice(0,300),description:String(track.description||'').slice(0,5000),
     startTime:Math.max(0,Number(track.startTime)||0),endTime:Math.max(0,Number(track.endTime)||0),added:Math.max(0,Number(track.added)||Date.now()),
-    artwork: local ? '' : `https://i.ytimg.com/vi/${track.id}/hqdefault.jpg` };
+    downloaded:local&&track.downloaded===true,sourceId:VIDEO_ID.test(track.sourceId||'')?track.sourceId:'',hasArtwork:local&&track.hasArtwork===true,artwork: local ? (track.hasArtwork?`musical://app/cover/${encodeURIComponent(track.id)}`:'') : `https://i.ytimg.com/vi/${track.id}/hqdefault.jpg` };
 }
 function cleanState(state) {
   if (!state || typeof state !== 'object' || JSON.stringify(state).length > 5_000_000) throw new Error('Library is too large to save.');
   const tracks = list => Array.isArray(list) ? list.slice(0, 10000).map(cleanTrack).filter(Boolean) : [];
   const prefs = state.timbre || {};
   const counts = value => Object.fromEntries(Object.entries(value || {}).slice(0,10000).filter(([id,n])=>(VIDEO_ID.test(id)||localFiles.has(id))&&Number.isFinite(n)&&n>=0));
-  return { timbre: {theme:prefs.theme==='Paper'?'Paper':'Dark',navModel:prefs.navModel==='Top bar'?'Top bar':'Sidebar',cssLive:String(prefs.cssLive||'').slice(0,50000),cacheMb:Math.max(128,Math.min(4096,Number(prefs.cacheMb)||512)),outputId:String(prefs.outputId||'').slice(0,500),discordHideBooks:prefs.discordHideBooks!==false,positions:counts(prefs.positions),playCounts:counts(prefs.playCounts)}, library: tracks(state.library), favourites: tracks(state.favourites), queue: tracks(state.queue),
+  return { timbre: {artistMetadata:cleanArtistMetadata(prefs.artistMetadata),theme:prefs.theme==='Paper'?'Paper':'Dark',navModel:prefs.navModel==='Top bar'?'Top bar':'Sidebar',cssLive:String(prefs.cssLive||'').slice(0,50000),cacheMb:Math.max(128,Math.min(4096,Number(prefs.cacheMb)||512)),outputId:String(prefs.outputId||'').slice(0,500),discordHideBooks:prefs.discordHideBooks!==false,positions:counts(prefs.positions),playCounts:counts(prefs.playCounts)}, library: tracks(state.library), favourites: tracks(state.favourites), queue: tracks(state.queue),
     searchHistory: Array.isArray(state.searchHistory) ? state.searchHistory.filter(q => typeof q === 'string' && q.trim()).slice(0, 20).map(q => q.slice(0, 300)) : [],
     index: Math.max(-1, Number.isInteger(state.index) ? state.index : -1),
     playlists: Array.isArray(state.playlists) ? state.playlists.slice(0, 200).map(p => ({
@@ -177,6 +177,7 @@ app.whenReady().then(async () => {
       const url = new URL(request.url);
       if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
       if (url.hostname === 'app') {
+        if(url.pathname.startsWith('/cover/')){const file=localFiles.get(decodeURIComponent(url.pathname.slice(7)));const data=file?await artwork(file):null;return data?new Response(request.method==='HEAD'?null:data,{headers:{'Content-Type':'image/jpeg'}}):new Response(null,{status:404});}
         const allowed = new Set(['/index.html', '/timbre.css', '/timbre.js', '/icons.css', '/fonts/bootstrap-icons.woff2', '/player.js', '/icon.svg']);
         if (!allowed.has(url.pathname)) return new Response(null, { status: 404 });
         const file = url.pathname === '/icon.svg' ? path.join(root, 'assets/icon.svg') : path.join(__dirname, url.pathname.slice(1));
@@ -194,7 +195,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents,permission,callback) => callback(permission === 'speaker-selection'));
   offlineCache = new OfflineCache(path.join(app.getPath('userData'),'offline-cache'),id=>backend.stream(id));
   await offlineCache.init(saved.timbre?.cacheMb);
-  connections = new Connections(path.join(app.getPath('userData'),'connections.json'),url=>shell.openExternal(url));
+  connections = new Connections(path.join(app.getPath('userData'),'connections.json'),url=>shell.openExternal(url),{onChange:state=>{if(win&&!win.isDestroyed())win.webContents.send('connections-state',state);}});
   if(!smoke) await connections.init();
   const feed = require('../update-feed.json');
   const tokenFile = path.join(app.getPath('userData'), 'github-update-token');
@@ -251,7 +252,7 @@ app.whenReady().then(async () => {
       } });
       const imported = await importPaths([destination]);
       if (!imported[0]) throw new Error('Saved the file, but could not add it to Local music.');
-      return { ...imported[0], title: clean.title, artist: clean.artist };
+      return { ...imported[0], title: clean.title, artist: clean.artist,downloaded:true,sourceId:clean.id };
     } catch (error) {
       if (controller.signal.aborted) return null;
       throw error;
@@ -300,6 +301,8 @@ app.whenReady().then(async () => {
   handle('lastfm-connect',(key,secret)=>connections.auth(String(key),String(secret)));
   handle('lastfm-finish',()=>connections.finish());
   handle('lastfm-disconnect',()=>connections.disconnectLastfm());
+  handle('book-artwork',async track=>{const clean=cleanTrack(track),file=clean&&localFiles.get(clean.id);return file&&await artwork(file)?`musical://app/cover/${encodeURIComponent(clean.id)}`:'';});
+  handle('artist-metadata',track=>musicSearch.artist(cleanTrack(track)));
   handle('discord-connect',id=>connections.connectDiscord(String(id)));
   handle('discord-disconnect',()=>connections.disconnectDiscord());
   handle('presence',data=>connections.update({track:cleanTrack(data?.track),playing:data?.playing===true,elapsed:Math.max(0,Number(data?.elapsed)||0),duration:Math.max(0,Number(data?.duration)||0),hideBooks:data?.hideBooks!==false}));

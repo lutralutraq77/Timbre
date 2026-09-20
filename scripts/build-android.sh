@@ -15,9 +15,9 @@ cd "$root/android"
   --tests 'app.n_zik.android.timbre.*' \
   --no-daemon --max-workers=4 -I timbre-build.init.gradle
 mkdir -p "$root/dist/android"
-apk=$(find "$TIMBRE_ANDROID_BUILD_DIR/_ComposeN-Zik/outputs/apk/debug" -maxdepth 1 -name '*.apk' -print -quit)
-test -n "$apk" || { echo 'Gradle finished without producing an APK.' >&2; exit 1; }
 version=$(sed -n 's/^nzikVersionName = "\(.*\)"/\1/p' gradle/libs.versions.toml)
 test -n "$version"
-cp "$apk" "$root/dist/android/Timbre-$version-preview.apk"
-echo "Built $root/dist/android/Timbre-$version-preview.apk"
+# Select by Gradle metadata, never by directory order (which could pick a stale APK).
+python3 "$root/scripts/copy-android-apks.py" \
+  "$TIMBRE_ANDROID_BUILD_DIR/_ComposeN-Zik/outputs/apk/debug/output-metadata.json" \
+  "$root/dist/android" "$version"

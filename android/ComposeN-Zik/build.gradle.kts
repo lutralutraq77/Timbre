@@ -138,13 +138,17 @@ android {
 
     packaging {
         jniLibs {
+            // Lossless APK compression; Android extracts the same native binaries on install.
+            useLegacyPackaging = true
             keepDebugSymbols.add("**/*.so")
         }
     }
 
     splits {
         abi {
+            isEnable = true
             reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = true
         }
     }
@@ -267,7 +271,8 @@ android {
         outputs.map { it as BaseVariantOutputImpl }
                .forEach { output ->
                    val typeName = buildType.name
-                   output.outputFileName = "$APP_NAME-$typeName.apk"
+                   val abi = output.getFilter("ABI") ?: "universal"
+                   output.outputFileName = "$APP_NAME-$typeName-$abi.apk"
                }
     }
 

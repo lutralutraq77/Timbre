@@ -395,7 +395,7 @@ export class Reference extends DCLogic {
         open: () => this.setState({ view: 'artist', artistId: a.id, searchOpen: false })
       })),
       artist: {
-        name: artist.name,  bio: artist.bio,
+        name: artist.name, artwork:artist.artwork, bio: artist.bio,
         meta: artist.plays.toLocaleString() + ' plays · ' + artist.tracks.length + ' tracks',
         play: () => this.play(artist.tracks[0].id),
         shuffle: () => { this.setState({ shuffle: true }); this.play(artist.tracks[Math.floor(Math.random() * artist.tracks.length)].id); },
@@ -408,7 +408,7 @@ export class Reference extends DCLogic {
       isBooks: s.view === 'books', isBook: s.view === 'book',
       goBooks: () => this.go('books'),
       bookCards: D.books.map(b => ({
-        title: b.title, author: b.author,  pct: b.pct,
+        title: b.title, author: b.author, artwork:b.artwork, pct: b.pct,
         meta: b.pct >= 100 ? 'Finished' : b.pct > 0 ? b.leftLabel : b.lengthLabel,
         barFg: b.pct >= 100 ? 'var(--color-neutral-600)' : 'var(--color-accent)',
         open: () => this.setState({ view: 'book', bookId: b.id, searchOpen: false })
@@ -417,7 +417,7 @@ export class Reference extends DCLogic {
         const b = D.books.find(x => x.pct > 0 && x.pct < 100) || this.emptyBook;
         const ch = b.chapters[b.atChapter];
         return {
-          title: b.title, author: b.author, narrator: b.narrator, 
+          title: b.title, author: b.author, artwork:b.artwork, narrator: b.narrator,
           pct: b.pct, left: b.leftLabel, chapter: 'Chapter ' + ch.n + ' of ' + b.chapters.length,
           resume: () => this.play(ch.id),
           open: () => this.setState({ view: 'book', bookId: b.id })
@@ -427,7 +427,7 @@ export class Reference extends DCLogic {
         const b = D.books.find(x => x.id === s.bookId) || this.emptyBook;
         const t2 = this.now();
         return {
-          title: b.title, author: b.author, narrator: b.narrator, blurb: b.blurb,
+          title: b.title, author: b.author, artwork:b.artwork, narrator: b.narrator, blurb: b.blurb,
            pct: b.pct, left: b.leftLabel,
           meta: b.lengthLabel + ' · ' + b.chapters.length + ' chapters · M4B 64k',
           resumeLabel: b.pct >= 100 ? 'Play again' : b.pct > 0 ? 'Resume' : 'Start listening',

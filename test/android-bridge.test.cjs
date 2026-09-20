@@ -36,3 +36,10 @@ test('bridge downloads and cancellation retain IDs and errors reach the interfac
  window.timbreNativeReply(calls[0].id,{ok:false,error:'Cancelled'});await assert.rejects(job,/Cancelled/);
  let events=0;const unsubscribe=window.musical.onDownloadProgress(()=>events++);window.timbreNativeEvent('download-progress',{id:track.id,received:1});unsubscribe();window.timbreNativeEvent('download-progress',{id:track.id,received:2});assert.equal(events,1);
 });
+test('Android sleep timer arms native countdown and receives expiry independent of renderer ticks',async()=>{
+ const {window,calls,reply}=bridge();const arm=window.musical.sleepTimer({seconds:900,atEnd:false});assert.equal(calls[0].method,'sleep-timer');assert.equal(calls[0].args[0].seconds,900);reply(calls[0],null);await arm;
+ let expired=false;const off=window.musical.onSleepTimer(value=>{expired=value.expired;});window.timbreNativeEvent('sleep-timer',{seconds:0,atEnd:false,expired:true});assert.equal(expired,true);off();
+});
+test('Android exposes no Discord connection controls',()=>{
+ const {window}=bridge();assert.equal(window.musical.discordConnect,undefined);assert.equal(window.musical.discordDisconnect,undefined);assert.equal(typeof window.musical.bookArtwork,'function');
+});

@@ -13,7 +13,7 @@ async function probeMetadata(file) {
     const { stdout } = await exec('/usr/bin/ffprobe', ['-v','quiet','-show_format','-show_streams','-show_chapters','-of','json',file], { timeout:15000,maxBuffer:4*1024*1024 });
     const data = JSON.parse(stdout), format = data.format || {}, audio = (data.streams || []).find(s=>s.codec_type==='audio') || {};
     const tags = Object.fromEntries(Object.entries(format.tags || {}).map(([k,v])=>[k.toLowerCase(),v]));
-    return { title: tags.title, artist: tags.artist || tags.author, album: tags.album, year: Number(String(tags.date || '').slice(0,4)) || 0,
+    return { hasArtwork:(data.streams||[]).some(stream=>stream.disposition?.attached_pic===1),title: tags.title, artist: tags.artist || tags.author, album: tags.album, year: Number(String(tags.date || '').slice(0,4)) || 0,
       trackNumber: parseInt(tags.track) || 0, duration:Number(format.duration)||0, format:path.extname(file).slice(1).toUpperCase(), size:Number(format.size)||0,
       bitrate:Number(format.bit_rate)||0,sampleRate:Number(audio.sample_rate)||0, channels:audio.channels||0,
       narrator:tags.narrator || tags.composer || '', description:tags.description || tags.comment || '',
@@ -24,6 +24,13 @@ const metadataCache = new MetadataCache(probeMetadata);
 async function metadata(file) {
   try { return await metadataCache.get(file); }
   catch { return { format:path.extname(file).slice(1).toUpperCase() }; }
+}
+const artworkCache=new Map(),artworkJobs=new Map();
+async function artwork(file){
+  const stat=await fsp.stat(file),key=file+'\0'+stat.size+'\0'+stat.mtimeMs;
+  if(artworkCache.has(key))return artworkCache.get(key);
+  if(artworkJobs.has(key))return artworkJobs.get(key);
+  const job=(async()=>{try{const {stdout}=await exec('/usr/bin/ffmpeg',['-hide_banner','-loglevel','error','-i',file,'-an','-map','0:v:0','-frames:v','1','-vf','scale=512:512:force_original_aspect_ratio=decrease','-f','image2pipe','-vcodec','mjpeg','pipe:1'],{encoding:'buffer',maxBuffer:1024*1024,timeout:15000});artworkCache.set(key,stdout);while(artworkCache.size>32)artworkCache.delete(artworkCache.keys().next().value);return stdout;}catch{return null;}})();artworkJobs.set(key,job);try{return await job;}finally{artworkJobs.delete(key);}
 }
 async function transcode(source,destination,format,signal,track={}) {
   const opus = format === 'Opus 128';
@@ -68,4 +75,4 @@ class OfflineCache {
   close(){this.closed=true;for(const c of this.jobs.values())c.abort();}
   async clear(){for(const c of this.jobs.values())c.abort();for(const e of await this.entries())await fsp.unlink(e.file);}
 }
-module.exports={metadata,transcode,exportZip,OfflineCache,safeName};
+module.exports={artwork,metadata,transcode,exportZip,OfflineCache,safeName};

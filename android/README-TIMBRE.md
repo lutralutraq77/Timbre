@@ -21,7 +21,7 @@ Room data remains intact. Re-import files if Android no longer grants access.
 
 Platform differences: Android shares files through its chooser, updates through
 APK installation, and uses notifications instead of a desktop tray. Discord's
-local desktop IPC cannot operate on Android; Settings reports this limitation.
+local desktop IPC cannot operate on Android; its settings and bridge actions are removed.
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
 
@@ -40,9 +40,34 @@ bash scripts/build-android.sh
 The SDK needs API 37 and the build tools required by AGP. The script builds the
 APK and runs `app.n_zik.android.timbre.*` unit tests. It writes the APK under
 `dist/android/` and takes its version from `gradle/libs.versions.toml`.
+The unsuffixed APK is universal. `-arm64-v8a-` is for 64-bit ARM devices,
+`-armeabi-v7a-` is for 32-bit ARM Android, and `-x86_64-` is for x86-64 devices.
+Each processor-specific APK is standalone and includes all app features; install
+only the APK matching the device, or use universal when unsure. Native libraries
+are losslessly compressed in the APK and extracted by Android during installation.
+This reduces download size, not the extracted native-library size. No codecs,
+conversion support, languages or shared-interface resources are removed.
 `TIMBRE_ANDROID_BUILD_DIR` controls intermediate output (default `/tmp/timbre-android-build`).
 Gradle's SDK location must agree with `ANDROID_HOME`; remove a stale ignored
 `android/local.properties` or update its `sdk.dir` value.
+
+## 1.2.1 lock screen, sleep timer and metadata
+
+- MediaStyle notification uses the native media-session token with artwork,
+  previous/play-pause/next controls, playback state and chapter-relative seeking.
+- Sleep presets, custom minutes and end-of-song/chapter mode run in the Android
+  service. Countdown measures listening time and freezes while paused.
+- M4A/M4B artwork comes from embedded file metadata. Existing imports have a
+  “Load artwork from book file” action; chapter IDs and resume positions stay intact.
+- Artist details follow the song's YouTube Music artist profile, including its
+  image and supplied biography. No separate artist-name or book-cover lookup.
+- Downloads shows saved local songs, including imports and older downloads.
+- Android no longer exposes Discord settings or connection bridge methods.
+
+JavaScript regressions, isolated desktop-interface integration and native unit
+checks pass. A live artist-profile image fetch succeeds. Android lock-screen and
+file-import behavior still require physical-device verification; this remains a
+debug-signed preview, without automatic APK updates.
 
 ## 1.2.0 desktop-interface port
 

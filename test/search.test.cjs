@@ -87,3 +87,37 @@ test('normal search does not exclude videos with the released-song filter', asyn
   await search.request('search', 'silence maphra');
   assert.equal(body.query, 'silence maphra'); assert.equal(body.params, undefined);
 });
+test('artist details follow the track browse ID and coalesce repeated requests',async()=>{
+ let calls=0;const id='UC'+'a'.repeat(22);const service=new MusicSearch(async(url,options)=>{
+  calls++;if(!options?.body)return new Response('"INNERTUBE_CLIENT_VERSION":"test"');
+  const body=JSON.parse(options.body);assert.equal(body.browseId,id);
+  return new Response(JSON.stringify({header:{musicImmersiveHeaderRenderer:{title:{runs:[{text:'Artist'}]},description:{runs:[{text:'Artist biography from YouTube Music'}]},thumbnail:{musicThumbnailRenderer:{thumbnail:{thumbnails:[{url:'https://lh3.googleusercontent.com/artist'}]}}}}}}));
+ });
+ const track={id:'12345678901',kind:'youtube',artistId:id};const[a,b]=await Promise.all([service.artist(track),service.artist(track)]);
+ assert.equal(calls,2);assert.equal(a.artistId,id);assert.match(a.description,/YouTube Music/);assert.match(b.artwork,/googleusercontent/);await service.artist(track);assert.equal(calls,2);
+});
+test('old saved songs resolve only their own attached artist, not a recommendation',async()=>{
+ const id='UC'+'b'.repeat(22);const service=new MusicSearch(async(url,options)=>{
+  if(!options?.body)return new Response('"INNERTUBE_CLIENT_VERSION":"test"');
+  if(url.includes('/next?'))return new Response(JSON.stringify({items:[{playlistPanelVideoRenderer:{videoId:'other-song1',longBylineText:{runs:[{navigationEndpoint:{browseEndpoint:{browseId:'UC'+'c'.repeat(22)}}}]}}},{playlistPanelVideoRenderer:{videoId:'12345678901',longBylineText:{runs:[{navigationEndpoint:{browseEndpoint:{browseId:id}}}]}}}]}));
+  assert.equal(JSON.parse(options.body).browseId,id);return new Response(JSON.stringify({header:{musicImmersiveHeaderRenderer:{title:{runs:[{text:'Correct artist'}]}}}}));
+ });assert.equal((await service.artist({id:'12345678901',kind:'youtube'})).name,'Correct artist');
+ await assert.rejects(service.artist({id:'local:track',kind:'local'}),/no associated/);
+});
+
+test('artist header artwork accepts the current YouTube host and rejects lookalikes',async()=>{
+ const {cleanArtistMetadata}=require('../src/search.cjs');
+ const artistId='UC'+'a'.repeat(22);
+ const artwork='https://yt3.googleusercontent.com/artist=w2880-h1200-l90-rj';
+ const service=fixture(async()=>Response.json({header:{musicImmersiveHeaderRenderer:{
+  title:{runs:[{text:'Artist'}]},thumbnail:{musicThumbnailRenderer:{thumbnail:{thumbnails:[
+   {url:'https://yt3.googleusercontent.com/artist=w540-h225',width:540,height:225},
+   {url:artwork,width:2880,height:1200}
+  ]}}}
+ }}}));
+ const result=await service.artist({kind:'youtube',id:'dQw4w9WgXcQ',artistId});
+ assert.equal(result.artwork,artwork);
+ assert.equal(cleanArtistMetadata({artist:result}).artist.artwork,artwork);
+ for(const url of ['https://yt3.googleusercontent.com.evil.test/image','http://yt3.googleusercontent.com/image'])
+  assert.equal(cleanArtistMetadata({artist:{...result,artwork:url}}).artist.artwork,'');
+});
