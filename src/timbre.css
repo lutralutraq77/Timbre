@@ -154,8 +154,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
 
 .mobile-sleep{display:none}
 @media(max-width:779px){
- #shell[data-narrow="1"] footer[data-bar]{grid-template-rows:60px 18px 44px;height:132px!important}
- .mobile-sleep{display:block;position:relative;grid-column:1/-1;grid-row:3;justify-self:end;color:var(--color-text)}
+ .mobile-sleep{display:block;position:relative;flex:none;color:var(--color-text)}
  .mobile-sleep button{min-height:44px;border:0;border-radius:6px;background:var(--bezel);color:inherit;padding:8px 12px;cursor:pointer}
  .mobile-sleep-options{position:absolute;bottom:48px;right:0;width:min(290px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:var(--color-surface);padding:6px;box-shadow:var(--shadow-lg);border-radius:8px;z-index:80}
  .mobile-sleep-options>button{display:block;width:100%;text-align:left;background:transparent}
@@ -178,3 +177,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue"
  .now-playing-transport button[title="Play/pause"]{width:80px!important;height:80px!important;background:var(--bezel)!important}
  .now-playing-transport button[title="Play/pause"] i{font-size:46px!important}
 }
+
+@media(max-width:779px){
+ footer .mobile-sleep-toggle{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;background:transparent;font-size:18px}
+ footer .mobile-sleep-label{display:none}
+ footer .mobile-sleep-toggle[data-active=true]{color:var(--color-accent)}
+ footer .mobile-sleep-options{position:fixed;right:12px;bottom:calc(144px + env(safe-area-inset-bottom,0px))}
+}
+
+@media(max-width:779px){.now-playing-screen{scrollbar-gutter:stable both-edges}}

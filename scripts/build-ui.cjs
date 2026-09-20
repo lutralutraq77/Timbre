@@ -46,7 +46,8 @@ function compile(node, index = 0) {
     props.push(JSON.stringify(casing[key] || key) + ':' + (key === 'style' ? `style(${value(val)})` : value(val)));
   }
   if (node.name === 'input' && attrs.type === 'search') props.push('onKeyDown:this.searchKey, onCompositionStart:()=>this.compositionStart(), onCompositionEnd:e=>{this.composing=false;this.searchInput(e.target.value)}, id:"search", "aria-label":"Search music", role:"combobox", "aria-expanded":!!searchOpen');
-  return `React.createElement(${JSON.stringify(node.name)},{${props.join(',')}},${children()}${node.name==='div'&&attrs.onclick==='{{ r.open }}'?',this.renderSearchQueue(r)':''}${node.name==='footer'?',this.renderMobileSleep()':''})`;
+  const element = `React.createElement(${JSON.stringify(node.name)},{${props.join(',')}},${children()}${node.name==='div'&&attrs.onclick==='{{ r.open }}'?',this.renderSearchQueue(r)':''})`;
+  return node.name==='button'&&attrs.title==='Favourite'&&attrs.onclick==='{{ toggleFav }}'?`React.createElement(React.Fragment,null,${element},this.renderMobileSleep())`:element;
 }
 const nodes = parseDocument(template).children;
 const result = nodes.map(compile).join(',');

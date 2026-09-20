@@ -856,7 +856,7 @@
   </sc-if>
 
   <sc-if value="{{ npOpen }}" hint-placeholder-val="{{ false }}">
-    <div data-menu="1" style="position:absolute;left:0;right:0;top:0;bottom:0;z-index:55;background:var(--color-bg);overflow:auto;padding:22px 36px 100px;animation:fade .12s ease-out">
+    <div class="now-playing-screen" data-menu="1" style="position:absolute;left:0;right:0;top:0;bottom:0;z-index:55;background:var(--color-bg);overflow:auto;padding:22px 36px 100px;animation:fade .12s ease-out">
       <button onClick="{{ closeNp }}" style="display:flex;align-items:center;gap:6px;margin-bottom:20px;padding:0;border:0;background:none;color:var(--color-neutral-500);font-size:12px;cursor:pointer"><i class="bi bi-chevron-down" style="font-size:14px"></i>Back to library</button>
       <div style="width:100%;min-height:calc(100vh - 150px);display:grid;grid-template-columns:{{ npCols }};gap:5vw;align-items:center">
         <div style="width:100%;aspect-ratio:1;max-height:calc(100vh - 190px);margin:0 auto;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;background:var(--art-bg);box-shadow:inset 0 0 0 .5px var(--art-edge),0 1px 2px rgba(0,0,0,.18);">
@@ -1554,7 +1554,7 @@ class Component extends DCLogic {
       }),
       showAlbums: (s.musicTab || 'Albums') === 'Albums',
       showTracks: (s.musicTab || 'Albums') === 'Tracks',
-      allTrackRows: mkRows(D.tracks.slice().sort((a, b) =>
+      allTrackRows: this.renderAllTrackRows ? this.renderAllTrackRows() : mkRows(D.tracks.slice().sort((a, b) =>
         s.sort === 'Title' ? a.title.localeCompare(b.title)
           : s.sort === 'Artist' ? a.artist.localeCompare(b.artist) || a.n - b.n
             : (D.albums[b.ai].year - D.albums[a.ai].year) || a.n - b.n

@@ -385,3 +385,31 @@ Evidence: test-output/android-122-{unit,electron,build-final}.log and
 android-122-verification.json. A sandbox EPERM on the asset-build subprocess was
 resolved by running the JS checks outside the sandbox. The preview is prepared
 for the previously authorized source push and android-v1.2.2 publication.
+
+## 2026-09-20 Android 1.2.3 timer layout and performance
+
+Move the mobile timer beside Favourite as a 44 px moon button, with an active
+colour and accessible timer status. Remove its extra row (footer returns to 88 px).
+Keep the full timer in expanded playback. Give the expanded panel symmetric
+scrollbar gutters so play/pause is centred against the viewport, not shifted by
+one scrollbar. Shared UI checks compare the play-button centre to screen centre.
+
+Replace repeated album/book index searches and artist/library scans with indexed
+single-pass grouping. Build track rows only on the visible Tracks/Downloads view,
+reuse sorted tracks until inputs change, and paginate Downloads in 400-song
+increments with Show more. All songs remain accessible. On this laptop a synthetic
+20,000-track/4,000-album/2,000-artist benchmark (median of five measured runs after
+warm-up) improved library grouping from 10207 ms to 253 ms. This is not a phone
+frame-rate or live network benchmark. New 5,000-track regression covers indexes,
+artist totals/covers and audiobook resume; UI coverage verifies paging, cached
+sorting and skipping hidden track rows.
+
+117 JavaScript tests and isolated shared-interface checks are required; native
+build/test and APK verification logs use test-output/android-123-*. No physical
+Android device is connected. Real user library/desktop installation unchanged.
+
+Final 1.2.3 checks passed: 117 JS tests, isolated Electron UI integration and
+21 native tests (20 pass, one skipped). Two overlapping interim builds corrupted
+temporary KSP caches and failed; the subsequent single build regenerated the
+cache and succeeded in 3m31s (android-123-build-complete.log). No source compiler
+errors remain. Final APK/source assets and existing signature are verified.

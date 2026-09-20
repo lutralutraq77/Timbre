@@ -560,7 +560,7 @@ export class Reference extends DCLogic {
       }),
       showAlbums: (s.musicTab || 'Albums') === 'Albums',
       showTracks: (s.musicTab || 'Albums') === 'Tracks',
-      allTrackRows: mkRows(D.tracks.slice().sort((a, b) =>
+      allTrackRows: this.renderAllTrackRows ? this.renderAllTrackRows() : mkRows(D.tracks.slice().sort((a, b) =>
         s.sort === 'Title' ? a.title.localeCompare(b.title)
           : s.sort === 'Artist' ? a.artist.localeCompare(b.artist) || a.n - b.n
             : (D.albums[b.ai].year - D.albums[a.ai].year) || a.n - b.n

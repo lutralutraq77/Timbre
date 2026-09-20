@@ -165,10 +165,12 @@ module.exports=async({win,root,dialog})=>{
  assert.equal(await run("document.querySelector('#shell').dataset.narrow"),'1');
  const layout=await run(`(()=>{const f=document.querySelector('footer'),r=f.getBoundingClientRect(),like=f.querySelector('[title="Favourite"]').getBoundingClientRect(),play=f.querySelector('[title="Play/pause"]').getBoundingClientRect(),seek=f.querySelector('[data-transport]>div:last-child').getBoundingClientRect();return {likeY:like.y+like.height/2,playY:play.y+play.height/2,seekCenter:seek.x+seek.width/2,center:r.x+r.width/2,seekWidth:seek.width,footerWidth:r.width};})()`);
  assert.ok(Math.abs(layout.likeY-layout.playY)<2);assert.ok(Math.abs(layout.seekCenter-layout.center)<2);assert.ok(layout.seekWidth>layout.footerWidth*.9);
- console.log('PASS: narrow player like/control alignment and centered full-width progress');
+ const timerLayout=await run(`(()=>{const f=document.querySelector('footer'),heart=f.querySelector('[title="Favourite"]').getBoundingClientRect(),timer=f.querySelector('.mobile-sleep-toggle').getBoundingClientRect();return {heartY:heart.y+heart.height/2,timerY:timer.y+timer.height/2,gap:timer.x-heart.right,height:f.getBoundingClientRect().height};})()`);
+ assert.ok(Math.abs(timerLayout.heartY-timerLayout.timerY)<2);assert.ok(timerLayout.gap>=0&&timerLayout.gap<16);assert.equal(timerLayout.height,88);
+ console.log('PASS: narrow player alignment, timer beside heart, and restored 88px footer');
  await run("timbre.setState({npOpen:true})");await wait("document.querySelector('.now-playing-transport')!==null");
- const expanded=await run(`(()=>{const row=document.querySelector('.now-playing-transport'),r=row.getBoundingClientRect(),b=[...row.querySelectorAll('button')].map(x=>x.getBoundingClientRect());return {center:r.x+r.width/2,buttons:b.map(x=>({center:x.x+x.width/2,width:x.width,height:x.height}))};})()`);
- assert.ok(Math.abs(expanded.buttons[1].center-expanded.center)<2);assert.ok(expanded.buttons[1].width>=80);assert.ok(expanded.buttons.every(b=>b.width>=64&&b.height>=64));
+ const expanded=await run(`(()=>{const row=document.querySelector('.now-playing-transport'),r=row.getBoundingClientRect(),b=[...row.querySelectorAll('button')].map(x=>x.getBoundingClientRect());return {screenCenter:innerWidth/2,center:r.x+r.width/2,buttons:b.map(x=>({center:x.x+x.width/2,width:x.width,height:x.height}))};})()`);
+ assert.ok(Math.abs(expanded.buttons[1].center-expanded.screenCenter)<2);assert.ok(Math.abs(expanded.buttons[1].center-expanded.center)<2);assert.ok(expanded.buttons[1].width>=80);assert.ok(expanded.buttons.every(b=>b.width>=64&&b.height>=64));
  assert.ok(Math.abs((expanded.buttons[0].center+expanded.buttons[2].center)/2-expanded.center)<2);
  await sleep(250);await fs.writeFile(path.join(root,'test-output/android-122-expanded-controls.png'),(await win.webContents.capturePage()).toPNG());
  console.log('PASS: expanded mobile playback controls centered with large 80px play and 64px skip targets');
@@ -218,6 +220,12 @@ module.exports=async({win,root,dialog})=>{
  assert.ok(await run("document.querySelector('.saved-song-storage meter').value>0"));
  assert.equal(await run('timbre.state.savedStorage.tracks'),await run("timbre.state.library.filter(t=>t.kind==='local'&&!t.book).length"));
  console.log('PASS: menu Favourite toggles and saved-song storage meter shows library usage');
+ await run("timbre.setState({view:'music',musicTab:'Downloads',trackWindow:1})");await sleep(50);
+ assert.equal(await run('timbre.renderAllTrackRows().length'),1);
+ await run('window.sortedBefore=timbre.sortedTracks;timbre.renderVals().showMoreTracks()');await sleep(50);
+ assert.ok(await run('timbre.renderAllTrackRows().length>1'));assert.ok(await run('timbre.sortedTracks===window.sortedBefore'));
+ await run("timbre.setState({view:'settings',trackWindow:400})");await sleep(50);assert.equal(await run('timbre.renderAllTrackRows().length'),0);
+ console.log('PASS: Downloads pagination retains tracks, reuses sorting and skips hidden track rows');
  const {BrowserWindow}=require('electron');
  const androidSettings=new BrowserWindow({width:420,height:840,show:false,webPreferences:{preload:path.join(root,'test/android-settings-preload.cjs'),contextIsolation:true,sandbox:true}});
  try{

@@ -25,6 +25,13 @@ local desktop IPC cannot operate on Android; its settings and bridge actions are
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
 
+## 1.2.3 preview
+
+Mobile sleep timer is a moon button next to Favourite. Expanded play/pause is
+centred including scrollbar space. Large-library grouping uses indexed passes;
+hidden track screens skip row creation, sorting is cached and Downloads uses
+400-song pages with Show more. All timer choices and song access remain available.
+
 ## 1.2.2 preview
 
 The Music section has a fixed tab bar for Home, Downloads, Albums, Tracks and
