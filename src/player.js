@@ -9,7 +9,7 @@
       this.loading = false; this.filling = null; this.attempted = new Set();
       this.visited = new Set(); this.intent = false; this.waitingAtEnd = false;
       this.planned = null; this.warmTarget = null; this.warmTask = null; this.buffering = false;
-      audio.addEventListener('ended', () => { void this.next(true); });
+      audio.addEventListener('ended', () => { if(this.intent&&!this.loading)void this.next(true); });
       audio.addEventListener('timeupdate', () => {
         if (this.current?.endTime > 0 && audio.currentTime >= this.current.endTime && !this.loading && this.intent && this.chapterEnding !== this.loadVersion) { this.chapterEnding = this.loadVersion; audio.pause(); void this.next(true); }
       });
@@ -164,7 +164,7 @@
       return this.warmTask;
     }
     async next(natural = false) {
-      if (!this.current) return;
+      if (!this.current || (natural && this.waitingAtEnd)) return;
       if (natural && (this.stopAtEnd || !this.continueQueue)) { this.stopAtEnd = false; this.intent = false; this.audio.pause(); this.changed(); return; }
       if (natural && this.current.book) delete this.positions[this.current.id];
       if (natural && this.repeat === 'one') {
@@ -183,7 +183,7 @@
         await this.fill();
         if (generation !== this.generation || version !== this.loadVersion) return;
         this.waitingAtEnd = false;
-        if (!this.intent) return;
+        if (!this.intent || !this.autoplay) return;
         next = this.nextIndex();
       }
       if (next >= 0) await this.playAt(next);
@@ -194,7 +194,7 @@
       if (this.index > 0) await this.playAt(this.index - 1);
     }
     async fill() {
-      if (!this.autoplay || this.repeat !== 'off' || !this.current) return;
+      if (!this.autoplay || this.repeat !== 'off' || !this.current || this.current.book) return;
       if (this.filling) return this.filling;
       const remaining = this.shuffle
         ? this.queue.filter(track => !this.visited.has(track.id)).length
@@ -206,10 +206,11 @@
         try {
           const tracks = await this.related(seed);
           if (generation !== this.generation || !this.autoplay || this.repeat !== 'off') return;
-          const seen = new Set(this.queue.map(track => track.id));
+          const identity=track=>track.sourceId||track.id;
+          const seen = new Set(this.queue.map(identity));
           let added = 0;
           for (const track of tracks) {
-            if (!seen.has(track.id)) { this.queue.push(track); seen.add(track.id); added++; }
+            if (!track.book && !seen.has(identity(track))) { this.queue.push(track); seen.add(identity(track)); added++; }
           }
           if (!added) {
             this.report('No more related songs found. Add songs to the queue or try again.');

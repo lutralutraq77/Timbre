@@ -41,13 +41,16 @@ class DesktopStorage(private val host: DesktopService) {
     private val files=ConcurrentHashMap<String,String>()
     private var state=JSONObject()
     private val exportLock=Mutex()
+    private val downloadLock=Mutex()
+    private val downloadFile=AtomicFile(File(directory,"downloads.json"))
+    private val downloads=JSONObject()
     private val exportCancelled=AtomicBoolean(false)
     @Volatile private var exportSession: Long? = null
     private val warming=ConcurrentHashMap<String,Job>()
     private val prefs=host.getSharedPreferences("desktop",0)
     val connections=DesktopConnections(host)
     private val httpClient=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS).callTimeout(60,TimeUnit.SECONDS).build()
-    init { runCatching { val map=JSONObject(String(mapFile.readFully()));map.keys().forEach { files[it]=map.getString(it) } } }
+    init { runCatching { val saved=JSONObject(String(downloadFile.readFully()));saved.keys().forEach { downloads.put(it,saved.getJSONObject(it)) } };runCatching { val map=JSONObject(String(mapFile.readFully()));map.keys().forEach { files[it]=map.getString(it) } } }
     private fun atomic(file: AtomicFile,value: JSONObject) { val stream=file.startWrite();try { stream.write(value.toString().toByteArray());file.finishWrite(stream) }catch(e:Exception){file.failWrite(stream);throw e} }
     @Synchronized private fun register(id: String,file: File) { files[id]=file.absolutePath;atomic(mapFile,JSONObject(files.toMap())) }
     @Synchronized fun save(value: JSONObject) { require(value.toString().length<8_000_000);atomic(stateFile,value);state=JSONObject(value.toString()) }
@@ -198,16 +201,69 @@ class DesktopStorage(private val host: DesktopService) {
             require(partial.renameTo(destination)) { "Could not save downloaded audio" }
         }finally { partial.delete() }
     }
-    suspend fun download(track: JSONObject): JSONObject? {
-        val id=track.getString("id");require(id.matches(Regex("[\\w-]{11}")));val file=File(audioDir,"${UUID.randomUUID()}.m4a")
+    @Synchronized private fun existingDownload(sourceId: String): JSONObject? {
+        val candidates=mutableListOf<JSONObject>()
+        downloads.optJSONObject(sourceId)?.let(candidates::add)
+        val library=state.optJSONArray("library") ?: JSONArray()
+        for(index in 0 until library.length())library.optJSONObject(index)?.let(candidates::add)
+        return candidates.firstOrNull { item ->
+            item.optBoolean("downloaded") && item.optString("sourceId")==sourceId &&
+                files[item.optString("id")]?.let { File(it).isFile }==true
+        }?.let { JSONObject(it.toString()) }
+    }
+    suspend fun download(track: JSONObject): JSONObject = downloadLock.withLock {
+        val id=track.getString("id");require(id.matches(Regex("[\\w-]{11}")))
+        existingDownload(id)?.let { return@withLock it }
+        var file=File(audioDir,"download-$id.m4a")
         try {
             val cached=File(cacheDir,"$id.audio")
             if(cached.exists())withContext(Dispatchers.IO){cached.copyTo(file,true)} else fetchAudio(track,file,true)
-            // Determine the container from its header rather than assuming M4A.
-            val actual=withContext(Dispatchers.IO){val bytes=file.inputStream().use{it.readLimited(12)};if(bytes.size>=4&&bytes[0]==0x1a.toByte()&&bytes[1]==0x45.toByte())File(audioDir,file.nameWithoutExtension+".webm").also{require(file.renameTo(it))}else file}
-            val local=withContext(Dispatchers.IO){metadata(actual,track.getString("title"),false).first().put("title",track.getString("title")).put("artist",track.optString("artist")).put("downloaded",true).put("sourceId",id).put("artistId",track.optString("artistId")).put("sourceArtwork",track.optString("artwork")).also { if(track.optString("album").isNotBlank())it.put("album",track.optString("album"));if(it.optString("artwork").isBlank())it.put("artwork",track.optString("artwork")) }}
-            return local
+            val local=withContext(Dispatchers.IO){
+                val bytes=file.inputStream().use{it.readLimited(12)}
+                if(bytes.size>=4&&bytes[0]==0x1a.toByte()&&bytes[1]==0x45.toByte()) {
+                    val actual=File(audioDir,file.nameWithoutExtension+".webm")
+                    require(file.renameTo(actual));file=actual
+                }
+                metadata(file,track.getString("title"),false).first().put("title",track.getString("title")).put("artist",track.optString("artist")).put("downloaded",true).put("sourceId",id).put("artistId",track.optString("artistId")).put("sourceArtwork",track.optString("artwork")).also {
+                    if(track.optString("album").isNotBlank())it.put("album",track.optString("album"))
+                    if(it.optString("artwork").isBlank())it.put("artwork",track.optString("artwork"))
+                    synchronized(this@DesktopStorage) { downloads.put(id,it);atomic(downloadFile,downloads) }
+                }
+            }
+            local
         }catch(e:Exception){file.delete();throw e}
+    }
+    suspend fun deleteDownload(track: JSONObject): String = downloadLock.withLock {
+        withContext(Dispatchers.IO) {
+            synchronized(this@DesktopStorage) {
+                val id=track.getString("id")
+                val library=state.optJSONArray("library") ?: JSONArray()
+                val stored=(0 until library.length()).mapNotNull { library.optJSONObject(it) }.firstOrNull { it.optString("id")==id }
+                    ?: downloads.keys().asSequence().map { downloads.getJSONObject(it) }.firstOrNull { it.optString("id")==id }
+                require(stored?.optBoolean("downloaded")==true) { "Only songs downloaded by Timbre can be deleted." }
+                val location=requireNotNull(files[id]) { "Download is no longer available." }
+                val file=File(location).canonicalFile
+                require(file.parentFile==audioDir.canonicalFile) { "This file is not a Timbre download." }
+                check(!file.exists()||file.delete()) { "Could not delete this download. Try again." }
+                files.remove(id);atomic(mapFile,JSONObject(files.toMap()))
+                val sourceId=stored.optString("sourceId")
+                if(downloads.optJSONObject(sourceId)?.optString("id")==id)downloads.remove(sourceId)
+                atomic(downloadFile,downloads)
+                // Remove the missing file from persisted lists even if the UI closes before saving.
+                fun remove(list: JSONArray): JSONArray = JSONArray().also { result ->
+                    for(index in 0 until list.length())list.optJSONObject(index)?.takeIf { it.optString("id")!=id }?.let(result::put)
+                }
+                val queue=state.optJSONArray("queue") ?: JSONArray()
+                val oldIndex=state.optInt("index",-1)
+                val before=(0 until oldIndex.coerceAtMost(queue.length())).count { queue.optJSONObject(it)?.optString("id")==id }
+                state.put("queue",remove(queue)).put("index",(oldIndex-before).coerceAtMost(state.getJSONArray("queue").length()-1))
+                for(key in listOf("library","favourites"))state.put(key,remove(state.optJSONArray(key) ?: JSONArray()))
+                val lists=state.optJSONArray("playlists") ?: JSONArray()
+                for(index in 0 until lists.length())lists.optJSONObject(index)?.let { it.put("tracks",remove(it.optJSONArray("tracks") ?: JSONArray())) }
+                save(state)
+                id
+            }
+        }
     }
     fun savedStorage(tracks: JSONArray): JSONObject {
         val entries = (0 until tracks.length()).mapNotNull { index ->

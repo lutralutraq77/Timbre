@@ -200,3 +200,18 @@ test('playback duration overrides bad song metadata and respects chapter bounds'
  player.queue=[{...track('chapter'),book:true,startTime:30,endTime:90,duration:60}];
  assert.equal(player.duration,60);
 });
+
+test('downloaded and online versions of one song are not duplicated by autoplay',async()=>{
+ const {player}=setup({related:async()=>[track('a'),track('b')]});
+ await player.playQueue([{...track('local:a'),kind:'local',sourceId:'a',downloaded:true}]);await tick();
+ assert.deepEqual(player.queue.map(t=>t.id),['local:a','b']);
+});
+test('duplicate ended events during discovery advance only once',async()=>{
+ const pending=deferred();const {player,audio}=setup({related:()=>pending.promise});
+ await player.playQueue([track('a')]);audio.dispatchEvent(new Event('ended'));audio.dispatchEvent(new Event('ended'));
+ pending.resolve([track('b'),track('c')]);await tick();await tick();assert.equal(player.current.id,'b');
+});
+test('late ended events after pause do not restart playback',async()=>{
+ const {player,audio}=setup();player.autoplay=false;await player.playQueue([track('a'),track('b')]);
+ await player.toggle();audio.dispatchEvent(new Event('ended'));await tick();assert.equal(player.current.id,'a');assert.equal(audio.paused,true);
+});

@@ -83,3 +83,9 @@ test('native duration updates reset between tracks and ignore old-source audio e
  assert.equal(audio.duration,180);assert.equal(changes,2);
  audio.removeAttribute('src');assert.ok(Number.isNaN(audio.duration));assert.equal(audio.currentTime,0);
 });
+
+test('delete download forwards the selected track and propagates native errors',async()=>{
+ const {window,calls,reply}=bridge();const track={id:'local:one',downloaded:true};
+ const deleted=window.musical.deleteDownload(track);assert.equal(calls[0].method,'delete-download');assert.equal(calls[0].args[0].id,track.id);reply(calls[0],track.id);assert.equal(await deleted,track.id);
+ const denied=window.musical.deleteDownload({id:'local:import'});window.timbreNativeReply(calls[1].id,{ok:false,error:'Only songs downloaded by Timbre can be deleted.'});await assert.rejects(denied,/Only songs downloaded/);
+});

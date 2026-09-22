@@ -172,6 +172,7 @@ class DesktopService : Service() {
         "local-tree" -> withContext(Dispatchers.IO) { storage.tree() }
         "reveal-file" -> { storage.share(args.getJSONObject(0));null }
         "download" -> download(args.getJSONObject(0))
+        "delete-download" -> storage.deleteDownload(args.getJSONObject(0))
         "cancel-download" -> { jobs[args.getString(0)]?.cancel();null }
         "save-audio" -> backgroundTask { storage.exportOne(args.getJSONObject(0),args.getString(1)) }
         "export-library" -> backgroundTask { storage.exportZip(args.getJSONArray(0),args.getString(1)) }
