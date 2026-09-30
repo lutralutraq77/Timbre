@@ -215,3 +215,38 @@ test('late ended events after pause do not restart playback',async()=>{
  const {player,audio}=setup();player.autoplay=false;await player.playQueue([track('a'),track('b')]);
  await player.toggle();audio.dispatchEvent(new Event('ended'));await tick();assert.equal(player.current.id,'a');assert.equal(audio.paused,true);
 });
+
+test('Android receives the prepared queue and adopts native transitions without reopening audio',async()=>{
+ const plans=[];const {player,audio}=setup();audio.setQueuePlan=plan=>plans.push(plan);player.autoplay=false;
+ await player.playQueue(['a','b','c'].map(track));
+ assert.deepEqual(plans.at(-1).tracks.map(entry=>entry.track.id),['b','c']);
+ assert.deepEqual(plans.at(-1).tracks.map(entry=>entry.index),[1,2]);
+ let plays=0;audio.play=async()=>{plays++;};audio.src='audio:b';audio.currentTime=0;audio.paused=false;
+ audio.nativeTransition={id:'b',index:1,nextIndex:2};audio.dispatchEvent(new Event('nativequeuechange'));
+ assert.equal(player.current.id,'b');assert.equal(player.intent,true);assert.equal(plays,0);
+ assert.deepEqual(plans.at(-1).tracks.map(entry=>entry.track.id),['c']);
+});
+test('native queue respects repeat, queue editing, sleep-at-end and audiobook boundaries',async()=>{
+ const plans=[];const {player,audio}=setup();audio.setQueuePlan=plan=>plans.push(plan);player.autoplay=false;
+ await player.playQueue(['a','b','c'].map(track));player.remove(1);
+ assert.deepEqual(plans.at(-1).tracks.map(entry=>entry.track.id),['c']);
+ player.repeat='one';player.syncNativeQueue();assert.equal(plans.at(-1).repeat,'one');assert.equal(plans.at(-1).tracks.length,0);
+ player.stopAtEnd=true;player.syncNativeQueue();assert.equal(plans.at(-1).repeat,'off');assert.equal(plans.at(-1).tracks.length,0);
+ player.stopAtEnd=false;player.repeat='all';await player.playAt(1);
+ assert.deepEqual(plans.at(-1).tracks.map(entry=>entry.track.id),['a']);assert.equal(plans.at(-1).repeat,'all');
+ await player.playQueue([track('a'),{id:'book',kind:'local',book:true,startTime:5,endTime:10},track('b')]);
+ assert.equal(plans.at(-1).tracks.length,0);assert.equal(plans.at(-1).repeat,'off');
+});
+test('native shuffle plan starts with the same song as manual skip and contains no duplicates',async()=>{
+ const plans=[];const {player,audio}=setup();audio.setQueuePlan=plan=>plans.push(plan);player.autoplay=false;player.shuffle=true;
+ await player.playQueue(['a','b','c','d'].map(track));const plan=plans.at(-1);
+ assert.equal(plan.tracks[0].index,player.nextIndex());assert.equal(new Set(plan.tracks.map(e=>e.index)).size,3);
+ player.syncNativeQueue();assert.deepEqual(plans.at(-1),plan);
+});
+test('native transition survives removal of an earlier queue row and resets stream recovery',async()=>{
+ const {player,audio}=setup();audio.setQueuePlan=()=>{};player.autoplay=false;
+ await player.playQueue(['a','b','c'].map(track),1);player.remove(0);player.recoveryAttempts=3;
+ audio.src='audio:c';audio.paused=false;audio.nativeTransition={id:'c',index:2,nextIndex:-1};
+ audio.dispatchEvent(new Event('nativequeuechange'));
+ assert.equal(player.current.id,'c');assert.equal(player.index,1);assert.equal(player.recoveryAttempts,0);
+});

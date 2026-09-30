@@ -31,16 +31,26 @@ api.related=track=>relatedSongs(track,{client:()=>discovery.client(),fetch:nativ
 for(const [name,event]of Object.entries({onUpdateStatus:'update-status',onDownloadProgress:'download-progress',onExportProgress:'export-progress'}))api[name]=subscribe(event);
 window.musical=api;
 class NativeAudio extends EventTarget{
- constructor(){super();this.state={paused:true,currentTime:0,duration:NaN,volume:1,error:null,src:''};subscribe('audio')(event=>{if(event.src!==undefined&&event.src!==this.src)return;const previous=this.duration;Object.assign(this.state,event.state);if(!(this.state.duration>0))this.state.duration=NaN;if(!Object.is(previous,this.duration))this.dispatchEvent(new Event('durationchange'));if(event.type)this.dispatchEvent(new Event(event.type));});}
+ constructor(){super();this.sourceEpoch=0;this.state={paused:true,currentTime:0,duration:NaN,volume:1,error:null,src:''};subscribe('audio')(event=>{
+  if(event.epoch!==undefined&&event.epoch!==this.sourceEpoch)return;
+  const transition=event.type==='queue-transition';
+  if(transition){this.state.src=event.src;this.queuePlanKey=null;this.nativeTransition={index:event.index,id:event.id,nextIndex:event.nextIndex};}
+  else if(event.src!==undefined&&event.src!==this.src)return;
+  const previous=this.duration;Object.assign(this.state,event.state);if(!(this.state.duration>0))this.state.duration=NaN;
+  if(transition)this.dispatchEvent(new Event('nativequeuechange'));
+  if(!Object.is(previous,this.duration))this.dispatchEvent(new Event('durationchange'));
+  if(event.type&&!transition)this.dispatchEvent(new Event(event.type));
+ });}
  getAttribute(name){return name==='src'?this.src:null;}
  get paused(){return this.state.paused;}get duration(){return this.state.duration;}get error(){return this.state.error;}get readyState(){return Number.isFinite(this.duration)?4:0;}
  get currentTime(){return this.state.currentTime;}set currentTime(value){this.state.currentTime=value;void call('audio-seek',value);}
  get volume(){return this.state.volume;}set volume(value){this.state.volume=value;void call('audio-volume',value);}
- get src(){return this.state.src;}set src(value){this.state.src=value;this.state.currentTime=0;this.state.duration=NaN;this.state.error=null;this.sourceJob=call('audio-source',value);}
+ get src(){return this.state.src;}set src(value){this.sourceEpoch++;this.queuePlanKey=null;this.state.src=value;this.state.currentTime=0;this.state.duration=NaN;this.state.error=null;this.sourceJob=call('audio-source',value,this.sourceEpoch);}
+ setQueuePlan(plan){const value={...plan,src:this.src,epoch:this.sourceEpoch},key=JSON.stringify(value);if(key===this.queuePlanKey)return;this.queuePlanKey=key;void call('audio-queue',value).catch(()=>{if(this.queuePlanKey===key)this.queuePlanKey=null;});}
  get muted(){return !!this.state.muted;}set muted(value){this.state.muted=value;void call('audio-volume',value?0:this.volume);}
  setSinkId(id){return call('audio-output',id);}
  async play(){await this.sourceJob;await call('audio-play');}pause(){void call('audio-pause');}
- removeAttribute(name){if(name==='src'){this.state.src='';this.state.currentTime=0;this.state.duration=NaN;this.state.paused=true;this.sourceJob=call('audio-clear');}}load(){}
+ removeAttribute(name){if(name==='src'){this.sourceEpoch++;this.queuePlanKey=null;this.state.src='';this.state.currentTime=0;this.state.duration=NaN;this.state.paused=true;this.sourceJob=call('audio-clear',this.sourceEpoch);}}load(){}
 }
 window.musicalAudio=new NativeAudio();
 subscribe('transport')(action=>{const app=window.timbre;if(!app)return;if(action==='next')void app.next();else if(action==='previous')void app.prev();else void app.toggle();});

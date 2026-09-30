@@ -3,12 +3,14 @@
   class Player {
     constructor({ audio, resolve, related, warm = null, changed = () => {}, report = () => {}, delay = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
       Object.assign(this, { audio, resolve, related, warm, changed, report, delay });
+      this.changed = () => { this.syncNativeQueue(); changed(); };
       this.recoveryAttempts = 0; this.restorePosition = null; this.stopAtEnd = false; this.continueQueue = true; this.positions = {}; this.chapterEnding = -1;
       this.queue = []; this.index = -1; this.generation = 0; this.loadVersion = 0;
       this.autoplay = true; this.repeat = 'off'; this.shuffle = false;
       this.loading = false; this.filling = null; this.attempted = new Set();
       this.visited = new Set(); this.intent = false; this.waitingAtEnd = false;
       this.planned = null; this.warmTarget = null; this.warmTask = null; this.buffering = false;
+      audio.addEventListener('nativequeuechange', () => this.adoptNativeTrack());
       audio.addEventListener('ended', () => { if(this.intent&&!this.loading)void this.next(true); });
       audio.addEventListener('timeupdate', () => {
         if (this.current?.endTime > 0 && audio.currentTime >= this.current.endTime && !this.loading && this.intent && this.chapterEnding !== this.loadVersion) { this.chapterEnding = this.loadVersion; audio.pause(); void this.next(true); }
@@ -28,6 +30,54 @@
       });
     }
     get current() { return this.queue[this.index] || null; }
+    // Android owns prepared music transitions, including while the WebView is suspended.
+    // Other audio implementations keep the existing HTMLAudio/JavaScript queue behavior.
+    syncNativeQueue() {
+      if (!this.audio.setQueuePlan || !this.current || this.loading || !this.audio.src) return;
+      const canContinue = !this.stopAtEnd && this.continueQueue && !this.current.book;
+      let indices = [];
+      if (canContinue && this.repeat !== 'one') {
+        if (this.shuffle) {
+          const next = this.nextIndex();
+          indices = this.queue.map((_, i) => i).filter(i => i !== this.index && !this.visited.has(this.queue[i].id));
+          if (!indices.length && this.repeat === 'all') indices = this.queue.map((_, i) => i).filter(i => i !== this.index);
+          // Keep the same next choice as the UI/manual skip, then shuffle the remainder once.
+          const rest = indices.filter(i => i !== next);
+          const key = `${this.generation}:${this.index}:${next}:${rest.join(',')}`;
+          if (this.nativeShuffleKey !== key) {
+            for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+            this.nativeShuffleKey = key; this.nativeShuffleOrder = rest;
+          }
+          indices = [...(next >= 0 ? [next] : []), ...this.nativeShuffleOrder];
+        } else {
+          indices = this.queue.map((_, i) => i).slice(this.index + 1);
+          if (this.repeat === 'all') indices.push(...this.queue.map((_, i) => i).slice(0, this.index));
+        }
+      }
+      // Chapter bounds remain controlled by the existing audiobook path.
+      const book = indices.findIndex(i => this.queue[i].book);
+      if (book >= 0) indices = indices.slice(0, book);
+      this.audio.setQueuePlan({
+        currentIndex: this.index,
+        tracks: indices.map(index => ({ index, track: this.queue[index] })),
+        repeat: canContinue && book < 0 ? this.repeat : 'off',
+      });
+    }
+    adoptNativeTrack() {
+      const transition = this.audio.nativeTransition;
+      if (!transition) return;
+      // A preceding row may have been removed while the native event was in flight.
+      const index = this.queue[transition.index]?.id === transition.id
+        ? transition.index : this.queue.findIndex(track => track.id === transition.id);
+      if (index < 0) return;
+      this.loadVersion++; this.index = index; this.recoveryAttempts = 0;
+      this.loading = false; this.waitingAtEnd = false; this.buffering = false;
+      this.intent = !this.audio.paused; this.visited.add(this.current.id);
+      this.planned = this.queue[transition.nextIndex]
+        ? { from: this.current, track: this.queue[transition.nextIndex], explicit: true } : null;
+      this.changed();
+      if (this.intent) { void this.fill(); void this.warmNext(); }
+    }
     get duration() {
       const track = this.current;
       if (!track) return 0;

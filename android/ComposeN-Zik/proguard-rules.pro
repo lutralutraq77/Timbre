@@ -60,6 +60,11 @@
 
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
 -keepattributes SourceFile,LineNumberTable
+
+# The WebView calls this bridge by its annotated method name, outside JVM references.
+-keepclassmembers class app.n_zik.android.timbre.desktop.DesktopService$Bridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
 -renamesourcefileattribute SourceFile
 
 

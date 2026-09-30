@@ -6,6 +6,9 @@ import shutil
 import sys
 
 metadata_path, output, version = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+label = sys.argv[4] if len(sys.argv) > 4 else "preview"
+if label not in {"preview", "optimized"}:
+    raise SystemExit("Expected preview or optimized artifact label")
 metadata = json.loads(metadata_path.read_text())
 expected = {"universal", "arm64-v8a", "armeabi-v7a", "x86_64"}
 artifacts = {}
@@ -21,6 +24,6 @@ if len(set(artifacts.values())) != len(artifacts):
     raise SystemExit("ABI outputs share a filename")
 for abi, source in artifacts.items():
     suffix = "" if abi == "universal" else f"-{abi}"
-    target = output / f"Timbre-{version}{suffix}-preview.apk"
+    target = output / f"Timbre-{version}{suffix}-{label}.apk"
     shutil.copyfile(source, target)
     print(f"Built {target} ({target.stat().st_size / 1_000_000:.1f} MB)")

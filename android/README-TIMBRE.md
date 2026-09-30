@@ -25,6 +25,23 @@ local desktop IPC cannot operate on Android; its settings and bridge actions are
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
 
+## 1.2.8 mainline
+
+Prepared music queues now live in ExoPlayer in the Android service. Natural song
+transitions no longer need the WebView to receive an `ended` event and issue a
+new play command. Queue edits, repeat, shuffle and sleep-at-end update the native
+queue; transition events update the interface without reopening the playing song.
+Autoplay recommendation discovery still uses the shared JavaScript client, so
+this does not guarantee an unlimited supply of new recommendations while Android
+suspends the interface. Audiobook chapter handling keeps its existing path.
+
+The build script now defaults to the non-debuggable `minified` variant with R8
+code optimization and resource shrinking. APK filenames use `optimized`.
+`TIMBRE_ANDROID_VARIANT=debug bash scripts/build-android.sh` retains the debug
+build for development. The existing signing identity is retained for upgrades;
+non-debuggable describes the APK, not a replacement signing key. No automatic
+APK updater is enabled. Install the new APK over the previous version.
+
 ## 1.2.5 preview
 
 Android Search stays on one screen with inline suggestions/recent queries and
@@ -74,7 +91,7 @@ bash scripts/build-android.sh
 ```
 
 The SDK needs API 37 and the build tools required by AGP. The script builds the
-APK and runs `app.n_zik.android.timbre.*` unit tests. It writes the APK under
+optimized APK and runs `app.n_zik.android.timbre.*` unit tests. It writes the APK under
 `dist/android/` and takes its version from `gradle/libs.versions.toml`.
 The unsuffixed APK is universal. `-arm64-v8a-` is for 64-bit ARM devices,
 `-armeabi-v7a-` is for 32-bit ARM Android, and `-x86_64-` is for x86-64 devices.
@@ -148,7 +165,7 @@ See `PROVENANCE.md` and `LICENSE` for upstream attribution and licensing.
 
 Retain repository history, known-good APKs and a private backup of the existing
 signing keystore. Updates must preserve the package and compatible signing identity.
-The current preview uses the local Android debug signing identity. Never publish
+The current build retains the historical local Android debug signing identity. Never publish
 its private key. Android updates are manual APK installs from the GitHub releases.
 
 Streaming depends on YouTube and the InnerTubeX resolver, including remote player

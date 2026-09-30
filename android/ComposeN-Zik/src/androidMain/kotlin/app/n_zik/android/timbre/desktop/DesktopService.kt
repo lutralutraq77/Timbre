@@ -37,6 +37,9 @@ class DesktopService : Service() {
     private var artworkJob: Job? = null
     private var playbackError: String? = null
     private var sourceVersion = 0
+    private var sourceEpoch = 0
+    private var queueRevision = 0
+    private class QueueEntry(val track: JSONObject, var index: Int)
     private var loaded = false
     private var current: JSONObject? = null
     private var started = false
@@ -69,8 +72,8 @@ class DesktopService : Service() {
         mediaSession.setCallback(object : android.media.session.MediaSession.Callback() {
             override fun onPlay() { transport("play") }
             override fun onPause() { transport("pause") }
-            override fun onSkipToNext() { event("transport","next") }
-            override fun onSkipToPrevious() { event("transport","previous") }
+            override fun onSkipToNext() { transport("next") }
+            override fun onSkipToPrevious() { transport("previous") }
             override fun onSeekTo(position: Long) { player.seekTo(DesktopMediaControls.seekPosition(current,position,player.duration));audio("timeupdate") }
         })
         mediaSession.setSessionActivity(DesktopMediaControls.openApp(this))
@@ -78,6 +81,17 @@ class DesktopService : Service() {
         player.setHandleAudioBecomingNoisy(true)
         player.setWakeMode(C.WAKE_MODE_LOCAL)
         player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+                val entry = item?.localConfiguration?.tag as? QueueEntry ?: return
+                val version = ++sourceVersion
+                current = entry.track; playbackError = null; loaded = player.duration > 0
+                artworkJob?.cancel(); artwork = null
+                DesktopMediaControls.metadata(mediaSession, current, null, player.duration)
+                loadArtwork(entry.track, version)
+                audio("queue-transition")
+                notification()
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> { DesktopMediaControls.metadata(mediaSession,current,artwork,player.duration);if (!loaded) { loaded = true; audio("loadedmetadata") }; audio("playing");notification() }
@@ -85,7 +99,10 @@ class DesktopService : Service() {
                     Player.STATE_ENDED -> audio("ended")
                 }
             }
-            override fun onPlayWhenReadyChanged(value: Boolean, reason: Int) { audio(if(value) "play" else "pause"); notification() }
+            override fun onPlayWhenReadyChanged(value: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) updateSleepTimer(true)
+                audio(if(value) "play" else "pause"); notification()
+            }
             override fun onPlayerError(error: PlaybackException) { audio("error", error.message ?: "Playback failed") }
         })
         scope.launch {
@@ -113,11 +130,11 @@ class DesktopService : Service() {
     }
     private fun reply(id: Int, value: JSONObject) { web.evaluateJavascript("window.timbreNativeReply($id,$value)",null) }
     fun event(name: String, value: Any) { scope.launch { web.evaluateJavascript("window.timbreNativeEvent?.(${JSONObject.quote(name)},${JSONArray().put(value).toString().let { it.substring(1,it.length-1) }})",null) } }
-    private fun updateSleepTimer(): Boolean {
+    private fun updateSleepTimer(mediaBoundary: Boolean = false): Boolean {
         val chapterEnd=current?.optDouble("endTime",0.0) ?: 0.0
-        val ended=player.playbackState==Player.STATE_ENDED || (chapterEnd>0&&player.currentPosition>=chapterEnd*1000)
+        val ended=mediaBoundary || player.playbackState==Player.STATE_ENDED || (chapterEnd>0&&player.currentPosition>=chapterEnd*1000)
         val expired=sleepTimer.advance(SystemClock.elapsedRealtime(),player.playWhenReady,ended)
-        if(expired)player.pause()
+        if(expired){player.pause();player.setPauseAtEndOfMediaItems(false)}
         val value=JSONObject().put("seconds",(sleepTimer.remainingMillis+999)/1000).put("atEnd",sleepTimer.atEnd).put("expired",expired)
         val key=value.toString();if(key!=lastSleepState){lastSleepState=key;event("sleep-timer",value)}
         return expired
@@ -128,13 +145,57 @@ class DesktopService : Service() {
         if(error!=null)playbackError=error
         val duration = if(player.duration>0) player.duration/1000.0 else 0.0
         DesktopMediaControls.playback(mediaSession,current,player.currentPosition,player.duration,player.playWhenReady,player.playbackState==Player.STATE_BUFFERING,player.playbackState==Player.STATE_ENDED,playbackError)
-        event("audio",JSONObject().put("src",player.currentMediaItem?.mediaId?.let { "timbre:$it" } ?: "").put("type",type).put("state",JSONObject().put("paused",!player.playWhenReady).put("currentTime",player.currentPosition/1000.0).put("duration",duration).put("error",playbackError?.let { JSONObject().put("message",it) } ?: JSONObject.NULL)))
+        val value = JSONObject().put("epoch",sourceEpoch).put("src",player.currentMediaItem?.mediaId?.let { "timbre:$it" } ?: "").put("type",type).put("state",JSONObject().put("paused",!player.playWhenReady || player.playbackState==Player.STATE_ENDED).put("currentTime",player.currentPosition/1000.0).put("duration",duration).put("error",playbackError?.let { JSONObject().put("message",it) } ?: JSONObject.NULL))
+        if(type=="queue-transition") {
+            val entry=player.currentMediaItem?.localConfiguration?.tag as? QueueEntry
+            val next=if(player.hasNextMediaItem())player.getMediaItemAt(player.nextMediaItemIndex).localConfiguration?.tag as? QueueEntry else null
+            value.put("index",entry?.index ?: -1).put("id",player.currentMediaItem?.mediaId).put("nextIndex",next?.index ?: -1)
+        }
+        event("audio",value)
+    }
+    private fun queueItem(track: JSONObject, index: Int): MediaItem = MediaItem.Builder()
+        .setMediaId(track.getString("id")).setCustomCacheKey(track.getString("id"))
+        .setUri(storage.playbackUri(track)).setTag(QueueEntry(track,index))
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(track.optString("title")).setArtist(track.optString("artist")).build())
+        .build()
+
+    private fun loadArtwork(track: JSONObject, version: Int) {
+        artworkJob=scope.launch {
+            val bitmap=withContext(Dispatchers.IO){storage.artwork(track)}
+            if(version==sourceVersion){artwork=bitmap;DesktopMediaControls.metadata(mediaSession,current,artwork,if(loaded)player.duration else 0);notification()}
+        }
+    }
+
+    private suspend fun prepareQueue(plan: JSONObject) {
+        val version=sourceVersion
+        val revision=++queueRevision
+        val src=plan.optString("src")
+        if(plan.optInt("epoch")!=sourceEpoch || src!="timbre:${player.currentMediaItem?.mediaId}")return
+        val entries=plan.getJSONArray("tracks")
+        val items=withContext(Dispatchers.IO){
+            (0 until entries.length()).map { i ->
+                val entry=entries.getJSONObject(i)
+                queueItem(entry.getJSONObject("track"),entry.getInt("index"))
+            }
+        }
+        if(version!=sourceVersion || revision!=queueRevision)return
+        (player.currentMediaItem?.localConfiguration?.tag as? QueueEntry)?.index=plan.getInt("currentIndex")
+        // Editing the tail keeps the current decoder and playback position intact.
+        if(player.currentMediaItemIndex>0)player.removeMediaItems(0,player.currentMediaItemIndex)
+        if(player.mediaItemCount>1)player.removeMediaItems(1,player.mediaItemCount)
+        player.addMediaItems(items)
+        player.repeatMode=when(plan.optString("repeat")) {
+            "one" -> Player.REPEAT_MODE_ONE
+            "all" -> Player.REPEAT_MODE_ALL
+            else -> Player.REPEAT_MODE_OFF
+        }
     }
     private suspend fun invoke(method: String, args: JSONArray): Any? { return when(method) {
         "book-artwork" -> withContext(Dispatchers.IO) { storage.cover(args.getJSONObject(0)) }
         "sleep-timer" -> {
             val value=args.getJSONObject(0)
             sleepTimer.configure(value.optLong("seconds",0),value.optBoolean("atEnd"),SystemClock.elapsedRealtime(),player.playWhenReady)
+            player.setPauseAtEndOfMediaItems(sleepTimer.atEnd)
             lastSleepState="";updateSleepTimer();null
         }
         "load" -> withContext(Dispatchers.IO) { storage.load() }
@@ -143,19 +204,18 @@ class DesktopService : Service() {
         "http-cancel" -> { storage.cancelHttp(args.getString(0)); null }
         "http" -> withContext(Dispatchers.IO) { storage.http(args.getString(0),args.getJSONObject(1),args.getString(2)) }
         "stream" -> { val track=args.getJSONObject(0); val id=track.getString("id");require(id.startsWith("local:")||id.matches(Regex("[\\w-]{11}")));tracks[id]=track;if(args.optBoolean(1))streamUrlCache.invalidate(id);"timbre:$id" }
-        "audio-source" -> { val version=++sourceVersion;val id=args.getString(0).removePrefix("timbre:"); val track=requireNotNull(tracks[id]); current=track; loaded=false;playbackError=null
+        "audio-source" -> { val version=++sourceVersion;sourceEpoch=args.optInt(1);val id=args.getString(0).removePrefix("timbre:"); val track=requireNotNull(tracks[id]); current=track; loaded=false;playbackError=null
             artworkJob?.cancel();artwork=null
             DesktopMediaControls.metadata(mediaSession,current,null,0);notification()
-            artworkJob=scope.launch {
-                val bitmap=withContext(Dispatchers.IO){storage.artwork(track)}
-                if(version==sourceVersion){artwork=bitmap;DesktopMediaControls.metadata(mediaSession,current,artwork,if(loaded)player.duration else 0);notification()}
-            }
-            val uri=withContext(Dispatchers.IO) { storage.playbackUri(track) }
+            loadArtwork(track,version)
+            val item=withContext(Dispatchers.IO) { queueItem(track,-1) }
             if(version!=sourceVersion)return null
-            player.setMediaItem(MediaItem.Builder().setMediaId(id).setCustomCacheKey(id).setUri(uri).setMediaMetadata(MediaMetadata.Builder().setTitle(track.optString("title")).setArtist(track.optString("artist")).build()).build());player.prepare();null }
+            player.repeatMode=Player.REPEAT_MODE_OFF
+            player.setMediaItem(item);player.prepare();null }
+        "audio-queue" -> { prepareQueue(args.getJSONObject(0));null }
         "audio-play" -> { player.play();foreground();null }
         "audio-pause" -> { player.pause();null }
-        "audio-clear" -> { sourceVersion++;loaded=false;playbackError=null;player.stop();player.clearMediaItems();null }
+        "audio-clear" -> { sourceVersion++;sourceEpoch=args.optInt(0);queueRevision++;loaded=false;playbackError=null;player.stop();player.clearMediaItems();null }
         "audio-seek" -> { player.seekTo((args.getDouble(0).coerceAtLeast(0.0)*1000).toLong());null }
         "audio-devices" -> {
             val devices=getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
@@ -222,7 +282,8 @@ class DesktopService : Service() {
         when(action) {
             "pause" -> player.pause()
             "play" -> if(!player.playWhenReady) { if(player.playbackState==Player.STATE_READY){player.play();foreground()}else event("transport","toggle") }
-            "next", "previous", "toggle" -> event("transport",action)
+            "next" -> if(player.hasNextMediaItem())player.seekToNextMediaItem() else event("transport",action)
+            "previous", "toggle" -> event("transport",action)
         }
     }
     private fun notification() { if(started||player.playWhenReady) { foreground();getSystemService(NotificationManager::class.java).notify(410,buildNotification()) } }

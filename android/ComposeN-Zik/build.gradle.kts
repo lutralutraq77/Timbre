@@ -173,7 +173,12 @@ android {
 
         create( "minified" ) {
             // App's properties
-            versionNameSuffix = libs.versions.nzikSuffixVersionMinified.get()
+            versionNameSuffix = "-optimized"
+            manifestPlaceholders += mapOf("appName" to APP_NAME)
+            // Keep the installed preview's signing identity so upgrades preserve user data.
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            buildConfigField("Boolean", "IS_AUTOUPDATE", "false")
             // Fallback for modules that don't have a 'minified' build type (like :discordrpc)
             matchingFallbacks += listOf("release")
 

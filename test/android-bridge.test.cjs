@@ -89,3 +89,16 @@ test('delete download forwards the selected track and propagates native errors',
  const deleted=window.musical.deleteDownload(track);assert.equal(calls[0].method,'delete-download');assert.equal(calls[0].args[0].id,track.id);reply(calls[0],track.id);assert.equal(await deleted,track.id);
  const denied=window.musical.deleteDownload({id:'local:import'});window.timbreNativeReply(calls[1].id,{ok:false,error:'Only songs downloaded by Timbre can be deleted.'});await assert.rejects(denied,/Only songs downloaded/);
 });
+
+test('native queue transitions update source without issuing audio-source and ignore old playback epochs',()=>{
+ const {window,calls}=bridge(),audio=window.musicalAudio;let transitions=0;
+ audio.addEventListener('nativequeuechange',()=>transitions++);audio.src='timbre:first';
+ const epoch=calls.at(-1).args[1];audio.setQueuePlan({currentIndex:0,tracks:[{index:1,track:{id:'second'}}],repeat:'off'});
+ assert.equal(calls.at(-1).method,'audio-queue');assert.equal(calls.at(-1).args[0].epoch,epoch);
+ const count=calls.length;
+ window.timbreNativeEvent('audio',{type:'queue-transition',epoch,src:'timbre:second',id:'second',index:1,nextIndex:2,state:{paused:false,duration:30,currentTime:0}});
+ assert.equal(audio.src,'timbre:second');assert.equal(audio.nativeTransition.index,1);assert.equal(transitions,1);assert.equal(calls.length,count);
+ audio.src='timbre:manual';
+ window.timbreNativeEvent('audio',{type:'queue-transition',epoch,src:'timbre:stale',id:'stale',index:2,state:{paused:false,duration:30,currentTime:0}});
+ assert.equal(audio.src,'timbre:manual');assert.equal(transitions,1);
+});

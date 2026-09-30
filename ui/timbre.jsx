@@ -68,6 +68,7 @@ class Timbre extends Reference{
   if(api.sleepTimer&&(previous.sleepMins!==this.state.sleepMins||previous.sleepChapter!==this.state.sleepChapter||this.state.sleepLeft>previous.sleepLeft))void api.sleepTimer({seconds:this.state.sleepLeft||0,atEnd:!!this.state.sleepChapter}).catch(e=>this.say(e.message));
   if(previous.shuffle!==this.state.shuffle){this.player.shuffle=this.state.shuffle;if(!this.player.planned?.explicit)this.player.planned=null;this.player.visited.clear();if(this.player.current)this.player.visited.add(this.player.current.id);void this.player.warmNext();}
   this.player.repeat=this.state.repeat;this.player.autoplay=this.state.autoplayOn!==false;
+  this.player.syncNativeQueue();
   if(previous.autoplayOn!==this.state.autoplayOn&&this.state.autoplayOn){this.player.attempted.clear();void this.player.fill();}
   if(previous.fav!==this.state.fav){const ids=Object.keys(this.state.fav).filter(id=>this.state.fav[id]);this.setState(s=>({pls:s.pls.map(p=>p.virtual?{...p,ids}:p)}));}
   if(previous.cssLive!==this.state.cssLive)this.styleEl().textContent=this.state.cssLive||'';
