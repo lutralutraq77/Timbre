@@ -178,7 +178,19 @@ The application is now named **Timbre**. Its interface is compiled from the supp
 `Timbre 2.dc.html`, retained unchanged as `ui/reference.html`. The compiler turns
 that template into bundled React code; no online design framework, icon CDN or
 runtime evaluation is required. `ui/timbre.jsx` connects its controls to the real
-player. Run `npm run build-ui` after editing UI sources. The dark and Paper themes,
+player. Run `npm run build-ui` after editing UI sources.
+
+**GNOME HIG layout (1.2.6+).** The window layout now follows the GNOME Human
+Interface Guidelines while keeping Timbre's Dark and Paper colours. The markup is
+`ui/shell.html` and the styles are `ui/hig.css`; `ui/reference.html` is kept as the
+original design and still supplies the component logic. `<x-slot call="name">`
+in the shell inserts a render method from `ui/timbre.jsx`. Desktop uses a split
+view: a sidebar with its own header bar and the main menu (☰, also F10), and a
+content header bar with a back button and the search entry. Imports, export,
+Preferences (Ctrl+,), keyboard shortcuts and Quit (Ctrl+Q) live in the main menu.
+Lists are boxed lists, on/off settings are switches, choices are toggle groups
+instead of drop-downs, and empty views are status pages. Phone-width layouts keep
+the geometry checked by `test/timbre-smoke.cjs`. The dark and Paper themes,
 sidebar/top navigation, narrow layout, album/artist/track views, settings panels,
 player and overlays retain the reference's styling and geometry. Library contents
 come from your own files and saved online tracks, rather than its demonstration

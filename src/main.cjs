@@ -110,13 +110,15 @@ async function importPaths(paths, bookMode = false) {
   }
   await persist(); return tracks;
 }
-async function folderFiles(directory, result = []) {
-  const entries = await fsp.readdir(directory, { withFileTypes: true });
+async function folderFiles(directory, result = [], depth = 0) {
+  let entries;
+  try { entries = await fsp.readdir(directory, { withFileTypes: true }); }
+  catch (error) { if (depth === 0) throw error; return result; }
   for (const entry of entries) {
     if (result.length >= 2000) break;
     if (entry.isSymbolicLink() || entry.name.startsWith('.')) continue;
     const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) await folderFiles(file, result);
+    if (entry.isDirectory()) await folderFiles(file, result, depth + 1);
     else if (extension.test(file)) result.push(file);
   }
   return result;
@@ -159,7 +161,8 @@ app.whenReady().then(async () => {
     for (const [id, file] of Object.entries(data.localFiles || {})) {
       if (id.startsWith('local:') && typeof file === 'string' && path.isAbsolute(file) && extension.test(file)) localFiles.set(id, file);
     }
-    saved = cleanState(data);
+    const { localFiles: _files, ...state } = data;
+    saved = cleanState(state);
   } catch (error) {
     if (error.code !== 'ENOENT') {
       await fsp.copyFile(statePath, `${statePath}.backup-${Date.now()}`).catch(() => {});
@@ -218,9 +221,14 @@ app.whenReady().then(async () => {
   handle('quit', () => { setImmediate(() => app.quit()); });
   handle('load', () => ({ ...saved, startupError }));
   handle('save', async state => { saved = cleanState(state); await persist(); });
-  handle('search', query => {
-    if (typeof query === 'string' && (/^https?:/i.test(query.trim()) || VIDEO_ID.test(query.trim()))) return backend.search(query);
-    return musicSearch.request('search', query);
+  handle('search', async query => {
+    const text = typeof query === 'string' ? query.trim() : '';
+    if (/^https?:/i.test(text)) return backend.search(query);
+    // Words such as "Tchaikovsky" also have 11 letters; only ID-like text goes straight to a lookup.
+    if (VIDEO_ID.test(text) && /[\d_-]|.[A-Z]/.test(text)) return backend.search(query);
+    const results = await musicSearch.request('search', query);
+    if (!results?.length && VIDEO_ID.test(text)) return backend.search(query).catch(() => results);
+    return results;
   });
   handle('suggest', query => musicSearch.request('suggest', query));
   handle('discover', query => discoverySearch.request('search', query));
@@ -261,7 +269,12 @@ app.whenReady().then(async () => {
   handle('cancel-download', id => { if (typeof id === 'string') downloads.get(id)?.abort(); });
   handle('related', async track => {
     const clean = cleanTrack(track); if (!clean) throw new Error('Invalid song.');
-    if (clean.kind === 'local') return saved.library;
+    if (clean.kind === 'local') {
+      // Continue through the music library after the seed, 50 songs at a time.
+      const music = saved.library.filter(t => !t.book && t.id !== clean.id);
+      const start = saved.library.filter(t => !t.book).findIndex(t => t.id === clean.id);
+      return [...music.slice(Math.max(0, start)), ...music.slice(0, Math.max(0, start))].slice(0, 50);
+    }
     return backend.related(clean);
   });
   handle('warm', async track => {

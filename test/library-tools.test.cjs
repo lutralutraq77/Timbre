@@ -16,3 +16,16 @@ test('overlapping offline cache requests reserve one slot before disk lookup',as
  const first=cache.store('dQw4w9WgXcQ');await cache.store('dQw4w9WgXcQ');await cache.store('pk9qhimEE-w');
  assert.equal(lookups,1);assert.equal(cache.jobs.size,1);cache.close();release(null);await first;assert.equal(cache.jobs.size,0);
 });
+test('cancelling an export during the final ZIP write settles and removes staging files',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'timbre-cancel-'));try{
+ const files=new Map(),tracks=[];for(let i=0;i<3;i++){const file=path.join(dir,`t${i}.mp3`);await fs.writeFile(file,Buffer.alloc(24*1024*1024,i));files.set('local:'+i,file);tracks.push({id:'local:'+i,title:'T'+i,artist:'A',album:'B'});}
+ const controller=new AbortController(),job=exportZip({tracks,files,destination:path.join(dir,'out.zip'),format:'Original',signal:controller.signal});
+ setTimeout(()=>controller.abort(),30);
+ const outcome=await Promise.race([job.then(()=>'resolved',()=>'rejected'),new Promise(resolve=>setTimeout(()=>resolve('hung'),5000))]);
+ assert.notEqual(outcome,'hung');assert.ok(!(await fs.readdir(dir)).some(n=>n.startsWith('.timbre-export-')));
+}finally{await fs.rm(dir,{recursive:true,force:true});}});
+test('export reports moved files instead of leaving them out of the ZIP',async()=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'timbre-missing-'));try{
+ const present=path.join(dir,'present.mp3');await fs.writeFile(present,'audio');
+ const tracks=[{id:'local:a',title:'Present',artist:'A',album:'B'},{id:'local:b',title:'Moved song',artist:'A',album:'B'}];
+ await assert.rejects(exportZip({tracks,files:new Map([['local:a',present],['local:b',path.join(dir,'gone.mp3')]]),destination:path.join(dir,'out.zip'),format:'Original'}),/Moved song/);
+ assert.deepEqual((await fs.readdir(dir)).sort(),['present.mp3']);
+}finally{await fs.rm(dir,{recursive:true,force:true});}});

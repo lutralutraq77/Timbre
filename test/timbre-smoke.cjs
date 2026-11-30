@@ -316,12 +316,12 @@ module.exports=async({win,root,dialog})=>{
   assert.equal(await ar("!!document.getElementById('search')"),false);
   await ar("timbre.setState({view:'music',musicTab:'Downloads'})");await sleep(50);
   const tabRects=[];
-  for(const label of ['Downloads','Albums','Tracks','Artists']){
+  for(const label of ['Downloads','Albums','Playlists','Artists']){
    await ar(`[...document.querySelectorAll('.music-section-tabs button')].find(b=>b.textContent===${JSON.stringify(label)}).click()`);await sleep(50);
    tabRects.push(await ar("(()=>{const r=document.querySelector('.music-section-tabs').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"));
   }
   for(const rect of tabRects)assert.deepEqual(rect,tabRects[0]);
-  console.log('PASS: Downloads/Albums/Tracks/Artists tab bar keeps identical position and dimensions');
+  console.log('PASS: Downloads/Albums/Playlists/Artists tab bar keeps identical position and dimensions');
   await ar("timbre.setState({view:'settings'})");await sleep(50);
   await fs.writeFile(path.join(root,'test-output/android-122-settings.png'),(await androidSettings.webContents.capturePage()).toPNG());
   androidSettings.showInactive();androidSettings.webContents.enableDeviceEmulation({screenPosition:'mobile',screenSize:{width:420,height:840},viewSize:{width:420,height:840},deviceScaleFactor:1,scale:1});await ar("timbre.setState({npOpen:false,sleepOpen:true})");await sleep(300);await fs.writeFile(path.join(root,'test-output/android-124-compact-timer.png'),(await androidSettings.webContents.capturePage({x:0,y:0,width:420,height:840})).toPNG());await ar("timbre.setState({npOpen:true,sleepOpen:false})");await sleep(100);await ar("document.querySelector('.now-playing-transport').scrollIntoView({block:'center'})");await sleep(300);

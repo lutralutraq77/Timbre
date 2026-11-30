@@ -43,23 +43,28 @@ async function exportZip({ tracks, files, destination, format, signal, progress 
   const seen=new Set();
   const chosen = tracks.filter(t=>{if(!files.has(t.id))return false;const key=format==='Original'?files.get(t.id):t.id;if(seen.has(key))return false;seen.add(key);return true;});
   if (!chosen.length) throw new Error('Download or import files before exporting them.');
+  // Resolve symlinks and find moved files first, so the archive never drops entries silently.
+  const sources = new Map(), missing = [];
+  for (const track of chosen) { try { sources.set(track.id, await fsp.realpath(files.get(track.id))); } catch { missing.push(track.title); } }
+  if (missing.length) throw new Error(`${missing.length === 1 ? 'A file' : missing.length + ' files'} could not be found, for example “${missing[0]}”. Import ${missing.length === 1 ? 'it' : 'them'} again or leave ${missing.length === 1 ? 'it' : 'them'} out.`);
   const stage = await fsp.mkdtemp(path.join(path.dirname(destination), '.timbre-export-'));
   const partial = path.join(stage,'export.zip');
   const { ZipArchive } = await import('archiver');
   const archive = new ZipArchive({ zlib:{level:0} });
   const output = fs.createWriteStream(partial,{flags:'wx',mode:0o600});
   const done = pipeline(archive,output,{signal}); done.catch(()=>{});
+  const warned = new Promise((_, reject) => archive.on('warning', reject)); warned.catch(()=>{});
   try {
     const names = new Set();
     for (let i=0;i<chosen.length;i++) {
-      signal?.throwIfAborted(); const track=chosen[i]; let file=files.get(track.id);
+      signal?.throwIfAborted(); const track=chosen[i]; let file=sources.get(track.id);
       const ext = format==='Original'?path.extname(file):format==='Opus 128'?'.opus':'.mp3';
       if (format!=='Original') { const converted=path.join(stage,`${i}${ext}`); await transcode(file,converted,format,signal,track); file=converted; }
       let name=`${safeName(track.artist)}/${safeName(track.album || 'Singles')}/${safeName(track.book&&format==='Original'&&track.endTime?track.album:track.title)}${ext}`;
       if(names.has(name)) name=name.slice(0,-ext.length)+` (${i+1})`+ext; names.add(name);
       archive.file(file,{name}); progress({received:i+1,total:chosen.length});
     }
-    await archive.finalize(); await done; signal?.throwIfAborted(); await fsp.rename(partial,destination);
+    await Promise.race([Promise.all([archive.finalize(), done]), warned]); signal?.throwIfAborted(); await fsp.rename(partial,destination);
     return destination;
   } finally { archive.abort(); output.destroy(); await done.catch(()=>{}); await fsp.rm(stage,{recursive:true,force:true}); }
 }

@@ -1,0 +1,696 @@
+<!-- Timbre window layout following the GNOME Human Interface Guidelines.
+     Compiled by scripts/build-ui.cjs into ui/template.js. Values come from
+     Reference.renderVals() (ui/reference.html) and Timbre.buildRenderVals()
+     (ui/timbre.jsx). <x-slot call="name" args="..."> inserts this.name(args). -->
+<div id="shell" data-theme="{{ theme }}" data-narrow="{{ narrowFlag }}" data-nav="{{ navModelFlag }}">
+  <div class="shell-body">
+
+    <sc-if value="{{ sideNav }}">
+      <aside class="sidebar" aria-label="Library">
+        <header class="headerbar sidebar-header">
+          <span class="headerbar-title">Timbre</span>
+          <x-slot call="renderMainMenuButton"></x-slot>
+        </header>
+        <nav class="sidebar-list">
+          <sc-for list="{{ browseItems }}" as="b">
+            <button class="sidebar-row" onClick="{{ b.go }}" aria-current="{{ b.current }}"><i class="{{ b.icon }}"></i><span>{{ b.label }}</span></button>
+          </sc-for>
+          <div class="sidebar-heading">
+            <span>Playlists</span>
+            <button class="btn flat icon small" onClick="{{ newPlaylist }}" title="New playlist" aria-label="New playlist"><i class="bi bi-plus-lg"></i></button>
+          </div>
+          <sc-for list="{{ playlistItems }}" as="pl">
+            <button class="sidebar-row" onClick="{{ pl.go }}" aria-current="{{ pl.current }}"><i class="{{ pl.icon }}"></i><span>{{ pl.name }}</span><span class="sidebar-count">{{ pl.n }}</span></button>
+          </sc-for>
+        </nav>
+      </aside>
+    </sc-if>
+
+    <div class="content-column">
+      <header class="headerbar content-header">
+        <div class="headerbar-start">
+          <sc-if value="{{ showBack }}"><button class="btn flat icon" onClick="{{ goBack }}" title="Back" aria-label="Back"><i class="bi bi-chevron-left"></i></button></sc-if>
+          <sc-if value="{{ topNav }}">
+            <nav class="toggle-group view-switcher" aria-label="Library">
+              <sc-for list="{{ browseTabs }}" as="t">
+                <button onClick="{{ t.go }}" aria-pressed="{{ t.on }}"><i class="{{ t.icon }}"></i><span>{{ t.label }}</span></button>
+              </sc-for>
+            </nav>
+          </sc-if>
+        </div>
+        <div class="headerbar-center">
+          <sc-if value="{{ showTopSearch }}">
+            <div class="search-entry">
+              <i class="bi bi-search"></i>
+              <input value="{{ q }}" onInput="{{ onSearch }}" onFocus="{{ onSearchFocus }}" ref="{{ searchRef }}" type="search" placeholder="Search music or paste a YouTube link" spellcheck="false">
+            </div>
+          </sc-if>
+          <sc-if value="{{ headerTitle }}"><span class="headerbar-title">{{ headerTitle }}</span></sc-if>
+        </div>
+        <div class="headerbar-end">
+          <sc-if value="{{ headerMenu }}"><x-slot call="renderMainMenuButton"></x-slot></sc-if>
+        </div>
+      </header>
+
+      <main class="view">
+
+        <sc-if value="{{ isMusic }}">
+          <section data-screen-label="Music" class="page wide-page">
+            <div class="page-toolbar">
+              <span class="dim-label">{{ musicSummary }}</span>
+              <sc-if value="{{ showSort }}">
+                <div class="toggle-group small" role="group" aria-label="Sort by">
+                  <sc-for list="{{ sorts }}" as="so">
+                    <button onClick="{{ so.go }}" aria-pressed="{{ so.on }}">{{ so.label }}</button>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+
+            <sc-if value="{{ showAlbums }}">
+              <div class="album-grid">
+                <sc-for list="{{ albums }}" as="a">
+                  <div class="album-card" onClick="{{ a.open }}" data-current="{{ a.current }}">
+                    <div class="cover">
+                      <sc-if value="{{ a.artwork }}"><img src="{{ a.artwork }}" alt=""/></sc-if>
+                      <sc-if value="{{ a.noArtwork }}"><i class="bi bi-music-note-beamed"></i></sc-if>
+                      <button class="btn circular suggested cover-action" onClick="{{ a.play }}" title="Play" aria-label="Play album"><i class="bi bi-play-fill"></i></button>
+                    </div>
+                    <div class="card-title">{{ a.title }}</div>
+                    <div class="card-subtitle">{{ a.artist }}{{ a.yearLabel }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ showPhonePlaylists }}">
+              <h2 class="group-title">Playlists</h2>
+              <div class="boxed-list">
+                <sc-for list="{{ playlistItems }}" as="pl">
+                  <button class="row activatable" onClick="{{ pl.go }}" data-touch="1"><i class="{{ pl.icon }} row-icon"></i><span class="row-text"><span class="row-title">{{ pl.name }}</span></span><i class="bi bi-chevron-right dim-label"></i></button>
+                </sc-for>
+                <button class="row activatable" onClick="{{ newPlaylist }}" data-touch="1"><i class="bi bi-plus-lg row-icon"></i><span class="row-text"><span class="row-title">New Playlist…</span></span></button>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ showTracks }}">
+              <div class="boxed-list track-list">
+                <sc-for list="{{ allTrackRows }}" as="r">
+                  <div class="row track-row activatable" onClick="{{ r.play }}" onContextMenu="{{ r.context }}" data-current="{{ r.current }}">
+                    <span class="track-num">{{ r.num }}</span>
+                    <span class="row-text"><span class="row-title">{{ r.title }}</span><span class="row-subtitle">{{ r.artist }}</span></span>
+                    <span class="track-album">{{ r.album }}</span>
+                    <span class="track-fmt">{{ r.fmt }}</span>
+                    <span class="track-dur">{{ r.dur }}</span>
+                    <button class="btn flat icon" onClick="{{ r.toggleMenu }}" title="More" aria-label="More" aria-expanded="{{ r.menuOpen }}"><i class="bi bi-three-dots"></i></button>
+                    <sc-if value="{{ r.menuOpen }}">
+                      <div class="popover menu row-menu" data-menu="1" role="menu">
+                        <sc-for list="{{ r.actions }}" as="ac">
+                          <button class="menu-item" role="menuitem" onClick="{{ ac.run }}"><i class="{{ ac.icon }}"></i><span>{{ ac.label }}</span></button>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+              </div>
+              <sc-if value="{{ tracksMore }}">
+                <div class="list-footer"><button class="btn" onClick="{{ showMoreTracks }}">{{ tracksMoreLabel }}</button></div>
+              </sc-if>
+            </sc-if>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ isAlbum }}">
+          <section data-screen-label="Album" class="page">
+            <div class="hero">
+              <div class="hero-cover">
+                <sc-if value="{{ album.artwork }}"><img src="{{ album.artwork }}" alt=""/></sc-if>
+                <sc-if value="{{ album.noArtwork }}"><i class="bi bi-music-note-beamed"></i></sc-if>
+              </div>
+              <div class="hero-text">
+                <h1 class="title-1">{{ album.title }}</h1>
+                <button class="link-button" onClick="{{ openArtistOfAlbum }}">{{ album.artist }}</button>
+                <div class="dim-label">{{ album.meta }}</div>
+                <div class="button-row">
+                  <button class="btn pill suggested" onClick="{{ album.play }}"><i class="bi bi-play-fill"></i>Play</button>
+                  <button class="btn pill" onClick="{{ album.shuffle }}"><i class="bi bi-shuffle"></i>Shuffle</button>
+                </div>
+              </div>
+            </div>
+            <div class="boxed-list track-list">
+              <sc-for list="{{ albumRows }}" as="r">
+                <div class="row track-row activatable" onClick="{{ r.play }}" onContextMenu="{{ r.context }}" data-current="{{ r.current }}">
+                  <span class="track-num">{{ r.num }}</span>
+                  <span class="row-text"><span class="row-title">{{ r.title }}</span></span>
+                  <span class="track-fmt">{{ r.fmt }}</span>
+                  <span class="track-dur">{{ r.dur }}</span>
+                  <button class="btn flat icon" onClick="{{ r.toggleMenu }}" title="More" aria-label="More" aria-expanded="{{ r.menuOpen }}"><i class="bi bi-three-dots"></i></button>
+                  <sc-if value="{{ r.menuOpen }}">
+                    <div class="popover menu row-menu" data-menu="1" role="menu">
+                      <sc-for list="{{ r.actions }}" as="ac">
+                        <button class="menu-item" role="menuitem" onClick="{{ ac.run }}"><i class="{{ ac.icon }}"></i><span>{{ ac.label }}</span></button>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ isPlaylist }}">
+          <section data-screen-label="Playlist" class="page">
+            <div class="page-heading">
+              <div>
+                <h1 class="title-2">{{ playlist.name }}</h1>
+                <div class="dim-label">{{ playlist.meta }}</div>
+              </div>
+              <div class="button-row">
+                <sc-if value="{{ playlist.hasRows }}"><button class="btn suggested" onClick="{{ playlist.play }}"><i class="bi bi-play-fill"></i>Play</button></sc-if>
+                <sc-if value="{{ playlist.notVirtual }}"><button class="btn destructive" onClick="{{ playlist.askRemove }}">Delete Playlist…</button></sc-if>
+              </div>
+            </div>
+            <sc-if value="{{ playlist.hasRows }}">
+              <div class="boxed-list track-list">
+                <sc-for list="{{ playlist.rows }}" as="r">
+                  <div class="row track-row activatable" onClick="{{ r.play }}" onContextMenu="{{ r.context }}" data-current="{{ r.current }}">
+                    <span class="track-num">{{ r.num }}</span>
+                    <span class="row-text"><span class="row-title">{{ r.title }}</span><span class="row-subtitle">{{ r.artist }}</span></span>
+                    <span class="track-dur">{{ r.dur }}</span>
+                    <button class="btn flat icon" onClick="{{ r.toggleMenu }}" title="More" aria-label="More" aria-expanded="{{ r.menuOpen }}"><i class="bi bi-three-dots"></i></button>
+                    <sc-if value="{{ r.menuOpen }}">
+                      <div class="popover menu row-menu" data-menu="1" role="menu">
+                        <sc-for list="{{ r.actions }}" as="ac">
+                          <button class="menu-item" role="menuitem" onClick="{{ ac.run }}"><i class="{{ ac.icon }}"></i><span>{{ ac.label }}</span></button>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{ playlist.empty }}">
+              <div class="status-page compact">
+                <i class="bi bi-music-note-list"></i>
+                <h2 class="title-2">{{ playlist.emptyTitle }}</h2>
+                <p>{{ playlist.emptyText }}</p>
+              </div>
+            </sc-if>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ isBooks }}">
+          <section data-screen-label="Audiobooks" class="page wide-page">
+            <sc-if value="{{ hasBooks }}">
+              <h1 class="title-2 page-title">Audiobooks</h1>
+              <sc-if value="{{ showContinue }}"><div class="boxed-list continue-card">
+                <div class="row">
+                  <div class="continue-cover">
+                    <sc-if value="{{ current.artwork }}"><img src="{{ current.artwork }}" alt=""/></sc-if>
+                    <sc-if value="{{ current.noArtwork }}"><i class="bi bi-book"></i></sc-if>
+                  </div>
+                  <div class="row-text">
+                    <span class="caption-heading">Continue Listening</span>
+                    <button class="link-button row-title" onClick="{{ current.open }}" data-touch="1">{{ current.title }}</button>
+                    <span class="row-subtitle">{{ current.byline }}</span>
+                    <div class="progress-line"><span class="level-bar"><span style="width:{{ current.pct }}%"></span></span><span class="dim-label numeric">{{ current.chapter }} · {{ current.left }}</span></div>
+                  </div>
+                  <button class="btn pill suggested" onClick="{{ current.resume }}"><i class="bi bi-play-fill"></i>{{ current.resumeLabel }}</button>
+                </div>
+              </div></sc-if>
+              <div class="book-grid">
+                <sc-for list="{{ bookCards }}" as="bc">
+                  <div class="book-card" onClick="{{ bc.open }}">
+                    <div class="cover book-cover">
+                      <sc-if value="{{ bc.artwork }}"><img src="{{ bc.artwork }}" alt=""/></sc-if>
+                      <sc-if value="{{ bc.noArtwork }}"><i class="bi bi-book"></i></sc-if>
+                    </div>
+                    <div class="card-title">{{ bc.title }}</div>
+                    <div class="card-subtitle">{{ bc.author }}</div>
+                    <span class="level-bar" data-done="{{ bc.done }}"><span style="width:{{ bc.pct }}%"></span></span>
+                    <div class="card-subtitle numeric">{{ bc.meta }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{ noBooks }}">
+              <div class="status-page">
+                <i class="bi bi-headphones"></i>
+                <h1 class="title-1">No Audiobooks</h1>
+                <p>Import M4B files or other audio to listen with chapters and saved positions.</p>
+                <button class="btn pill suggested" onClick="{{ current.open }}">Import Audiobooks…</button>
+              </div>
+            </sc-if>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ isBook }}">
+          <section data-screen-label="Audiobook" class="page">
+            <div class="hero">
+              <div class="hero-cover book-cover">
+                <sc-if value="{{ book.artwork }}"><img src="{{ book.artwork }}" alt=""/></sc-if>
+                <sc-if value="{{ book.noArtwork }}"><i class="bi bi-book"></i></sc-if>
+              </div>
+              <div class="hero-text">
+                <h1 class="title-1">{{ book.title }}</h1>
+                <div class="hero-subtitle">{{ book.author }}</div>
+                <div class="dim-label">{{ book.byline }}</div>
+                <sc-if value="{{ book.blurb }}"><p class="body-text">{{ book.blurb }}</p></sc-if>
+                <div class="progress-line"><span class="level-bar"><span style="width:{{ book.pct }}%"></span></span><span class="dim-label numeric">{{ book.left }}</span></div>
+                <div class="button-row"><button class="btn pill suggested" onClick="{{ book.resume }}"><i class="bi bi-play-fill"></i>{{ book.resumeLabel }}</button><x-slot call="renderBookArtworkButton"></x-slot></div>
+              </div>
+            </div>
+            <h2 class="group-title">Chapters</h2>
+            <div class="boxed-list track-list">
+              <sc-for list="{{ book.chapters }}" as="c">
+                <div class="row track-row activatable" onClick="{{ c.play }}" data-current="{{ c.current }}" data-past="{{ c.past }}">
+                  <span class="track-num">{{ c.n }}</span>
+                  <span class="row-text"><span class="row-title">{{ c.title }}</span></span>
+                  <span class="track-dur">{{ c.dur }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ isArtist }}">
+          <section data-screen-label="Artist" class="page">
+            <div class="hero">
+              <div class="hero-cover round">
+                <sc-if value="{{ artist.artwork }}"><img src="{{ artist.artwork }}" alt=""/></sc-if>
+                <sc-if value="{{ artist.noArtwork }}"><i class="bi bi-person"></i></sc-if>
+              </div>
+              <div class="hero-text">
+                <h1 class="title-1">{{ artist.name }}</h1>
+                <div class="dim-label">{{ artist.meta }}</div>
+                <sc-if value="{{ artist.bio }}"><p class="body-text">{{ artist.bio }}</p></sc-if>
+                <div class="button-row">
+                  <button class="btn pill suggested" onClick="{{ artist.play }}"><i class="bi bi-play-fill"></i>Play</button>
+                  <button class="btn pill" onClick="{{ artist.shuffle }}"><i class="bi bi-shuffle"></i>Shuffle</button>
+                  <x-slot call="renderArtistDetailsButton"></x-slot>
+                </div>
+              </div>
+            </div>
+            <sc-if value="{{ artist.hasAlbums }}">
+              <h2 class="group-title">Albums</h2>
+              <div class="album-grid">
+                <sc-for list="{{ artist.albums }}" as="aa">
+                  <div class="album-card" onClick="{{ aa.open }}">
+                    <div class="cover">
+                      <sc-if value="{{ aa.artwork }}"><img src="{{ aa.artwork }}" alt=""/></sc-if>
+                      <sc-if value="{{ aa.noArtwork }}"><i class="bi bi-music-note-beamed"></i></sc-if>
+                    </div>
+                    <div class="card-title">{{ aa.title }}</div>
+                    <div class="card-subtitle">{{ aa.meta }}</div>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <h2 class="group-title">Top Tracks</h2>
+            <div class="boxed-list track-list">
+              <sc-for list="{{ artistRows }}" as="r">
+                <div class="row track-row activatable" onClick="{{ r.play }}" onContextMenu="{{ r.context }}" data-current="{{ r.current }}">
+                  <span class="track-num">{{ r.num }}</span>
+                  <span class="row-text"><span class="row-title">{{ r.title }}</span><span class="row-subtitle">{{ r.album }}</span></span>
+                  <span class="track-dur">{{ r.dur }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ isLocal }}">
+          <section data-screen-label="Local files" class="page">
+            <div class="page-heading">
+              <div>
+                <h1 class="title-2">Local Files</h1>
+                <div class="dim-label numeric">{{ localCount }}</div>
+              </div>
+              <button class="btn suggested" onClick="{{ chooseFolder }}" data-touch="1">Add Folder…</button>
+            </div>
+            <p class="dim-label body-text">Files are played where they are. Adding a folder records where the files are; nothing is copied or moved.</p>
+            <sc-if value="{{ hasLocalFolders }}">
+              <div class="local-layout" style="grid-template-columns:{{ localCols }}">
+                <sc-if value="{{ wide }}">
+                  <nav class="boxed-list folder-list" aria-label="Folders">
+                    <sc-for list="{{ localFolders }}" as="n">
+                      <button class="row activatable" onClick="{{ n.go }}" aria-current="{{ n.current }}" title="{{ n.path }}"><i class="bi bi-folder row-icon"></i><span class="row-text"><span class="row-title">{{ n.label }}</span></span><span class="dim-label numeric">{{ n.n }}</span></button>
+                    </sc-for>
+                  </nav>
+                </sc-if>
+                <div class="local-files">
+                  <div class="dim-label local-path" title="{{ localPathLabel }}">{{ localPathLabel }}</div>
+                  <div class="boxed-list">
+                    <sc-for list="{{ localRows }}" as="r">
+                      <button class="row activatable" onClick="{{ r.open }}"><i class="{{ r.icon }} row-icon"></i><span class="row-text"><span class="row-title">{{ r.name }}</span></span><span class="track-fmt">{{ r.kind }}</span><span class="dim-label numeric local-size">{{ r.size }}</span></button>
+                    </sc-for>
+                  </div>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ noLocalFolders }}">
+              <div class="status-page compact">
+                <i class="bi bi-folder2-open"></i>
+                <h2 class="title-2">No Folders</h2>
+                <p>Add a music folder to browse its files here.</p>
+              </div>
+            </sc-if>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ isTrack }}">
+          <section data-screen-label="Track" class="page">
+            <h1 class="title-1">{{ tp.title }}</h1>
+            <div class="hero-subtitle">{{ tp.sub }}</div>
+            <div class="stat-grid">
+              <sc-for list="{{ tp.cards }}" as="c">
+                <div class="stat-card">
+                  <div class="caption-heading">{{ c.k }}</div>
+                  <div class="stat-value numeric">{{ c.v }}</div>
+                  <div class="dim-label">{{ c.sub }}</div>
+                </div>
+              </sc-for>
+            </div>
+            <h2 class="group-title">File</h2>
+            <div class="boxed-list">
+              <sc-for list="{{ tp.fields }}" as="fl">
+                <div class="row property-row"><span class="row-text"><span class="row-subtitle">{{ fl.k }}</span><span class="row-title mono">{{ fl.v }}</span></span></div>
+              </sc-for>
+            </div>
+          </section>
+        </sc-if>
+
+        <sc-if value="{{ isSettings }}">
+          <section data-screen-label="Settings" class="page prefs-page">
+            <h1 class="title-2 page-title">Preferences</h1>
+
+            <div class="pref-group">
+              <h2 id="settings-appearance" tabindex="-1" class="group-title">Appearance</h2>
+              <div class="boxed-list">
+                <div class="row">
+                  <span class="row-text"><span class="row-title">Style</span><span class="row-subtitle">Dark or Paper, independent of the system setting</span></span>
+                  <div class="toggle-group" role="group" aria-label="Style">
+                    <sc-for list="{{ themeChoices }}" as="tc">
+                      <button onClick="{{ tc.go }}" aria-pressed="{{ tc.on }}">{{ tc.label }}</button>
+                    </sc-for>
+                  </div>
+                </div>
+                <x-slot call="renderNavigationRow"></x-slot>
+                <div class="row stacked">
+                  <span class="row-text"><span class="row-title">Custom CSS</span><span class="row-subtitle">Applied to this window only and kept on this device</span></span>
+                  <textarea value="{{ cssDraft }}" onInput="{{ onCss }}" spellcheck="false" aria-label="Custom CSS" class="code-entry" placeholder="#shell { --color-accent: #7cc6a6; }"></textarea>
+                  <div class="button-row end">
+                    <button class="btn" onClick="{{ resetCss }}" data-touch="1">Reset</button>
+                    <button class="btn suggested" onClick="{{ applyCss }}" data-touch="1">Apply</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pref-group">
+              <h2 id="settings-sound" tabindex="-1" class="group-title">Playback</h2>
+              <div class="boxed-list">
+                <div class="row">
+                  <span class="row-text"><span class="row-title">Autoplay</span><span class="row-subtitle">{{ autoplayLabel }}</span></span>
+                  <button class="switch" role="switch" aria-checked="{{ autoplayOn }}" aria-label="Autoplay" onClick="{{ toggleAutoplay }}" data-switch="1"><span></span></button>
+                </div>
+              </div>
+              <div class="group-header">
+                <h3 class="group-title">Sound Output</h3>
+                <x-slot call="renderRefreshDevices"></x-slot>
+              </div>
+              <div class="boxed-list" role="radiogroup" aria-label="Sound output">
+                <sc-for list="{{ outputs }}" as="o">
+                  <button class="row activatable" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.go }}"><span class="row-text"><span class="row-title">{{ o.label }}</span></span><i class="bi bi-check-lg row-check"></i></button>
+                </sc-for>
+              </div>
+            </div>
+
+            <div class="pref-group">
+              <h2 id="settings-connections" tabindex="-1" class="group-title">Last.fm</h2>
+              <div class="boxed-list">
+                <div class="row">
+                  <i class="bi bi-broadcast row-icon" style="color:{{ lastfmIconFg }}"></i>
+                  <span class="row-text"><span class="row-title">Scrobbling</span><span class="row-subtitle">{{ lastfmState }}</span></span>
+                  <button class="btn {{ lastfmBtnClass }}" onClick="{{ toggleLastfm }}" data-touch="1">{{ lastfmBtn }}</button>
+                </div>
+              </div>
+            </div>
+
+            <sc-if value="{{ showDiscord }}">
+              <div class="pref-group">
+                <h2 id="settings-discord" tabindex="-1" class="group-title">Discord</h2>
+                <div class="boxed-list">
+                  <div class="row">
+                    <span class="row-text"><span class="row-title">Rich Presence</span><span class="row-subtitle">{{ discordState }}</span></span>
+                    <button class="switch" role="switch" aria-checked="{{ discordOn }}" aria-label="Discord rich presence" onClick="{{ toggleDiscord }}" data-switch="1"><span></span></button>
+                  </div>
+                  <div class="row">
+                    <span class="row-text"><span class="row-title">Keep Audiobooks Private</span><span class="row-subtitle">Shares a fixed text instead of the title</span></span>
+                    <button class="switch" role="switch" aria-checked="{{ discordHideOn }}" aria-label="Keep audiobooks private" onClick="{{ toggleDiscordHide }}" data-switch="1"><span></span></button>
+                  </div>
+                  <div class="row">
+                    <span class="row-text"><span class="row-subtitle">Shared now</span><span class="row-title mono">{{ discordPreview }}</span></span>
+                  </div>
+                  <x-slot call="renderDiscordAppRow"></x-slot>
+                </div>
+              </div>
+            </sc-if>
+
+            <div class="pref-group">
+              <h2 id="settings-storage" tabindex="-1" class="group-title">Storage</h2>
+              <div class="boxed-list">
+                <div class="row stacked">
+                  <div class="row-line">
+                    <span class="row-text"><span class="row-title">Offline Cache</span><span class="row-subtitle numeric">{{ cacheHeld }}</span></span>
+                    <x-slot call="renderClearCache"></x-slot>
+                  </div>
+                  <span class="level-bar"><span style="width:{{ cachePct }}%"></span></span>
+                  <div class="row-line">
+                    <input type="range" min="128" max="4096" step="128" value="{{ cacheMb }}" onInput="{{ setCacheMb }}" aria-label="Cache limit in megabytes" class="scale">
+                    <span class="numeric dim-label scale-value">{{ cacheMb }} MB</span>
+                  </div>
+                </div>
+                <x-slot call="renderSavedStorageRow"></x-slot>
+                <x-slot call="renderHistoryRow"></x-slot>
+              </div>
+            </div>
+
+            <x-slot call="renderUpdatesGroup"></x-slot>
+
+            <sc-if value="{{ showKeyboard }}">
+              <div class="pref-group">
+                <h2 id="settings-keyboard" tabindex="-1" class="group-title">Keyboard Shortcuts</h2>
+                <div class="boxed-list">
+                  <sc-for list="{{ shortcuts }}" as="k">
+                    <div class="row shortcut-row"><span class="row-text"><span class="row-title">{{ k.v }}</span></span><kbd>{{ k.k }}</kbd></div>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-if>
+            <p class="dim-label body-text prefs-note">{{ backgroundNote }}</p>
+          </section>
+        </sc-if>
+
+      </main>
+    </div>
+  </div>
+
+  <footer data-bar="1" class="player-bar">
+    <div class="player-track">
+      <x-slot call="renderFooterArt"></x-slot>
+      <button class="player-text" onClick="{{ openNp }}" title="Now playing" aria-label="Open now playing">
+        <span class="player-title">{{ nowTitle }}</span>
+        <span class="player-subtitle">{{ nowArtist }}</span>
+      </button>
+      <button class="btn flat icon" onClick="{{ toggleFav }}" title="Favourite" aria-label="Favourite" aria-pressed="{{ favOn }}" data-active="{{ favOn }}"><i class="{{ favIcon }}"></i></button>
+      <x-slot call="renderMobileSleep"></x-slot>
+    </div>
+
+    <div data-transport="1" class="player-transport">
+      <div class="transport-buttons">
+        <sc-if value="{{ wide }}">
+          <button class="btn flat icon" onClick="{{ toggleShuffle }}" title="Shuffle" aria-label="Shuffle" aria-pressed="{{ shuffleOn }}" data-active="{{ shuffleOn }}"><i class="bi bi-shuffle"></i></button>
+        </sc-if>
+        <button class="btn flat icon" onClick="{{ prev }}" title="Previous" aria-label="Previous"><i class="bi bi-skip-start-fill"></i></button>
+        <button class="btn circular suggested play-button" onClick="{{ toggle }}" title="Play/pause" aria-label="{{ playLabel }}"><i class="{{ playIcon }}"></i></button>
+        <button class="btn flat icon" onClick="{{ next }}" title="Next" aria-label="Next"><i class="bi bi-skip-end-fill"></i></button>
+        <sc-if value="{{ wide }}">
+          <button class="btn flat icon" onClick="{{ toggleRepeat }}" title="{{ repeatTitle }}" aria-label="{{ repeatTitle }}" aria-pressed="{{ repeatOn }}" data-active="{{ repeatOn }}"><i class="{{ repeatIcon }}"></i></button>
+        </sc-if>
+      </div>
+      <div class="seek-row">
+        <sc-if value="{{ wide }}"><span class="time numeric">{{ elapsedLabel }}</span></sc-if>
+        <div class="seek" onClick="{{ seek }}" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress }}">
+          <span class="seek-trough"></span>
+          <span class="seek-fill" style="width:{{ progress }}%"></span>
+          <span class="seek-knob" style="left:{{ progress }}%"></span>
+        </div>
+        <sc-if value="{{ wide }}"><span class="time numeric">{{ totalLabel }}</span></sc-if>
+      </div>
+    </div>
+
+    <sc-if value="{{ wide }}">
+      <div class="player-end">
+        <x-slot call="renderNowDownload" args="true"></x-slot>
+        <div class="popover-anchor">
+          <button data-menu="1" class="btn flat sleep-button" onClick="{{ toggleSleep }}" title="Sleep timer" aria-label="Sleep timer" aria-expanded="{{ sleepOpen }}" data-active="{{ sleepActive }}"><i class="bi bi-moon"></i><span class="numeric">{{ sleepLabel }}</span></button>
+          <sc-if value="{{ sleepOpen }}">
+            <div data-menu="1" class="popover menu up end" role="menu" aria-label="Sleep timer">
+              <sc-for list="{{ sleepOptions }}" as="so">
+                <button class="menu-item" role="menuitemradio" aria-checked="{{ so.on }}" onClick="{{ so.go }}"><span>{{ so.label }}</span><i class="bi bi-check-lg menu-check"></i></button>
+              </sc-for>
+              <sc-if value="{{ sleepCustomOn }}">
+                <form onSubmit="{{ setSleepCustom }}" class="menu-form">
+                  <input type="number" min="1" max="600" value="{{ sleepCustomVal }}" onInput="{{ onSleepCustom }}" aria-label="Minutes" class="entry numeric">
+                  <span class="dim-label">min</span>
+                  <button type="submit" class="btn suggested">Set</button>
+                </form>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+        <div class="volume">
+          <i class="{{ volIcon }} dim-label" aria-hidden="true"></i>
+          <input type="range" min="0" max="100" value="{{ volume }}" onInput="{{ setVol }}" onChange="{{ setVol }}" aria-label="Volume" class="scale" title="Volume {{ volume }}%">
+        </div>
+        <div class="popover-anchor">
+          <button data-menu="1" class="btn flat icon" onClick="{{ toggleQueue }}" title="Queue" aria-label="Queue" aria-expanded="{{ queueOpen }}" data-active="{{ queueOpen }}"><i class="bi bi-list-ul"></i></button>
+          <sc-if value="{{ queueOpen }}">
+            <div data-menu="1" class="popover up end queue-popover" aria-label="Up next">
+              <div class="popover-heading">{{ queueHeading }}</div>
+              <div class="queue-list">
+                <sc-for list="{{ queueRows }}" as="qr">
+                  <div class="queue-row" data-current="{{ qr.current }}">
+                    <button class="queue-play" onClick="{{ qr.play }}"><span class="row-title">{{ qr.title }}</span><span class="row-subtitle">{{ qr.artist }}</span></button>
+                    <span class="numeric dim-label">{{ qr.dur }}</span>
+                    <button class="btn flat icon small" onClick="{{ qr.remove }}" disabled="{{ qr.current }}" title="Remove from queue" aria-label="Remove {{ qr.title }} from queue"><i class="bi bi-x-lg"></i></button>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </sc-if>
+  </footer>
+
+  <sc-if value="{{ narrow }}">
+    <nav class="view-switcher-bar" aria-label="Library">
+      <sc-for list="{{ phoneTabs }}" as="p">
+        <button onClick="{{ p.go }}" aria-current="{{ p.current }}"><i class="{{ p.icon }}"></i><span>{{ p.label }}</span></button>
+      </sc-for>
+    </nav>
+  </sc-if>
+
+  <sc-if value="{{ npOpen }}">
+    <div class="now-playing-screen" data-menu="1" role="dialog" aria-label="Now playing">
+      <header class="headerbar">
+        <div class="headerbar-start"><button class="btn flat icon" onClick="{{ closeNp }}" title="Back to library" aria-label="Back to library"><i class="bi bi-chevron-down"></i></button></div>
+        <div class="headerbar-center"><span class="headerbar-title">Now Playing</span></div>
+        <div class="headerbar-end"><x-slot call="renderRetryButton"></x-slot></div>
+      </header>
+      <div class="now-playing-body" style="grid-template-columns:{{ npCols }}">
+        <x-slot call="renderNowArtwork"></x-slot>
+        <div class="now-playing-info">
+          <h2 class="now-title">{{ nowTitle }}</h2>
+          <div class="hero-subtitle">{{ nowArtist }}</div>
+          <div data-now-controls="1" class="now-controls">
+            <div class="seek large" onClick="{{ seek }}" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress }}">
+              <span class="seek-trough"></span>
+              <span class="seek-fill" style="width:{{ progress }}%"></span>
+              <span class="seek-knob" style="left:{{ progress }}%"></span>
+            </div>
+            <div class="now-times numeric"><span>{{ elapsedLabel }}</span><span>-{{ remainingLabel }}</span></div>
+            <div class="now-playing-transport">
+              <button class="btn flat circular" onClick="{{ prev }}" title="Previous" aria-label="Previous"><i class="bi bi-skip-start-fill"></i></button>
+              <button class="btn circular suggested play-button" onClick="{{ toggle }}" title="Play/pause" aria-label="{{ playLabel }}"><i class="{{ playIcon }}"></i></button>
+              <button class="btn flat circular" onClick="{{ next }}" title="Next" aria-label="Next"><i class="bi bi-skip-end-fill"></i></button>
+            </div>
+            <x-slot call="renderMobileSleep" args="true"></x-slot>
+            <x-slot call="renderNowDownload"></x-slot>
+            <x-slot call="renderNowQueue"></x-slot>
+          </div>
+          <sc-if value="{{ hasNowKv }}">
+            <div class="boxed-list file-details">
+              <button class="row activatable" onClick="{{ toggleFileInfo }}" aria-expanded="{{ fileInfoOpen }}"><span class="row-text"><span class="row-title">File Details</span></span><i class="{{ fileInfoIcon }} dim-label"></i></button>
+              <sc-if value="{{ fileInfoOpen }}">
+                <sc-for list="{{ nowKv }}" as="k">
+                  <div class="row property-row"><span class="row-text"><span class="row-subtitle">{{ k.k }}</span><span class="row-title mono">{{ k.v }}</span></span></div>
+                </sc-for>
+              </sc-if>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ plPickOpen }}">
+    <div class="dialog-backdrop" role="dialog" aria-modal="true" aria-label="Add to playlist" onClick="{{ closePlPick }}">
+      <div class="dialog" onClick="{{ stopClick }}">
+        <h2 class="dialog-title">Add to Playlist</h2>
+        <div class="boxed-list">
+          <sc-for list="{{ plPickRows }}" as="pp">
+            <button class="row activatable" onClick="{{ pp.go }}"><i class="bi bi-music-note-list row-icon"></i><span class="row-text"><span class="row-title">{{ pp.name }}</span></span><span class="dim-label numeric">{{ pp.n }}</span></button>
+          </sc-for>
+          <button class="row activatable" onClick="{{ createPlPick }}"><i class="bi bi-plus-lg row-icon"></i><span class="row-text"><span class="row-title">New Playlist…</span></span></button>
+        </div>
+        <div class="dialog-buttons"><button class="btn" onClick="{{ closePlPick }}">Cancel</button></div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ exportOpen }}">
+    <div data-menu="1" data-sheet-wrap="export" class="dialog-backdrop" role="dialog" aria-modal="true" aria-label="Export library">
+      <div data-sheet="export" class="dialog export-dialog">
+        <header class="headerbar dialog-header">
+          <div class="headerbar-start"><button class="btn" onClick="{{ closeExport }}" data-touch="1">Cancel</button></div>
+          <div class="headerbar-center"><span class="headerbar-title">Export Library</span></div>
+          <div class="headerbar-end"><button class="btn suggested" onClick="{{ createExport }}" disabled="{{ exportEmpty }}" data-touch="1">Export…</button></div>
+        </header>
+        <div class="dialog-content">
+          <p class="dim-label body-text">Everything you pick is packed into one .zip file. A large export takes a while to build.</p>
+          <div class="boxed-list">
+            <div class="row">
+              <span class="row-text"><span class="row-title">Include</span></span>
+              <div class="toggle-group" role="group" aria-label="Include">
+                <sc-for list="{{ exportModes }}" as="em"><button onClick="{{ em.go }}" aria-pressed="{{ em.on }}">{{ em.label }}</button></sc-for>
+              </div>
+            </div>
+            <div class="row">
+              <span class="row-text"><span class="row-title">Audio</span></span>
+              <div class="toggle-group" role="group" aria-label="Audio format">
+                <sc-for list="{{ exportFmts }}" as="ef"><button onClick="{{ ef.go }}" aria-pressed="{{ ef.on }}">{{ ef.label }}</button></sc-for>
+              </div>
+            </div>
+          </div>
+          <p class="dim-label group-description">{{ exportNote }}</p>
+          <sc-if value="{{ hasExportAlbums }}"><div class="group-header">
+            <h3 class="group-title">Music</h3>
+            <div class="button-row"><button class="btn flat small" onClick="{{ exportAllAlbums }}">All</button><button class="btn flat small" onClick="{{ exportNoAlbums }}">None</button></div>
+          </div>
+          <div class="boxed-list">
+            <sc-for list="{{ exportAlbumRows }}" as="er">
+              <button class="row activatable" onClick="{{ er.toggle }}" role="checkbox" aria-checked="{{ er.checked }}"><span class="check"><i class="bi bi-check-lg"></i></span><span class="row-text"><span class="row-title">{{ er.title }}</span><span class="row-subtitle">{{ er.sub }}</span></span><span class="dim-label numeric">{{ er.meta }}</span></button>
+            </sc-for>
+          </div></sc-if>
+          <sc-if value="{{ hasExportBooks }}"><div class="group-header">
+            <h3 class="group-title">Audiobooks</h3>
+            <div class="button-row"><button class="btn flat small" onClick="{{ exportAllBooks }}">All</button><button class="btn flat small" onClick="{{ exportNoBooks }}">None</button></div>
+          </div>
+          <div class="boxed-list">
+            <sc-for list="{{ exportBookRows }}" as="br">
+              <button class="row activatable" onClick="{{ br.toggle }}" role="checkbox" aria-checked="{{ br.checked }}"><span class="check"><i class="bi bi-check-lg"></i></span><span class="row-text"><span class="row-title">{{ br.title }}</span><span class="row-subtitle">{{ br.sub }}</span></span><span class="dim-label numeric">{{ br.meta }}</span></button>
+            </sc-for>
+          </div></sc-if>
+          <p class="dim-label export-summary">{{ exportSummary }}</p>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ toastOn }}">
+    <div data-menu="1" class="toast" role="status">{{ toastMsg }}</div>
+  </sc-if>
+</div>

@@ -13,6 +13,8 @@
       audio.addEventListener('nativequeuechange', () => this.adoptNativeTrack());
       audio.addEventListener('ended', () => { if(this.intent&&!this.loading)void this.next(true); });
       audio.addEventListener('timeupdate', () => {
+        // Leaving the end (repeat one, previous, seeking) arms the chapter boundary again.
+        if (this.current?.endTime > 0 && audio.currentTime < this.current.endTime - 0.25) this.chapterEnding = -1;
         if (this.current?.endTime > 0 && audio.currentTime >= this.current.endTime && !this.loading && this.intent && this.chapterEnding !== this.loadVersion) { this.chapterEnding = this.loadVersion; audio.pause(); void this.next(true); }
       });
       audio.addEventListener('loadedmetadata', () => this.changed());
@@ -163,6 +165,8 @@
       if (!this.audio.paused) { this.intent = false; this.audio.pause(); }
       else {
         if (this.audio.error) { await this.playAt(this.index, true); return; }
+        // A chapter paused at its end (sleep timer) continues with the next chapter, not the rest of the file.
+        if (this.current.endTime > 0 && this.audio.currentTime >= this.current.endTime - 0.05) { delete this.positions[this.current.id]; this.intent = true; await this.next(); return; }
         this.intent = true;
         try { await this.audio.play(); void this.fill(); void this.warmNext(); }
         catch (error) { this.intent = false; this.report(error.message); }
