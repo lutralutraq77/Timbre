@@ -10,6 +10,7 @@ const { promisify } = require('node:util');
 const { Backend, VIDEO_ID } = require('./backend.cjs');
 const { NzikTokens } = require('./nzik-tokens.cjs');
 const { AudioCache } = require('./audio-cache.cjs');
+const { liveResponse } = require('./live-stream.cjs');
 const { cleanArtistMetadata, safeArtistImage, MusicSearch } = require('./search.cjs');
 const { artwork,metadata, transcode, exportZip, OfflineCache, safeName } = require('./library-tools.cjs');
 const { Connections } = require('./connections.cjs');
@@ -190,6 +191,7 @@ app.whenReady().then(async () => {
       const entry = media.get(url.pathname.slice(1));
       if (!entry) return new Response(null, { status: 404 });
       if (entry.file) return await localResponse(request, entry.file);
+      if (entry.live) return liveResponse((...args) => fetch(...args), refresh => refresh ? backend.stream(entry.id, true) : entry, request);
       return await audioCache.respond(request, entry);
     } catch { return new Response('Audio is unavailable', { status: 502 }); }
   });
@@ -246,6 +248,7 @@ app.whenReady().then(async () => {
     try {
       cachedDownload = await openCachedDownload(await offlineCache.get(clean.id));
       const entry = cachedDownload?.entry || await backend.stream(clean.id); controller.signal.throwIfAborted();
+      if (entry.live) throw new Error('Live streams cannot be downloaded.');
       const name = clean.title.replace(/[\x00-\x1f/\\:*?"<>|]/g, '_').slice(0, 130);
       const result = await dialog.showSaveDialog(win, { title: 'Download song', buttonLabel: 'Download',
         defaultPath: path.join(app.getPath('music'), `${name}.${entry.extension}`),
@@ -282,7 +285,7 @@ app.whenReady().then(async () => {
     if (clean.kind === 'local') return true;
     if (warming.has(clean.id)) return warming.get(clean.id);
     if (warming.size >= 2 || backend.jobs.size >= 4) return false;
-    const job = backend.stream(clean.id).then(entry => audioCache.warm(entry))
+    const job = backend.stream(clean.id).then(entry => entry.live || audioCache.warm(entry))
       .catch(() => false).finally(() => warming.delete(clean.id));
     warming.set(clean.id, job); return job;
   });
@@ -338,7 +341,7 @@ app.whenReady().then(async () => {
     let stage;
     const job=(async()=>{
       let source=localFiles.get(clean.id),entry;
-      if(!source)entry=await backend.stream(clean.id);
+      if(!source){entry=await backend.stream(clean.id);if(entry.live)throw new Error('Live streams cannot be saved.');}
       const ext=format==='Original'?(source?path.extname(source).slice(1):entry.extension):format==='Opus 128'?'opus':'mp3';
       const result=await dialog.showSaveDialog(win,{title:'Save audio',defaultPath:path.join(app.getPath('downloads'),safeName(clean.title)+'.'+ext),filters:[{name:'Audio',extensions:[ext]}]});
       if(result.canceled)return null;

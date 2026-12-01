@@ -15,6 +15,7 @@ module.exports=async({win,root,dialog})=>{
  await click('Artists');await wait("document.querySelector('.artists-home .home-artist')!==null");
  await click('Music');await wait("timbre.state.musicTab==='Home'");
  await fs.writeFile(path.join(root,'test-output/timbre-music-home.png'),(await win.webContents.capturePage()).toPNG());
+ assert.deepEqual(await run("[...document.querySelectorAll('.music-section-tabs button')].map(b=>b.textContent)"),['Home','Downloads','Playlists','Tracks']);
  console.log('PASS: music home and dedicated artists navigation');
  await click('Tracks');await wait("document.querySelector('[data-screen-label=Music]')!==null");
  await click('More');await wait('timbre.state.rowMenu!==null');await click('Enqueue');assert.equal(await run('timbre.player.queue.length'),1);
@@ -298,7 +299,7 @@ module.exports=async({win,root,dialog})=>{
   assert.equal(await ar('timbre.state.online[0].title'),'failed fixture');
   await ar("timbre.openTrackMenu({clientX:400,clientY:830,preventDefault(){},stopPropagation(){}},timbre.state.online[0])");await sleep(50);
   assert.ok(await ar("document.querySelector('.track-context-menu').getBoundingClientRect().bottom<=innerHeight-7"));
-  assert.ok(await ar("document.querySelector('.track-context-menu').textContent.includes('Save to library')"));
+  assert.ok(await ar("!document.querySelector('.track-context-menu').textContent.includes('Save to library')"));
   await ar("timbre.closeTrackMenu();document.querySelector('.search-clear').click()");await sleep(350);
   assert.equal(await ar('timbre.state.online.length'),0);assert.equal(await ar('timbre.state.q'),'');assert.equal(await ar('document.activeElement.id'),'search');
   console.log('PASS: Android search keeps stable results, rejects stale responses, retries errors, preserves actions and clears cleanly');

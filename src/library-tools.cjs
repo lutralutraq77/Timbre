@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
 const { downloadTo } = require('./download.cjs');
 const { MetadataCache } = require('./metadata-cache.cjs');
+const { isLiveSegment } = require('./live-stream.cjs');
 const exec = promisify(execFile);
 const safeName = s => String(s || 'Untitled').replace(/[\x00-\x1f/\\:*?"<>|]/g, '_').replace(/^\.+/, '_').slice(0, 100);
 async function probeMetadata(file) {
@@ -74,9 +75,13 @@ class OfflineCache {
   filename(id){if(!/^[\w-]{11}$/.test(id))throw new Error('Invalid song');return path.join(this.directory,id+'.audio');}
   async entries(){return (await Promise.all((await fsp.readdir(this.directory)).filter(n=>/^[\w-]{11}\.audio$/.test(n)).map(async name=>{const file=path.join(this.directory,name),stat=await fsp.stat(file);return {file,size:stat.size,time:stat.mtimeMs};}))).sort((a,b)=>a.time-b.time);}
   async status(){const entries=await this.entries();return {bytes:entries.reduce((n,e)=>n+e.size,0),tracks:entries.length,limit:this.limit,working:this.jobs.size};}
-  async get(id){const file=this.filename(id);try{await fsp.access(file);const date=new Date();await fsp.utimes(file,date,date);return file;}catch{return null;}}
+  async get(id){const file=this.filename(id);try{
+    // Older versions cached five seconds of a live stream; drop that stub so the broadcast plays live.
+    const handle=await fsp.open(file);let head;try{const {buffer,bytesRead}=await handle.read(Buffer.alloc(4096),0,4096,0);head=buffer.subarray(0,bytesRead);}finally{await handle.close();}
+    if(isLiveSegment(head)){await fsp.unlink(file).catch(()=>{});return null;}
+    const date=new Date();await fsp.utimes(file,date,date);return file;}catch{return null;}}
   async trim(){const entries=await this.entries();let size=entries.reduce((n,e)=>n+e.size,0);for(const e of entries){if(size<=this.limit)break;await fsp.unlink(e.file);size-=e.size;}}
-  async store(id){if(this.closed||this.jobs.has(id)||this.jobs.size>=1)return;const controller=new AbortController();this.jobs.set(id,controller);try{if(await this.get(id))return;controller.signal.throwIfAborted();const entry=await this.resolve(id);controller.signal.throwIfAborted();if(this.closed)return;await downloadTo(fetch,{...entry,useRangeChunks:Number.isSafeInteger(Number(entry.contentLength))&&Number(entry.contentLength)>0,rangeChunkSizeBytes:256*1024},this.filename(id),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10*60*1000)]),progress:({received})=>{if(received>this.limit)controller.abort();}});await this.trim();}catch{}finally{this.jobs.delete(id);}}
+  async store(id){if(this.closed||this.jobs.has(id)||this.jobs.size>=1)return;const controller=new AbortController();this.jobs.set(id,controller);try{if(await this.get(id))return;controller.signal.throwIfAborted();const entry=await this.resolve(id);controller.signal.throwIfAborted();if(this.closed||entry.live)return;await downloadTo(fetch,{...entry,useRangeChunks:Number.isSafeInteger(Number(entry.contentLength))&&Number(entry.contentLength)>0,rangeChunkSizeBytes:256*1024},this.filename(id),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10*60*1000)]),progress:({received})=>{if(received>this.limit)controller.abort();}});await this.trim();}catch{}finally{this.jobs.delete(id);}}
   close(){this.closed=true;for(const c of this.jobs.values())c.abort();}
   async clear(){for(const c of this.jobs.values())c.abort();for(const e of await this.entries())await fsp.unlink(e.file);}
 }

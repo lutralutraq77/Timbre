@@ -175,6 +175,11 @@ test('chapter repeat and previous restart at the chapter start', async()=>{
  const {player,audio}=setup();player.autoplay=false;audio.duration=20;await player.playQueue([{id:'chapter',kind:'local',book:true,startTime:5,endTime:10}]);
  audio.currentTime=9;await player.previous();assert.equal(audio.currentTime,5);player.repeat='one';audio.currentTime=10;await player.next(true);assert.equal(audio.currentTime,5);
 });
+test('live streams are never seeked: Previous changes track and recovery restarts at the live edge', async()=>{
+ const {player,audio}=setup();player.autoplay=false;audio.duration=Infinity;await player.playQueue([track('a'),track('live')],1);
+ audio.currentTime=40;await player.recover();assert.equal(audio.currentTime,0);assert.equal(player.current.id,'live');
+ audio.currentTime=40;await player.previous();assert.equal(player.current.id,'a');
+});
 test('Play next inserts without interrupting playback, Enqueue appends',async()=>{
  const {player,audio}=setup();player.autoplay=false;await player.playQueue([track('a'),track('b')]);audio.currentTime=12;
  player.enqueue(track('c'));player.playNext(track('d'));

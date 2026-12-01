@@ -37,8 +37,10 @@ function youtubeId(value) {
     return VIDEO_ID.test(id || '') ? id : null;
   } catch { return null; }
 }
-function trackFrom(entry) {
-  if (!entry || !VIDEO_ID.test(entry.id || '') || entry.is_live || entry.duration === 0) return null;
+// Live broadcasts play as endless streams; autoplay keeps them out so a song never leads into one.
+function trackFrom(entry, allowLive = false) {
+  const live = entry?.is_live === true || entry?.live_status === 'is_live';
+  if (!entry || !VIDEO_ID.test(entry.id || '') || (live && !allowLive) || entry.duration === 0) return null;
   return { id: entry.id, title: String(entry.track || entry.title || 'Untitled').slice(0, 500),
     artist: String(entry.artist || entry.uploader || entry.channel || 'YouTube').slice(0, 300),
     duration: Number(entry.duration) || 0, kind: 'youtube',
@@ -87,7 +89,7 @@ class Backend {
     if (/^https?:/i.test(query.trim()) && !id) throw new Error('Paste a YouTube song link, or search by song or artist.');
     const data = await this.run(['--flat-playlist', '--dump-single-json', '--playlist-end', '25', '--',
       id ? `https://www.youtube.com/watch?v=${id}` : `ytsearch25:${query.trim()}`]);
-    return (data.entries || [data]).map(trackFrom).filter(Boolean);
+    return (data.entries || [data]).map(entry => trackFrom(entry, true)).filter(Boolean);
   }
   async related(track) {
     if (!VIDEO_ID.test(track.id)) throw new Error('Invalid song.');
@@ -97,7 +99,7 @@ class Backend {
     if (!this.pendingRelated.has(track.id)) {
       const job = this.run(['--flat-playlist', '--dump-single-json', '--playlist-end', '25', '--',
         `https://www.youtube.com/watch?v=${track.id}&list=RD${track.id}`]).then(data => {
-        const tracks = (data.entries || []).map(trackFrom).filter(Boolean);
+        const tracks = (data.entries || []).map(entry => trackFrom(entry)).filter(Boolean);
         if (!this.closed && tracks.length) {
           this.relatedCache.delete(track.id);
           this.relatedCache.set(track.id, { tracks, expires: Date.now() + 5 * 60 * 1000 });
@@ -140,7 +142,7 @@ class Backend {
     const expires = Math.min(Date.now() + 30 * 60 * 1000, Number(data.expires) || Infinity,
       serverExpiry > 0 ? serverExpiry - 60000 : Infinity);
     const extension = /webm|opus/.test(data.mimeType || '') ? 'webm' : 'm4a';
-    const stream = { ...data, url: url.href, headers: data.headers || {}, expires, extension };
+    const stream = { ...data, id, live: url.searchParams.get('live') === '1', url: url.href, headers: data.headers || {}, expires, extension };
     if (this.cache.size > 100) this.cache.delete(this.cache.keys().next().value);
     this.cache.set(id, stream); return stream;
   }

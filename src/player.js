@@ -116,7 +116,8 @@
           const restore = () => {
             if (version !== this.loadVersion) return;
             const duration = this.audio.duration;
-            this.audio.currentTime = Number.isFinite(duration) ? Math.min(initialPosition, Math.max(0, duration - 0.05)) : initialPosition;
+            // A live stream cannot seek; asking it to would wait forever.
+            if (duration !== Infinity) this.audio.currentTime = Number.isFinite(duration) ? Math.min(initialPosition, Math.max(0, duration - 0.05)) : initialPosition;
             this.restorePosition = null;
           };
           this.restorePosition = restore; this.audio.addEventListener('loadedmetadata', restore, { once: true });
@@ -221,7 +222,7 @@
       if (!this.current || (natural && this.waitingAtEnd)) return;
       if (natural && (this.stopAtEnd || !this.continueQueue)) { this.stopAtEnd = false; this.intent = false; this.audio.pause(); this.changed(); return; }
       if (natural && this.current.book) delete this.positions[this.current.id];
-      if (natural && this.repeat === 'one') {
+      if (natural && this.repeat === 'one' && this.audio.duration !== Infinity) {
         this.audio.currentTime = this.current.startTime || 0;
         if (this.intent) { try { await this.audio.play(); } catch (e) { this.report(e.message); } }
         return;
@@ -244,7 +245,7 @@
       else { this.intent = false; this.changed(); }
     }
     async previous() {
-      if (this.audio.currentTime - (this.current?.startTime || 0) > 3) { this.audio.currentTime = this.current?.startTime || 0; return; }
+      if (this.audio.duration !== Infinity && this.audio.currentTime - (this.current?.startTime || 0) > 3) { this.audio.currentTime = this.current?.startTime || 0; return; }
       if (this.index > 0) await this.playAt(this.index - 1);
     }
     async fill() {
