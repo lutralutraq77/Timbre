@@ -403,6 +403,10 @@ h2.group-title{margin-top:30px}
 .now-queue-remove{flex:none;width:40px;height:44px;border:0;background:none;color:var(--dim);border-radius:var(--radius-sm)}
 .now-queue-remove:hover{color:var(--color-text)}
 .now-queue-remove:disabled{opacity:.25;cursor:default}
+/* A phone on its side: keep the artwork centred beside the scrolling controls. */
+@media(min-width:780px) and (max-height:460px){
+ .now-playing-art{position:sticky;top:45px;align-self:start}
+}
 
 /* ---------- dialogs and toasts ---------- */
 .dialog-backdrop,.timbre-dialog{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:12px;background:rgba(0,0,0,.4);animation:fade .12s ease-out}
@@ -608,7 +612,7 @@ h2.group-title{margin-top:30px}
  header:has(.search-clear) input[type=search]{font-size:16px!important}
  header:has(.search-clear) .search-entry{height:40px!important}
  .now-playing-body{padding:12px 16px 48px;gap:24px;scrollbar-gutter:stable both-edges;grid-auto-rows:max-content;align-content:start}
- .now-playing-art{max-height:none;width:min(calc(100vw - 32px),48vh,420px);justify-self:center}
+ .now-playing-art{max-height:none;width:min(100%,48vh,420px);justify-self:center}
  .now-playing-info{max-width:none}
  .now-playing-transport{justify-content:center;gap:clamp(12px,5vw,28px)!important;width:100%;margin-top:24px!important}
  .now-playing-transport button{width:64px!important;height:64px!important;flex:none}
