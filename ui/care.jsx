@@ -85,9 +85,10 @@ export function SourceResults({app,api}){
   :found?.length>0&&<div className="boxed-list">{found.map(r=><button className="row activatable" key={r.id} disabled={busy||(!r.album&&!!task)} onClick={()=>open(r)}><i className={(r.album?'bi bi-collection':'bi bi-download')+' row-icon'}/><span className="row-text"><span className="row-title">{r.title}</span><span className="row-subtitle">{[r.artist,r.year||''].filter(Boolean).join(' · ')}</span></span>{r.album?<i className="bi bi-chevron-right dim-label"/>:<span className="track-dur">{r.duration?app.fmtTime(r.duration):''}</span>}</button>)}</div>}
  </section>;
 }
-// Drag a song by its handle, or use Move Up and Move Down in its menu.
+// Drag a song, or use Move up and Move down in its menu. Android keeps only the
+// menu, because a long press there already opens it.
 export function PlaylistRows({app,playlist,rows}){
- const [drag,setDrag]=React.useState(null),[over,setOver]=React.useState(null),fixed=playlist.virtual;
+ const [drag,setDrag]=React.useState(null),[over,setOver]=React.useState(null),fixed=playlist.virtual||window.musical?.platform==='android';
  const drop=e=>{e.preventDefault();if(drag!==null&&over!==null)app.moveInPlaylist(playlist.id,drag,over);setDrag(null);setOver(null);};
  return <div className="boxed-list track-list playlist-rows" onDragOver={e=>{if(drag!==null){e.preventDefault();e.dataTransfer.dropEffect='move';}}} onDrop={drop}>{rows.map((r,i)=><div key={r.position} className="row track-row activatable" data-song-press data-current={r.current} data-dragging={drag===i} data-drop={drag!==null&&over===i?'before':drag!==null&&over===rows.length&&i===rows.length-1?'after':undefined} draggable={!fixed} onDragStart={e=>{setDrag(i);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',r.title);}} onDragOver={e=>{if(drag===null)return;const box=e.currentTarget.getBoundingClientRect();setOver(e.clientY<box.top+box.height/2?i:i+1);}} onDragEnd={()=>{setDrag(null);setOver(null);}} onPointerDown={e=>app.songPress(e,r.track)} onClick={r.play} onContextMenu={r.context}>
   {!fixed&&<i className="bi bi-grip-vertical drag-handle" aria-hidden="true"/>}<span className="track-num">{i+1}</span><span className="row-text"><span className="row-title">{r.title}</span><span className="row-subtitle">{r.artist}</span></span><span className="track-dur">{r.dur}</span>
