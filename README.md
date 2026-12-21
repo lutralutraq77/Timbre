@@ -250,32 +250,6 @@ artwork and a scrollable queue beneath the progress/playback controls. Queue row
 show the current song and let you play or remove tracks. In narrow windows the heart and playback buttons share a row, with
 a centered, full-width seek bar below them.
 
-## Audical server
-
-Timbre can play the library of your own [Audical](https://github.com/lutralutraq77/Audical)
-server. Open **Music → Server** (or **Preferences → Audical Server**), enter the
-server's address, a pairing code and, if the server uses one, its access key. Create
-the code on the server; it works once, for five minutes:
-
-| Audical runs from | Command |
-| --- | --- |
-| The server archive | `./audical-server pair` |
-| Docker Compose | `docker compose run --rm audical pair` |
-| A source checkout | `python cli.py pair`, in the server's environment |
-
-
-- The song list is copied to this device and refreshed when Timbre starts or when you
-  press Refresh. Audio and covers are streamed and are not kept for offline use.
-- Server songs work in the queue, favourites, playlists and search. Favourites and
-  playlists made in Timbre stay in Timbre.
-- The connection is read-only: Timbre never changes files or settings on the server.
-  Audiobooks and saving server songs to this device are not supported yet.
-- The device token is stored in `audical.json` in the profile, readable only by you. Over
-  plain `http://` it crosses the network unencrypted, so use HTTPS or a VPN away from home.
-
-Songs are tied to the address used to connect. If the server's address changes, favourites
-and playlist entries made under the old address no longer play. Android is not included yet.
-
 ## Song tags
 
 Right-click a song saved on this computer, or open its **⋯** menu, and choose
