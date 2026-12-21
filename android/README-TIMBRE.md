@@ -25,6 +25,26 @@ local desktop IPC cannot operate on Android; its settings and bridge actions are
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
 
+## 1.0.0
+
+Version numbers restart at 1.0.0, and the app has a new signing key. Android cannot
+update an app across signing keys, so uninstall any earlier Timbre (1.1.x to 1.2.9)
+before installing. Uninstalling deletes its library, playlists and downloads.
+The internal version code keeps rising (17 here), and must rise in every release.
+
+This version has the redesigned shared interface. Music folder rescans, tag editing,
+duplicate and damage checks, and Internet Archive and SoundCloud search are desktop only.
+
+### Signing
+
+`scripts/build-android.sh` signs with the key described by
+`~/.timbre/signing.properties` (or the file named in `TIMBRE_SIGNING_PROPERTIES`):
+`storeFile` (relative to that file), `storePassword`, `keyAlias` and `keyPassword`.
+Keep both files backed up and out of the repository. Without them, installed copies
+can never be updated. Certificate SHA-256:
+`c768e210740244a23a21a7a51d4acb6a1b277338cd76f2625bd65dc9b502cdf0`.
+`TIMBRE_ANDROID_VARIANT=debug` builds do not need the key.
+
 ## 1.2.8 mainline
 
 Prepared music queues now live in ExoPlayer in the Android service. Natural song
