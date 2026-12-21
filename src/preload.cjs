@@ -17,6 +17,17 @@ contextBridge.exposeInMainWorld('musical', {
   cacheStatus:()=>call('cache-status'),cacheLimit:mb=>call('cache-limit',mb),cacheClear:()=>call('cache-clear'),cacheTrack:track=>call('cache-track',track),
   details:track=>call('file-details',track),reveal:track=>call('reveal-file',track),localTree:()=>call('local-tree'),
   connections:()=>call('connections-state'),lastfmConnect:(key,secret)=>call('lastfm-connect',key,secret),lastfmFinish:()=>call('lastfm-finish'),lastfmDisconnect:()=>call('lastfm-disconnect'),discordConnect:id=>call('discord-connect',id||''),discordDisconnect:()=>call('discord-disconnect'),presence:data=>call('presence',data),
+  tagSearch: (track, query) => call('tag-search', track, query), tagDetails: id => call('tag-details', id), tagWrite: (track, values) => call('tag-write', track, values),
+  folders: () => call('folders'), removeFolder: folder => call('folder-remove', folder), scanFolders: (quiet = false) => call('folders-scan', quiet === true),
+  forgetSongs: ids => call('songs-forget', ids), trashSong: track => call('song-trash', track),
+  findDuplicates: () => call('duplicates'), checkFiles: () => call('check-files'), repair: (track, kind, format) => call('repair', track, kind, format),
+  sourceSearch: (provider, query) => call('source-search', provider, query), sourceSongs: id => call('source-songs', id), sourceSave: (provider, id, names) => call('source-save', provider, id, names),
+  cancelTask: () => call('task-cancel'),
+  onTask: listener => {
+    const handler = (_event, data) => listener(data);
+    ipcRenderer.on('task-progress', handler);
+    return () => ipcRenderer.removeListener('task-progress', handler);
+  },
   exportLibrary:(ids,format)=>call('export-library',ids,format),cancelExport:()=>call('cancel-export'),saveAudio:(track,format)=>call('save-audio',track,format),
   onConnections:listener=>{const handler=(_event,data)=>listener(data);ipcRenderer.on('connections-state',handler);return()=>ipcRenderer.removeListener('connections-state',handler);},
   onExportProgress:listener=>{const handler=(_event,data)=>listener(data);ipcRenderer.on('export-progress',handler);return()=>ipcRenderer.removeListener('export-progress',handler);},

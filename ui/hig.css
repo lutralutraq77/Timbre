@@ -626,3 +626,42 @@ h2.group-title{margin-top:30px}
  #shell[data-narrow="1"] footer[data-bar]>div:first-child>.player-art{width:36px!important;height:36px!important}
 }
 [data-song-press=true]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.dialog-error{color:var(--color-text);font-weight:600}
+/* Tag editor */
+.tag-dialog form{max-width:520px;width:100%;max-height:calc(100vh - 48px);overflow-y:auto}
+.tag-search{display:flex;flex:none;gap:8px}
+.tag-search input{flex:1;min-width:0}
+.tag-matches{display:flex;flex-direction:column;flex:none;max-height:220px;overflow-y:auto;margin:10px 0;border-radius:var(--radius-md);background:var(--btn-bg)}
+.timbre-dialog .tag-matches button{display:flex;flex:none;align-items:center;gap:12px;min-height:48px;padding:6px 12px;border:0;border-radius:var(--radius-md);background:transparent;color:var(--color-text);text-align:left}
+.timbre-dialog .tag-matches button:hover{background:var(--hover)}
+.timbre-dialog .tag-matches button[aria-checked=true]{background:var(--color-accent-800)}
+.tag-matches button>span:first-child{flex:1;min-width:0;display:flex;flex-direction:column}
+.tag-matches strong,.tag-matches small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag-matches small,.tag-length,.timbre-dialog .tag-hint{color:var(--dim);font-size:12px;font-weight:400}
+.tag-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* Library care, other sources and playlist order */
+.timbre-dialog>form.wide{width:min(620px,100%)}
+.care-body{min-height:0;overflow-y:auto}
+.care-body h3{margin:0 0 8px;font-size:14px}
+.care-list{margin:0 0 16px;border-radius:var(--radius-md);background:var(--btn-bg)}
+.care-row{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px}
+.care-row+.care-row{border-top:1px solid var(--color-divider)}
+.care-row dt{flex:1;min-width:0;overflow-wrap:anywhere}
+.care-row dd{margin:0;color:var(--dim);font-variant-numeric:tabular-nums}
+.care-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.care-text strong,.care-text small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.care-text small{color:var(--dim);font-size:12px}
+.care-text em{margin-left:8px;color:var(--accent-text);font-size:12px;font-style:normal;font-weight:600}
+.care-row>button{flex:none;min-height:32px;padding:0 12px;border:0;border-radius:var(--radius-sm);background:var(--btn-bg);color:var(--color-text);font-weight:600}
+.care-row>button:hover{background:var(--btn-hover)}
+.timbre-dialog .actions>button.primary{background:var(--color-accent);color:#fff}
+.care-options{max-height:none}
+.care-options small{white-space:normal}
+.care-format{display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:13px}
+.source-picker{margin:12px 0}
+.source-item{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.source-results .row{width:100%}
+.drag-handle{flex:none;color:var(--dim);cursor:grab}
+.playlist-rows .track-row[data-dragging=true]{opacity:.45}
+.playlist-rows .track-row[data-drop=before]{box-shadow:inset 0 2px 0 var(--color-accent)}
+.playlist-rows .track-row[data-drop=after]{box-shadow:inset 0 -2px 0 var(--color-accent)}

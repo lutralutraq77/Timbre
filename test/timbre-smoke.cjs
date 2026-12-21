@@ -55,7 +55,8 @@ module.exports=async({win,root,dialog})=>{
  console.log('PASS: Quick picks and search suggestions append to queue without replacing current playback');
  await run("document.querySelector('.home-quick').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:400,clientY:250}))");
  await wait("document.querySelector('.track-context-menu')!==null");
- assert.equal(await run("[...document.querySelectorAll('.track-context-menu [role=menuitem]')].filter(b=>b.getBoundingClientRect().height).length"),4);
+ assert.equal(await run("[...document.querySelectorAll('.track-context-menu [role=menuitem]')].filter(b=>b.getBoundingClientRect().height).length"),5);
+ assert.equal(await run("[...document.querySelectorAll('.track-context-menu [role=menuitem]')].filter(b=>b.textContent==='Edit tags…').length"),1);
  await fs.writeFile(path.join(root,'test-output/queue-context-menu.png'),(await win.webContents.capturePage()).toPNG());
  const menuId=await run('timbre.state.trackMenu.track.id');
  await run("document.querySelector('.track-context-menu .bi-skip-end').parentElement.click()");

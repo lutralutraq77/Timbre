@@ -13,7 +13,8 @@ const safeName = s => String(s || 'Untitled').replace(/[\x00-\x1f/\\:*?"<>|]/g, 
 async function probeMetadata(file) {
     const { stdout } = await exec('/usr/bin/ffprobe', ['-v','quiet','-show_format','-show_streams','-show_chapters','-of','json',file], { timeout:15000,maxBuffer:4*1024*1024 });
     const data = JSON.parse(stdout), format = data.format || {}, audio = (data.streams || []).find(s=>s.codec_type==='audio') || {};
-    const tags = Object.fromEntries(Object.entries(format.tags || {}).map(([k,v])=>[k.toLowerCase(),v]));
+    // Ogg and Opus files keep their tags on the audio stream.
+    const tags = Object.fromEntries(Object.entries({ ...audio.tags, ...format.tags }).map(([k,v])=>[k.toLowerCase(),v]));
     return { hasArtwork:(data.streams||[]).some(stream=>stream.disposition?.attached_pic===1),title: tags.title, artist: tags.artist || tags.author, album: tags.album, year: Number(String(tags.date || '').slice(0,4)) || 0,
       trackNumber: parseInt(tags.track) || 0, duration:Number(format.duration)||0, format:path.extname(file).slice(1).toUpperCase(), size:Number(format.size)||0,
       bitrate:Number(format.bit_rate)||0,sampleRate:Number(audio.sample_rate)||0, channels:audio.channels||0,
