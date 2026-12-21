@@ -1,6 +1,7 @@
 import React from 'react';
 import {createSongPress} from '../src/song-press.cjs';
 import {MusicHome,ArtistsHome,Artwork} from './home';
+import {ServerLibrary,matching} from './server';
 import {createRoot} from 'react-dom/client';
 import {Reference} from './reference';
 import {renderTemplate} from './template';
@@ -10,7 +11,7 @@ const audio=window.musicalAudio||document.getElementById('audio');
 const mb=n=>(n/1048576).toFixed(1)+' MB';
 class Timbre extends Reference{
  constructor(props){super(props);this.emptyTrack=emptyTrack;this.emptyAlbum=emptyAlbum;this.emptyArtist=emptyArtist;this.emptyBook=emptyBook;
-  this.state={...this.state,pls:[{id:'favourites',name:'Favourites',virtual:true,ids:[]}],fav:{},library:[],online:[],q:'',volume:70,connections:{},jobs:{},tree:[],devices:[],suggestions:[],history:[],selected:-1,cacheMb:512,cache:{bytes:0,tracks:0},positions:{},playCounts:{},discordHideBooks:true,view:'music',musicTab:'Home',homeFeed:[],homeMood:'All',homeLoading:false,homeError:'',dialog:null,artistMetadata:{},navModel:'Sidebar'};
+  this.state={...this.state,pls:[{id:'favourites',name:'Favourites',virtual:true,ids:[]}],fav:{},library:[],online:[],q:'',volume:70,connections:{},jobs:{},tree:[],devices:[],suggestions:[],history:[],selected:-1,cacheMb:512,cache:{bytes:0,tracks:0},positions:{},playCounts:{},discordHideBooks:true,view:'music',musicTab:'Home',server:{connected:false},serverTracks:[],homeFeed:[],homeMood:'All',homeLoading:false,homeError:'',dialog:null,artistMetadata:{},navModel:'Sidebar'};
   this.songHold=createSongPress((event,track)=>this.openTrackMenu(event,track));
   this.downloading=new Set();this.searchCache=new Map();this.resultCache=new Map();this.artistAttempts=new Map();this.artistMetadataJobs=new Set();this.albumAttempts=new Set();this.queryVersion=0;this.ready=false;this.audio=audio;
   this.player=new window.MusicalPlayer({audio,resolve:(track,refresh)=>api.stream(track,refresh),related:track=>api.related(track),warm:track=>api.warm(track),changed:()=>this.playerChanged(),report:msg=>msg&&this.say(msg)});
@@ -31,6 +32,7 @@ class Timbre extends Reference{
   this.beforeUnload=()=>{if(this.ready)void api.save(this.snapshot());};window.addEventListener('beforeunload',this.beforeUnload);
   this.removeSleepTimer=api.onSleepTimer?.(timer=>{if(timer.expired){this.pause();this.say('Sleep timer — paused');}this.setState({sleepLeft:timer.seconds,sleepChapter:timer.atEnd,...(!timer.seconds&&!timer.atEnd?{sleepMins:0}:{})});});
   this.removeConnections=api.onConnections?.(connections=>this.setState({connections}));
+  this.removeAudical=api.onAudical?.(server=>this.serverChanged(server));
   this.removeUpdate=api.onUpdateStatus(update=>this.setState({update}));
   this.removeDownload=api.onDownloadProgress(p=>this.setState(s=>({jobs:{...s.jobs,[p.id]:{...(s.jobs[p.id]||{}),label:p.complete?'Adding to library…':`Downloading ${p.total?Math.round(p.received/p.total*100)+'%':mb(p.received)}`}}})));
   this.removeExport=api.onExportProgress(p=>this.setState({exportBusy:`Exporting ${p.received}/${p.total} files…`}));
@@ -42,6 +44,7 @@ class Timbre extends Reference{
    this.ready=true;this.styleEl().textContent=prefs.cssLive||'';this.playerChanged();if(this.player.current)void this.player.warmCurrent();
    if(prefs.outputId&&audio.setSinkId)try{await audio.setSinkId(prefs.outputId);}catch{this.say('Saved audio output is unavailable; using system default.');}
    if(saved.startupError)this.say(saved.startupError);
+   if(api.audicalState)void api.audicalState().then(server=>this.serverChanged(server)).catch(()=>{});
    await this.refreshAux();void this.loadHome();
   }catch(error){this.say(error.message);}
   this.tick=setInterval(()=>this.tickPlayback(),1000);
@@ -140,6 +143,21 @@ class Timbre extends Reference{
   }catch(error){this.say(error.message);}finally{this.deletingDownload=false;this.setState({deleteBusy:false});}
  }
  async connect(kind,data){try{if(kind==='lastfm'){await api.lastfmConnect(data.key,data.secret);this.say('Approve Timbre in your browser, then finish the connection.');}else{this.setState({connections:{...this.state.connections,discordOn:true,discordStatus:'Connecting…'}});await api.discordConnect(data.id);}this.setState({dialog:null});await this.refreshAux();}catch(e){this.say(e.message);}}
+ openServerDialog(){this.setState({dialog:{kind:'audical',title:'Connect to Audical'}});}
+ // The song list is only fetched again when a sync has actually finished.
+ async serverChanged(server){
+  this.setState({server});const version=server.connected?`${server.url}|${server.syncedAt}`:'';
+  if(version===this.serverVersion)return;this.serverVersion=version;
+  try{const tracks=server.connected?await api.audicalLibrary():[];if(version===this.serverVersion)this.setState({serverTracks:tracks});}catch(e){this.say(e.message);}
+ }
+ async syncServer(){try{await api.audicalSync();}catch(e){this.say(e.message);}}
+ async disconnectServer(){try{await api.audicalDisconnect();this.say('Disconnected from Audical');}catch(e){this.say(e.message);}this.setState({dialog:null});}
+ async connectServer(data){if(this.state.dialogBusy)return;this.setState(s=>({dialogBusy:true,dialog:{...s.dialog,error:''}}));
+  try{const server=await api.audicalConnect(data.address,data.code,data.accessKey||'');this.setState({dialog:null,view:'music',musicTab:'Server'});if(!server.error)this.say('Connected to Audical');}
+  catch(e){this.setState(s=>s.dialog?.kind==='audical'?{dialog:{...s.dialog,error:e.message}}:null);}finally{this.setState({dialogBusy:false});}}
+ renderServerGroup(){if(!api.audicalState)return null;const {server}=this.state,when=server.syncedAt?new Date(server.syncedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'';
+  const detail=!server.connected?'Play the music on your own Audical server':server.syncing?`${server.url} · Refreshing…`:server.error||`${server.url} · ${server.tracks.toLocaleString()} songs${when?' · updated '+when:''}`;
+  return <div className="pref-group"><h2 id="settings-server" tabIndex={-1} className="group-title">Audical Server</h2><div className="boxed-list"><div className="row"><i className="bi bi-hdd-network row-icon"/><span className="row-text"><span className="row-title">{server.connected?'Connected':'Not Connected'}</span><span className="row-subtitle">{detail}</span></span>{server.connected?<><button className="btn" disabled={server.syncing} onClick={()=>this.syncServer()}>Refresh</button><button className="btn" onClick={()=>this.setState({dialog:{kind:'audical-disconnect',title:'Disconnect from Audical?'}})}>Disconnect…</button></>:<button className="btn suggested" onClick={()=>this.openServerDialog()}>Connect…</button>}</div></div></div>;}
  newPlaylist(){this.setState({dialog:{kind:'playlist',title:'New playlist'}});}
  row(track,index=0){const on=this.player.current?.id===track.id;return {track,num:index+1,current:on,title:track.title,artist:track.artist,album:track.album||'',fmt:track.fmt||track.format||'Stream',dur:this.fmtTime(track.dur??track.duration),bg:on?'var(--color-accent-800)':'transparent',fg:on?'var(--color-accent-300)':'var(--color-text)',numFg:'var(--color-neutral-500)',tagBd:'var(--color-neutral-700)',tagFg:'var(--color-neutral-400)',favIcon:this.state.fav[track.id]?'bi bi-heart-fill':'bi bi-heart',favFg:this.state.fav[track.id]?'var(--color-accent)':'var(--color-neutral-500)',play:e=>e?this.songTap(e,track,()=>this.play(track.id)):this.play(track.id),fav:e=>{e.stopPropagation();this.setState(s=>({fav:{...s.fav,[track.id]:!s.fav[track.id]}}));},menuOpen:this.state.rowMenu===track.id,menuBg:this.state.rowMenu===track.id?'var(--color-neutral-800)':'transparent',context:e=>this.openTrackMenu(e,track),toggleMenu:e=>{e.stopPropagation();this.setState({rowMenu:this.state.rowMenu===track.id?null:track.id});},actions:[
   {label:this.state.fav[track.id]?'Remove favourite':'Favourite',icon:'bi bi-heart',run:()=>this.setState(s=>({fav:{...s.fav,[track.id]:!s.fav[track.id]}}))},
@@ -147,9 +165,9 @@ class Timbre extends Reference{
   {label:'Enqueue',icon:'bi bi-plus-square',run:()=>this.enqueue(track)},
   {label:'Add to playlist…',icon:'bi bi-music-note-list',run:()=>this.setState({plPick:track.id})},
   {label:'Track information',icon:'bi bi-info-circle',run:async()=>{const details=await api.details(track);this.setState({view:'track',trackId:track.id,fileDetails:details});}},
-  {label:track.kind==='youtube'?'Download to library':'Save original…',icon:'bi bi-download',run:()=>this.download(track)},
+  ...(track.kind==='audical'?[]:[{label:track.kind==='youtube'?'Download to library':'Save original…',icon:'bi bi-download',run:()=>this.download(track)},
   {label:'Save as Opus 128',icon:'bi bi-arrow-clockwise',run:()=>this.saveAudio(track,'Opus 128')},
-  {label:'Save as MP3 320',icon:'bi bi-arrow-clockwise',run:()=>this.saveAudio(track,'MP3 320')},
+  {label:'Save as MP3 320',icon:'bi bi-arrow-clockwise',run:()=>this.saveAudio(track,'MP3 320')}]),
   ...(this.state.view==='playlist'&&this.state.plId!=='favourites'?[{label:'Remove from playlist',icon:'bi bi-x',run:()=>this.setState(s=>({pls:s.pls.map(p=>p.id===s.plId?{...p,ids:p.ids.filter(id=>id!==track.id)}:p)}))}]:[])
  ].map(a=>({...a,fg:'var(--color-text)',run:e=>{e.stopPropagation();this.setState({rowMenu:null});Promise.resolve(a.run()).catch(e=>this.say(e.message));}}))};}
  async loadHome(mood='All'){const version=(this.homeVersion||0)+1;this.homeVersion=version;this.setState({homeMood:mood,homeLoading:true,homeError:''});
@@ -183,7 +201,7 @@ class Timbre extends Reference{
   v.searchPage=true;v.showTopSearch=api.platform!=='android'||['search','online'].includes(this.state.view);
   if(api.platform==='android'){v.phoneTabs=v.phoneTabs.filter(p=>p.id!=='artists').map(p=>p.id==='music'?{...p,fg:['music','artists','artist','album','playlist'].includes(this.state.view)?'var(--color-accent)':p.fg}:p.id==='search'?{...p,fg:['search','online'].includes(this.state.view)?'var(--color-accent)':p.fg,go:()=>this.focusSearch()}:p);}
   v.showDiscord=api.platform!=='android';v.showKeyboard=api.platform!=='android';if(!v.showDiscord)v.settingsJumps=v.settingsJumps.filter(j=>!['Discord','Keyboard'].includes(j.label));
-  v.isMusic=this.state.view==='music'&&!['Home','Playlists'].includes(this.state.musicTab);v.isArtists=false;v.showPhonePlaylists=false;
+  v.isMusic=this.state.view==='music'&&!['Home','Playlists','Server'].includes(this.state.musicTab);v.isArtists=false;v.showPhonePlaylists=false;
   const artistNav={id:'artists',label:'Artists',icon:'bi bi-mic',hint:D.artists.length,...this.navFor('artists',['artists','artist'].includes(this.state.view)),brand:false,plain:true,go:()=>this.setState({view:'artists',searchOpen:false})};
   v.browseItems=v.browseItems.map(x=>x.id==='music'?{...x,...this.navFor('music',['music','album','playlist'].includes(this.state.view)),go:()=>this.setState({view:'music',musicTab:'Home',searchOpen:false})}:x);v.browseItems.splice(1,0,artistNav);v.browseTabs=v.browseItems;
   v.musicTabs=v.musicTabs.map(tab=>tab.label==='Tracks'?{...tab,label:'Playlists',go:()=>this.setState({view:'music',musicTab:'Playlists'})}:tab);
@@ -207,7 +225,7 @@ class Timbre extends Reference{
   v.queueRows=this.player.queue.map((track,i)=>({track,title:track.title,artist:track.artist,dur:this.fmtTime(track.duration),fg:i===this.player.index?'var(--color-accent)':'var(--color-text)',play:()=>this.player.playAt(i),remove:()=>this.player.remove(i)}));
   v.toggle=()=>this.toggle();v.next=()=>this.next();v.prev=()=>this.prev();
   v.nowTitle=this.player.loading?'Loading…':t?.title||'Nothing playing';v.nowArtist=t?`${t.artist}${t.album?' — '+t.album:''}`:'';
-  v.nowKv=t?[{k:'Format',v:t.fmt},{k:'Duration',v:this.fmtTime(t.dur)},{k:'Delivery',v:t.kind==='local'?'Local file':'YouTube Music'},{k:'Bitrate',v:t.bitrate?Math.round(t.bitrate/1000)+' kbps':'Not reported'},{k:'Size',v:t.size?mb(t.size):'Not reported'}]:[];
+  v.nowKv=t?[{k:'Format',v:t.fmt},{k:'Duration',v:this.fmtTime(t.dur)},{k:'Delivery',v:t.kind==='local'?'Local file':t.kind==='audical'?'Audical server':'YouTube Music'},{k:'Bitrate',v:t.bitrate?Math.round(t.bitrate/1000)+' kbps':'Not reported'},{k:'Size',v:t.size?mb(t.size):'Not reported'}]:[];
   v.seek=e=>{if(this.player.duration>0){const r=e.currentTarget.getBoundingClientRect();audio.currentTime=(this.player.current?.startTime||0)+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*this.player.duration;this.playerChanged();}};
   v.applyCss=()=>this.setState({cssLive:this.state.cssDraft||''});v.resetCss=()=>this.setState({cssLive:'',cssDraft:''});
   v.outputs=[{deviceId:'',label:'System default'},...this.state.devices.filter(d=>d.deviceId!=='default')].map(d=>({on:(this.state.outputId||'')===d.deviceId,label:d.label||'Audio output',icon:this.state.outputId===d.deviceId?'bi bi-check':'bi bi-volume-up',bg:'transparent',fg:'var(--color-text)',go:async()=>{try{await audio.setSinkId(d.deviceId);this.setState({outputId:d.deviceId});}catch(e){this.say('Could not switch output: '+e.message);}}}));
@@ -225,7 +243,7 @@ class Timbre extends Reference{
   const folders=[...new Set(this.state.tree.map(x=>x.file.slice(0,x.file.lastIndexOf('/'))))].sort(),current=folders.includes(this.state.localPath)?this.state.localPath:folders[0];
   v.localFolders=folders.map(p=>({label:p.split('/').pop(),n:this.state.tree.filter(x=>x.file.startsWith(p+'/')).length,indent:'7px',...this.navFor(p,p===current),icoFg:'var(--color-accent)',nFg:'var(--color-neutral-500)',go:()=>this.setState({localPath:p})}));v.localPathLabel=current||'No folders imported';v.localCrumbs=[{label:current||'Local files',sep:false,fg:'var(--color-text)',go:()=>{}}];
   const local=this.state.tree.filter(x=>x.file.slice(0,x.file.lastIndexOf('/'))===current);v.localRows=local.map(x=>{const t=D.all.get(x.id);return{track:t,name:x.file.split('/').pop(),size:t?.size?mb(t.size):'—',kind:t?.fmt||'Audio',icon:'bi bi-music-note',ico:'var(--color-neutral-400)',fg:'var(--color-text)',chev:'',open:()=>this.play(x.id)};});v.localCount=local.length+' tracks';v.localEmpty=!local.length;
-  const info=this.state.fileDetails;if(info&&this.state.view==='track'){v.tp={title:info.title,sub:info.artist+' · '+(info.album||''),cards:[{k:'Plays',v:String(this.state.playCounts[info.id]||0),sub:'since it was added'},{k:'Length',v:this.fmtTime(info.duration),sub:info.format},{k:'Format',v:info.format,sub:info.sampleRate?info.sampleRate+' Hz':''},{k:'Size',v:info.size?mb(info.size):'—',sub:''}],fields:Object.entries({Path:info.path||'Online stream',Album:info.album||'—',Artist:info.artist,Format:info.format,Bitrate:info.bitrate?Math.round(info.bitrate/1000)+' kbps':'Not reported',Channels:info.channels||'Not reported'}).map(([k,v])=>({k,v}))};}
+  const info=this.state.fileDetails;if(info&&this.state.view==='track'){v.tp={title:info.title,sub:info.artist+' · '+(info.album||''),cards:[{k:'Plays',v:String(this.state.playCounts[info.id]||0),sub:'since it was added'},{k:'Length',v:this.fmtTime(info.duration),sub:info.format},{k:'Format',v:info.format,sub:info.sampleRate?info.sampleRate+' Hz':''},{k:'Size',v:info.size?mb(info.size):'—',sub:''}],fields:Object.entries({Path:info.path||(info.kind==='audical'?'Audical server':'Online stream'),Album:info.album||'—',Artist:info.artist,Format:info.format,Bitrate:info.bitrate?Math.round(info.bitrate/1000)+' kbps':'Not reported',Channels:info.channels||'Not reported'}).map(([k,v])=>({k,v}))};}
   // Values for the GNOME HIG layout in ui/shell.html.
   const s=this.state,plural=(n,w)=>n+' '+w+(n===1?'':'s'),localCount=D.tracks.filter(x=>x.kind==='local').length;
   v.navModelFlag=v.topNav?'top':'side';
@@ -278,9 +296,10 @@ class Timbre extends Reference{
  renderSearchPage(){
   const s=this.state,q=s.q.trim(),terms=[...new Set(q?s.suggestions:s.history)].slice(0,6);
   const query=q.toLowerCase(),local=q?s.library.filter(t=>(t.title+' '+t.artist+' '+(t.album||'')).toLowerCase().includes(query)).slice(0,5):[];
+  const remote=q?matching(s.serverTracks,q).slice(0,5):[];
   const collections=q?[...this.D.albums.filter(a=>(a.title+' '+a.artist).toLowerCase().includes(query)).slice(0,3).map(a=>({id:'album'+a.id,title:a.title,kind:'Album',go:()=>this.setState({view:'album',albumId:a.id})})),...this.D.artists.filter(a=>a.name.toLowerCase().includes(query)).slice(0,3).map(a=>({id:'artist'+a.id,title:a.name,kind:'Artist',go:()=>this.setState({view:'artist',artistId:a.id})}))]:[];
   const row=t=><div className="android-search-row" key={t.id} onContextMenu={e=>this.openTrackMenu(e,t)}><button className="android-search-play" onPointerDown={e=>this.songPress(e,t)} onClick={e=>this.songTap(e,t,()=>{this.searchRef.current?.blur();this.homePlay([t]);})}><Artwork track={t}/><span><strong>{t.title}</strong><small>{t.artist}{t.album?' · '+t.album:''}</small></span></button>{api.platform!=='android'&&this.renderQueueActions(t,true,'search-queue-add')}<button className="android-search-actions" aria-label={`Song actions: ${t.title}`} onClick={e=>this.openTrackMenu(e,t)}><i className="bi bi-three-dots"/></button></div>;
-  return <section className="android-search" aria-label="Music search" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.searchRef.current?.focus();}else if(['ArrowDown','ArrowUp'].includes(e.key)){const buttons=[...e.currentTarget.querySelectorAll('.android-search-terms button,.android-search-play')],index=buttons.indexOf(document.activeElement);if(index>=0){e.preventDefault();e.stopPropagation();buttons[(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}}}}><h1>Search</h1><div className="android-search-terms" aria-label={q?'Search suggestions':'Recent searches'}>{terms.map(term=><button key={term} onClick={()=>{this.setState({q:term});void this.search(term);}}>{term}</button>)}{!terms.length&&<span>{q?'Find songs and artists':'Your recent searches appear here'}</span>}</div><div className="android-search-status" role="status" aria-live="polite">{s.searchBusy?'Searching…':s.searchError?<><span>{s.searchError}</span><button onClick={()=>this.search(s.q)}>Retry</button></>:s.searchTitle?`${s.online.length} ${s.online.length===1?'result':'results'} for “${s.searchTitle}”`:q.length===1?'Keep typing to search':'Search for music or paste a YouTube link'}</div>{collections.length>0&&<div className="android-search-collections">{collections.map(c=><button key={c.id} onClick={()=>{this.searchRef.current?.blur();c.go();}}><strong>{c.title}</strong><small>{c.kind}</small></button>)}</div>}{local.length>0&&<div className="android-search-local"><h2>Your library</h2>{local.map(row)}</div>}<div className="android-search-results" aria-busy={!!s.searchBusy}>{local.length>0&&<h2>Online results</h2>}{s.online.map(row)}{!s.online.length&&s.searchTitle&&!s.searchBusy&&!s.searchError&&<p>No songs found. Try a different name.</p>}</div></section>;
+  return <section className="android-search" aria-label="Music search" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.searchRef.current?.focus();}else if(['ArrowDown','ArrowUp'].includes(e.key)){const buttons=[...e.currentTarget.querySelectorAll('.android-search-terms button,.android-search-play')],index=buttons.indexOf(document.activeElement);if(index>=0){e.preventDefault();e.stopPropagation();buttons[(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}}}}><h1>Search</h1><div className="android-search-terms" aria-label={q?'Search suggestions':'Recent searches'}>{terms.map(term=><button key={term} onClick={()=>{this.setState({q:term});void this.search(term);}}>{term}</button>)}{!terms.length&&<span>{q?'Find songs and artists':'Your recent searches appear here'}</span>}</div><div className="android-search-status" role="status" aria-live="polite">{s.searchBusy?'Searching…':s.searchError?<><span>{s.searchError}</span><button onClick={()=>this.search(s.q)}>Retry</button></>:s.searchTitle?`${s.online.length} ${s.online.length===1?'result':'results'} for “${s.searchTitle}”`:q.length===1?'Keep typing to search':'Search for music or paste a YouTube link'}</div>{collections.length>0&&<div className="android-search-collections">{collections.map(c=><button key={c.id} onClick={()=>{this.searchRef.current?.blur();c.go();}}><strong>{c.title}</strong><small>{c.kind}</small></button>)}</div>}{local.length>0&&<div className="android-search-local"><h2>Your library</h2>{local.map(row)}</div>}{remote.length>0&&<div className="android-search-local"><h2>Your Audical server</h2>{remote.map(row)}</div>}<div className="android-search-results" aria-busy={!!s.searchBusy}>{(local.length>0||remote.length>0)&&<h2>Online results</h2>}{s.online.map(row)}{!s.online.length&&s.searchTitle&&!s.searchBusy&&!s.searchError&&<p>No songs found. Try a different name.</p>}</div></section>;
  }
  renderPlaylistLibrary(){
   const D=this.D;
@@ -291,15 +310,16 @@ class Timbre extends Reference{
   // Desktop lists Artists in the sidebar; Playlists has the tab Albums used to have.
   if(!android&&['artists','artist','album','playlist'].includes(s.view))return null;
   const selected=['artists','artist'].includes(s.view)?'Artists':s.view==='album'?'Albums':s.view==='playlist'?'Playlists':s.musicTab;
-  const labels=android?['Home','Downloads','Albums','Playlists','Artists']:['Home','Downloads','Playlists','Tracks'];
+  const labels=android?['Home','Downloads','Albums','Playlists','Artists']:['Home','Downloads','Playlists','Tracks',...(api.audicalState?['Server']:[])];
   return <nav className="music-section-tabs" aria-label="Music sections"><div className="toggle-group">{labels.map(label=><button key={label} aria-current={selected===label?'page':undefined} aria-pressed={selected===label} onClick={()=>this.setState({view:label==='Artists'?'artists':'music',musicTab:label==='Artists'?'Artists':label,searchOpen:false,sortOpen:false,rowMenu:null})}>{label}</button>)}</div></nav>;
  }
- musicEmpty(){const s=this.state,D=this.D;if(s.view!=='music'||['Home','Playlists'].includes(s.musicTab))return null;const n=s.musicTab==='Downloads'?D.tracks.filter(t=>t.kind==='local').length:s.musicTab==='Tracks'?D.tracks.length:D.albums.length;return n?null:s.musicTab;}
+ musicEmpty(){const s=this.state,D=this.D;if(s.view!=='music'||['Home','Playlists','Server'].includes(s.musicTab))return null;const n=s.musicTab==='Downloads'?D.tracks.filter(t=>t.kind==='local').length:s.musicTab==='Tracks'?D.tracks.length:D.albums.length;return n?null:s.musicTab;}
  renderMainExtras(){const s=this.state,downloads=s.musicTab==='Downloads';return <>
   {s.importBusy&&<div className="extra-bar" role="status"><span>Reading audio metadata…</span></div>}
   {Object.entries(s.jobs).map(([id,job])=><div className="extra-bar" key={id} role="status"><span>{job.track?.title} · {job.label}</span><button onClick={()=>api.cancelDownload(id)}>Cancel</button></div>)}
   {s.exportBusy&&<div className="extra-bar" role="status"><span>{s.exportBusy}</span><button onClick={()=>api.cancelExport()}>Cancel</button></div>}
   {s.view==='music'&&s.musicTab==='Playlists'&&this.renderPlaylistLibrary()}
+  {api.audicalState&&s.view==='music'&&s.musicTab==='Server'&&<ServerLibrary app={this}/>}
   {s.view==='music'&&s.musicTab==='Home'&&<MusicHome app={this}/>}{s.view==='artists'&&<ArtistsHome app={this}/>}
   {['search','online'].includes(s.view)&&this.renderSearchPage()}
   {this.showMusicEmpty&&s.view==='music'&&<div className="status-page"><i className={downloads?'bi bi-download':'bi bi-music-note-beamed'}/><h1 className="title-1">{downloads?'No Downloads':'No Music Yet'}</h1><p>{downloads?'Download online songs or import files to keep them on this device.':'Import your music or save songs from online search.'}</p><div className="button-row"><button className="btn pill suggested" onClick={()=>this.importMusic(false)}>Import Music Files…</button><button className="btn pill" onClick={()=>this.focusSearch()}>Search Online</button></div></div>}
@@ -328,15 +348,19 @@ class Timbre extends Reference{
    if(dialog.kind==='delete-download'){void this.deleteDownload(dialog.track);return;}
    if(dialog.kind==='playlist'){const id=crypto.randomUUID();this.setState(s=>({pls:[...s.pls,{id,name:data.name.trim()||'New playlist',ids:dialog.trackId?[dialog.trackId]:[],virtual:false}],view:'playlist',plId:id,dialog:null}));}
    else if(dialog.kind==='delete-playlist'){this.setState(s=>({pls:s.pls.filter(p=>p.id!==dialog.id),view:s.plId===dialog.id&&s.view==='playlist'?'music':s.view,dialog:null}));this.say('Playlist deleted. Songs and files are unchanged.');}
+   else if(dialog.kind==='audical')void this.connectServer(data);
+   else if(dialog.kind==='audical-disconnect')void this.disconnectServer();
    else void this.connect(dialog.kind,data);};
   const body=dialog.kind==='delete-download'?<p>Delete “{dialog.track.title}” from this device? This removes the downloaded file and its library, playlist and queue entries. You can download it again later.</p>
    :dialog.kind==='playlist'?<label>Name<input name="name" autoFocus required maxLength="100" placeholder="My playlist"/></label>
    :dialog.kind==='delete-playlist'?<p>“{dialog.name}” will be removed. The songs stay in your library and no files are deleted.</p>
+   :dialog.kind==='audical'?<><p>On the server, run <code>./audical-server pair</code> to get a pairing code, or <code>python cli.py pair</code> if it runs from source. Timbre only reads your server's library; it never changes it.</p><label>Server address<input name="address" required autoFocus autoComplete="off" spellCheck="false" placeholder="192.168.1.20:8765" defaultValue={this.state.server.url||''}/></label><label>Pairing code<input name="code" required autoComplete="off" spellCheck="false"/></label><label>Access key, if your server uses one<input name="accessKey" type="password" autoComplete="off"/></label>{dialog.error&&<p className="dialog-error" role="alert">{dialog.error}</p>}</>
+   :dialog.kind==='audical-disconnect'?<p>The server's songs disappear from Timbre until you connect again. Nothing on the server is changed. To revoke this device completely, remove it in Audical's settings too.</p>
    :dialog.kind==='lastfm'?<><p>Enter your Last.fm application credentials, then approve Timbre in your browser.</p><label>API key<input name="key" required autoComplete="off"/></label><label>Shared secret<input name="secret" type="password" required autoComplete="off"/></label></>
    :<><p>Open the Discord desktop app. Enter the application ID from your Discord developer application.</p><label>Application ID<input name="id" required pattern="[0-9]{16,22}" inputMode="numeric"/></label></>;
-  const destructive=['delete-playlist','delete-download'].includes(dialog.kind);
-  const action=dialog.kind==='delete-download'?(this.state.deleteBusy?'Deleting…':'Delete Download'):dialog.kind==='playlist'?'Create':dialog.kind==='delete-playlist'?'Delete':'Connect';
-  return <div className="timbre-dialog" role="dialog" aria-modal="true" aria-label={dialog.title} onClick={e=>{if(e.target===e.currentTarget)close();}}><form onSubmit={submit}><h2>{dialog.title}</h2>{body}<div className="actions"><button type="button" onClick={close} autoFocus={destructive}>Cancel</button><button type="submit" className={destructive?'danger':''} disabled={!!this.state.deleteBusy}>{action}</button></div></form></div>;}
+  const destructive=['delete-playlist','delete-download','audical-disconnect'].includes(dialog.kind);
+  const action=dialog.kind==='delete-download'?(this.state.deleteBusy?'Deleting…':'Delete Download'):dialog.kind==='playlist'?'Create':dialog.kind==='delete-playlist'?'Delete':dialog.kind==='audical-disconnect'?'Disconnect':this.state.dialogBusy?'Connecting…':'Connect';
+  return <div className="timbre-dialog" role="dialog" aria-modal="true" aria-label={dialog.title} onClick={e=>{if(e.target===e.currentTarget)close();}}><form onSubmit={submit}><h2>{dialog.title}</h2>{body}<div className="actions"><button type="button" onClick={close} autoFocus={destructive}>Cancel</button><button type="submit" className={destructive?'danger':''} disabled={!!this.state.deleteBusy||!!this.state.dialogBusy}>{action}</button></div></form></div>;}
  render(){let values;try{values=this.renderVals();this.sleepValues=values;}catch(e){console.error(e);throw e;}return <>{renderTemplate.call(this,values)}{this.renderDialog()}{this.renderTrackMenu()}</>;}
 }
 createRoot(document.getElementById('app')).render(<Timbre theme="Dark" autoplay={false}/>);

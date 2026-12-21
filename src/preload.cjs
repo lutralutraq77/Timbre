@@ -17,6 +17,14 @@ contextBridge.exposeInMainWorld('musical', {
   cacheStatus:()=>call('cache-status'),cacheLimit:mb=>call('cache-limit',mb),cacheClear:()=>call('cache-clear'),cacheTrack:track=>call('cache-track',track),
   details:track=>call('file-details',track),reveal:track=>call('reveal-file',track),localTree:()=>call('local-tree'),
   connections:()=>call('connections-state'),lastfmConnect:(key,secret)=>call('lastfm-connect',key,secret),lastfmFinish:()=>call('lastfm-finish'),lastfmDisconnect:()=>call('lastfm-disconnect'),discordConnect:id=>call('discord-connect',id||''),discordDisconnect:()=>call('discord-disconnect'),presence:data=>call('presence',data),
+  audicalState: () => call('audical-state'), audicalLibrary: () => call('audical-library'),
+  audicalConnect: (address, code, accessKey) => call('audical-connect', address, code, accessKey),
+  audicalSync: () => call('audical-sync'), audicalDisconnect: () => call('audical-disconnect'),
+  onAudical: listener => {
+    const handler = (_event, data) => listener(data);
+    ipcRenderer.on('audical-state', handler);
+    return () => ipcRenderer.removeListener('audical-state', handler);
+  },
   exportLibrary:(ids,format)=>call('export-library',ids,format),cancelExport:()=>call('cancel-export'),saveAudio:(track,format)=>call('save-audio',track,format),
   onConnections:listener=>{const handler=(_event,data)=>listener(data);ipcRenderer.on('connections-state',handler);return()=>ipcRenderer.removeListener('connections-state',handler);},
   onExportProgress:listener=>{const handler=(_event,data)=>listener(data);ipcRenderer.on('export-progress',handler);return()=>ipcRenderer.removeListener('export-progress',handler);},

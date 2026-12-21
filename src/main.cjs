@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, protocol, net, dialog, session, Menu, shell, Tray } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Readable } = require('node:stream');
@@ -14,6 +15,7 @@ const { liveResponse } = require('./live-stream.cjs');
 const { cleanArtistMetadata, safeArtistImage, MusicSearch } = require('./search.cjs');
 const { artwork,metadata, transcode, exportZip, OfflineCache, safeName } = require('./library-tools.cjs');
 const { Connections } = require('./connections.cjs');
+const { Audical, TRACK_ID, coverUrl } = require('./audical.cjs');
 const { Updates } = require('./updates.cjs');
 const { downloadTo, openCachedDownload } = require('./download.cjs');
 const { createBackgroundPlayer } = require('./background.cjs');
@@ -45,28 +47,28 @@ const downloads = new Map();
 const downloadPaths = new Set();
 const localFiles = new Map();
 const extension = /\.(mp3|m4a|flac|ogg|opus|wav|aac|webm|m4b)$/i;
-let updates, offlineCache, connections;
+let updates, offlineCache, connections, audical;
 const exportJobs = new Map();
 let win, statePath, saved = {}, writeChain = Promise.resolve();
 
 function cleanTrack(track) {
-  if (!track || typeof track.id !== 'string' || !(VIDEO_ID.test(track.id) || localFiles.has(track.id))) return null;
-  const local = localFiles.get(track.id);
+  if (!track || typeof track.id !== 'string' || !(VIDEO_ID.test(track.id) || TRACK_ID.test(track.id) || localFiles.has(track.id))) return null;
+  const local = localFiles.get(track.id), server = TRACK_ID.test(track.id);
   return { id: track.id, title: String(track.title || 'Untitled').slice(0, 500),
-    artistId:/^UC[\w-]{22}$/.test(track.artistId||'')?track.artistId:'',artist: String(track.artist || (local ? 'Local music' : 'YouTube')).slice(0, 300),
-    duration: Math.max(0, Number(track.duration) || 0), kind: local ? 'local' : 'youtube',
+    artistId:/^UC[\w-]{22}$/.test(track.artistId||'')?track.artistId:'',artist: String(track.artist || (local ? 'Local music' : server ? 'Unknown artist' : 'YouTube')).slice(0, 300),
+    duration: Math.max(0, Number(track.duration) || 0), kind: local ? 'local' : server ? 'audical' : 'youtube',
     album: String(track.album || '').slice(0,500), year: Math.max(0,Number(track.year)||0), trackNumber:Math.max(0,Number(track.trackNumber)||0),
     format: String(track.format || (local ? path.extname(local).slice(1).toUpperCase() : 'Stream')).slice(0,30),
     size: Math.max(0,Number(track.size)||0),bitrate:Math.max(0,Number(track.bitrate)||0),sampleRate:Math.max(0,Number(track.sampleRate)||0),channels:Math.max(0,Number(track.channels)||0),
     book: local ? track.book === true : false, narrator:String(track.narrator||'').slice(0,300),description:String(track.description||'').slice(0,5000),
     startTime:Math.max(0,Number(track.startTime)||0),endTime:Math.max(0,Number(track.endTime)||0),added:Math.max(0,Number(track.added)||Date.now()),
-    downloaded:local&&track.downloaded===true,sourceId:VIDEO_ID.test(track.sourceId||'')?track.sourceId:'',hasArtwork:local&&track.hasArtwork===true,sourceArtwork:safeArtistImage(track.sourceArtwork)?track.sourceArtwork:'',artwork: local ? (track.hasArtwork?`musical://app/cover/${encodeURIComponent(track.id)}`:safeArtistImage(track.sourceArtwork)?track.sourceArtwork:'') : safeArtistImage(track.artwork)?track.artwork:`https://i.ytimg.com/vi/${track.id}/hqdefault.jpg` };
+    downloaded:local&&track.downloaded===true,sourceId:VIDEO_ID.test(track.sourceId||'')?track.sourceId:'',hasArtwork:!!(local||server)&&track.hasArtwork===true,sourceArtwork:safeArtistImage(track.sourceArtwork)?track.sourceArtwork:'',artwork: local ? (track.hasArtwork?`musical://app/cover/${encodeURIComponent(track.id)}`:safeArtistImage(track.sourceArtwork)?track.sourceArtwork:'') : server ? (track.hasArtwork===true?coverUrl(track.id):'') : safeArtistImage(track.artwork)?track.artwork:`https://i.ytimg.com/vi/${track.id}/hqdefault.jpg` };
 }
 function cleanState(state) {
   if (!state || typeof state !== 'object' || JSON.stringify(state).length > 5_000_000) throw new Error('Library is too large to save.');
   const tracks = list => Array.isArray(list) ? list.slice(0, 10000).map(cleanTrack).filter(Boolean) : [];
   const prefs = state.timbre || {};
-  const counts = value => Object.fromEntries(Object.entries(value || {}).slice(0,10000).filter(([id,n])=>(VIDEO_ID.test(id)||localFiles.has(id))&&Number.isFinite(n)&&n>=0));
+  const counts = value => Object.fromEntries(Object.entries(value || {}).slice(0,10000).filter(([id,n])=>(VIDEO_ID.test(id)||TRACK_ID.test(id)||localFiles.has(id))&&Number.isFinite(n)&&n>=0));
   return { timbre: {artistMetadata:cleanArtistMetadata(prefs.artistMetadata),theme:prefs.theme==='Paper'?'Paper':'Dark',navModel:prefs.navModel==='Top bar'?'Top bar':'Sidebar',cssLive:String(prefs.cssLive||'').slice(0,50000),cacheMb:Math.max(128,Math.min(4096,Number(prefs.cacheMb)||512)),outputId:String(prefs.outputId||'').slice(0,500),discordHideBooks:prefs.discordHideBooks!==false,positions:counts(prefs.positions),playCounts:counts(prefs.playCounts)}, library: tracks(state.library), favourites: tracks(state.favourites), queue: tracks(state.queue),
     searchHistory: Array.isArray(state.searchHistory) ? state.searchHistory.filter(q => typeof q === 'string' && q.trim()).slice(0, 20).map(q => q.slice(0, 300)) : [],
     index: Math.max(-1, Number.isInteger(state.index) ? state.index : -1),
@@ -182,6 +184,10 @@ app.whenReady().then(async () => {
       if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
       if (url.hostname === 'app') {
         if(url.pathname.startsWith('/cover/')){const file=localFiles.get(decodeURIComponent(url.pathname.slice(7)));const data=file?await artwork(file):null;return data?new Response(request.method==='HEAD'?null:data,{headers:{'Content-Type':'image/jpeg'}}):new Response(null,{status:404});}
+        if (url.pathname.startsWith('/server-cover/')) {
+          const cover = await audical.cover(decodeURIComponent(url.pathname.slice(14))).catch(() => null);
+          return cover ? new Response(request.method === 'HEAD' ? null : cover.data, { headers: { 'Content-Type': cover.type } }) : new Response(null, { status: 404 });
+        }
         const allowed = new Set(['/index.html', '/timbre.css', '/timbre.js', '/icons.css', '/fonts/bootstrap-icons.woff2', '/player.js', '/icon.svg']);
         if (!allowed.has(url.pathname)) return new Response(null, { status: 404 });
         const file = url.pathname === '/icon.svg' ? path.join(root, 'assets/icon.svg') : path.join(__dirname, url.pathname.slice(1));
@@ -191,6 +197,7 @@ app.whenReady().then(async () => {
       const entry = media.get(url.pathname.slice(1));
       if (!entry) return new Response(null, { status: 404 });
       if (entry.file) return await localResponse(request, entry.file);
+      if (entry.audical) return await audical.respond(request, entry.audical);
       if (entry.live) return liveResponse((...args) => fetch(...args), refresh => refresh ? backend.stream(entry.id, true) : entry, request);
       return await audioCache.respond(request, entry);
     } catch { return new Response('Audio is unavailable', { status: 502 }); }
@@ -202,6 +209,8 @@ app.whenReady().then(async () => {
   await offlineCache.init(saved.timbre?.cacheMb);
   connections = new Connections(path.join(app.getPath('userData'),'connections.json'),url=>shell.openExternal(url),{onChange:state=>{if(win&&!win.isDestroyed())win.webContents.send('connections-state',state);}});
   if(!smoke) await connections.init();
+  audical = new Audical(app.getPath('userData'), { fetch: (...args) => fetch(...args), onChange: state => { if (win && !win.isDestroyed()) win.webContents.send('audical-state', state); } });
+  if (!smoke) await audical.init();
   const feed = require('../update-feed.json');
   const tokenFile = path.join(app.getPath('userData'), 'github-update-token');
   // Credentials belong to this laptop; they are never bundled in a release.
@@ -278,11 +287,13 @@ app.whenReady().then(async () => {
       const start = saved.library.filter(t => !t.book).findIndex(t => t.id === clean.id);
       return [...music.slice(Math.max(0, start)), ...music.slice(0, Math.max(0, start))].slice(0, 50);
     }
+    if (clean.kind === 'audical') return audical.related(clean.id);
     return backend.related(clean);
   });
   handle('warm', async track => {
     const clean = cleanTrack(track); if (!clean) throw new Error('Invalid song.');
     if (clean.kind === 'local') return true;
+    if (clean.kind === 'audical') return audical.prepare(clean.id).catch(() => false);
     if (warming.has(clean.id)) return warming.get(clean.id);
     if (warming.size >= 2 || backend.jobs.size >= 4) return false;
     const job = backend.stream(clean.id).then(entry => entry.live || audioCache.warm(entry))
@@ -291,8 +302,9 @@ app.whenReady().then(async () => {
   });
   handle('stream', async (track, refresh) => {
     const clean = cleanTrack(track); if (!clean) throw new Error('Invalid song.');
+    if (clean.kind === 'audical') await audical.prepare(clean.id);
     const cached = clean.kind==='youtube' && !refresh ? await offlineCache.get(clean.id) : null;
-    const entry = clean.kind === 'local' ? { file: localFiles.get(clean.id) } : cached ? {file:cached} : await backend.stream(clean.id, refresh === true);
+    const entry = clean.kind === 'local' ? { file: localFiles.get(clean.id) } : clean.kind === 'audical' ? { audical: clean.id } : cached ? {file:cached} : await backend.stream(clean.id, refresh === true);
     if (entry.file) await fsp.access(entry.file).catch(() => { throw new Error('This local file was moved or deleted. Import it again.'); });
     let token = mediaTokens.get(entry);
     if (!token || !media.has(token)) { token = randomUUID(); mediaTokens.set(entry, token); }
@@ -317,6 +329,11 @@ app.whenReady().then(async () => {
   handle('lastfm-connect',(key,secret)=>connections.auth(String(key),String(secret)));
   handle('lastfm-finish',()=>connections.finish());
   handle('lastfm-disconnect',()=>connections.disconnectLastfm());
+  handle('audical-state', () => audical.state());
+  handle('audical-library', () => audical.library());
+  handle('audical-connect', async (address, code, accessKey) => { await audical.connect(address, code, accessKey, `Timbre on ${os.hostname()}`); return audical.sync(); });
+  handle('audical-sync', () => audical.sync());
+  handle('audical-disconnect', () => audical.disconnect());
   handle('book-artwork',async track=>{const clean=cleanTrack(track),file=clean&&localFiles.get(clean.id);return file&&await artwork(file)?`musical://app/cover/${encodeURIComponent(clean.id)}`:'';});
   handle('artist-metadata',track=>musicSearch.artist(cleanTrack(track)));
   handle('discord-connect',id=>connections.connectDiscord(String(id)));
@@ -335,6 +352,7 @@ app.whenReady().then(async () => {
   });
   handle('save-audio',async(track,format)=>{
     const clean=cleanTrack(track);if(!clean)throw new Error('Invalid track');
+    if(clean.kind==='audical')throw new Error('Saving songs from an Audical server is not supported yet.');
     if(exportJobs.size)throw new Error('Wait for the current export to finish.');
     if(!['Original','MP3 320','Opus 128'].includes(format))throw new Error('Invalid format');
     const controller=new AbortController();exportJobs.set('audio',controller);
@@ -387,6 +405,7 @@ app.whenReady().then(async () => {
   if(smoke)win.webContents.on('console-message',event=>console.log('Renderer:',event.message));
   await win.loadURL('musical://app/index.html');
   updates.start();
+  if (audical.state().connected) void audical.sync();
   if (smoke) {
     try { await require('../test/timbre-smoke.cjs')({ win, root: testRoot, localResponse, dialog }); app.exit(0); }
     catch (error) { console.error(error); app.exit(1); }

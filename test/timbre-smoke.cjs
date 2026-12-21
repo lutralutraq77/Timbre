@@ -15,7 +15,7 @@ module.exports=async({win,root,dialog})=>{
  await click('Artists');await wait("document.querySelector('.artists-home .home-artist')!==null");
  await click('Music');await wait("timbre.state.musicTab==='Home'");
  await fs.writeFile(path.join(root,'test-output/timbre-music-home.png'),(await win.webContents.capturePage()).toPNG());
- assert.deepEqual(await run("[...document.querySelectorAll('.music-section-tabs button')].map(b=>b.textContent)"),['Home','Downloads','Playlists','Tracks']);
+ assert.deepEqual(await run("[...document.querySelectorAll('.music-section-tabs button')].map(b=>b.textContent)"),['Home','Downloads','Playlists','Tracks','Server']);
  console.log('PASS: music home and dedicated artists navigation');
  await click('Tracks');await wait("document.querySelector('[data-screen-label=Music]')!==null");
  await click('More');await wait('timbre.state.rowMenu!==null');await click('Enqueue');assert.equal(await run('timbre.player.queue.length'),1);
