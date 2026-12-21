@@ -178,7 +178,19 @@ The application is now named **Timbre**. Its interface is compiled from the supp
 `Timbre 2.dc.html`, retained unchanged as `ui/reference.html`. The compiler turns
 that template into bundled React code; no online design framework, icon CDN or
 runtime evaluation is required. `ui/timbre.jsx` connects its controls to the real
-player. Run `npm run build-ui` after editing UI sources. The dark and Paper themes,
+player. Run `npm run build-ui` after editing UI sources.
+
+**GNOME HIG layout (1.2.6+).** The window layout now follows the GNOME Human
+Interface Guidelines while keeping Timbre's Dark and Paper colours. The markup is
+`ui/shell.html` and the styles are `ui/hig.css`; `ui/reference.html` is kept as the
+original design and still supplies the component logic. `<x-slot call="name">`
+in the shell inserts a render method from `ui/timbre.jsx`. Desktop uses a split
+view: a sidebar with its own header bar and the main menu (☰, also F10), and a
+content header bar with a back button and the search entry. Imports, export,
+Preferences (Ctrl+,), keyboard shortcuts and Quit (Ctrl+Q) live in the main menu.
+Lists are boxed lists, on/off settings are switches, choices are toggle groups
+instead of drop-downs, and empty views are status pages. Phone-width layouts keep
+the geometry checked by `test/timbre-smoke.cjs`. The dark and Paper themes,
 sidebar/top navigation, narrow layout, album/artist/track views, settings panels,
 player and overlays retain the reference's styling and geometry. Library contents
 come from your own files and saved online tracks, rather than its demonstration
@@ -237,6 +249,55 @@ has a dedicated navigation entry. The expanded player renders the current song
 artwork and a scrollable queue beneath the progress/playback controls. Queue rows
 show the current song and let you play or remove tracks. In narrow windows the heart and playback buttons share a row, with
 a centered, full-width seek bar below them.
+
+## Song tags
+
+Right-click a song saved on this computer, or open its **⋯** menu, and choose
+**Edit tags…**. **Find Matches** looks the song up on Deezer, and on MusicBrainz
+when Deezer finds little, and lists the results with the closest length and name
+first. Picking one fills in the form; nothing is written until **Save to File**.
+You can also type the tags yourself without looking anything up.
+
+- MP3, FLAC, M4A, M4B, OGG, Opus, WAV and WebM files can be tagged. Raw `.aac`
+  files cannot store proper tags. WebM needs the system FFmpeg.
+- The tags go into a copy, which then replaces the original in one step. The audio
+  is not re-encoded, and covers and other tags are kept.
+- Downloads and **Save as** files made from online songs are tagged with the title,
+  artist and album Timbre already knows. If that fails the song is still saved.
+- **Find Matches** sends the song's title and artist, or the text you
+  typed, to those services. Nothing is looked up automatically.
+- Covers are not added to files, and audiobooks are not included.
+
+`src/tag-matching.cjs` ranks the matches and is ported from Audical. Tags are written
+with `node-taglib-sharp` (LGPL-2.1-or-later).
+
+## Looking after the library
+
+These desktop features are ported from Audical, or rebuilt after it, and need no server.
+
+- **Music folders** (Preferences): folders you add are checked when Timbre starts and with
+  **Check Now**. New files are added and edited tags are read again. Moved or renamed files
+  keep their place in playlists. Songs whose files are gone are only listed; you decide
+  whether to remove them. A folder on a drive that is not connected is left alone.
+  Folders imported before this version need to be added once more. The library holds up
+  to 10,000 tracks.
+- **Find Duplicates** compares the sound of the first minute of each song, so it finds copies
+  in other formats and with other tags. **Remove** keeps the file on disk, **Trash** moves it
+  to the system trash. Playlists and favourites switch to the copy that stays.
+- **Check Files** decodes every file. FLAC is compared with its built-in checksum; other
+  formats are checked for missing sound. It also notices files whose contents changed
+  although their date did not. Nothing is repaired or deleted.
+- **Repair audio…** in a song's menu saves a cleaned FLAC or MP3 copy beside the original.
+  It removes clicks, hiss and vinyl noise. The option for dull files adds imitated treble
+  and cannot recover what compression removed.
+- **Playlists** can be reordered by dragging, or with **Move up** and **Move down**.
+- **Last.fm** plays that could not be sent are kept in `scrobbles.json` and sent later, for
+  up to two weeks.
+- **Statistics** show sizes, formats and what you play most.
+
+Search can also look on the **Internet Archive** and **SoundCloud**. Results are saved to a
+folder you choose rather than streamed. SoundCloud songs are only saved when the artist
+offers them for download. Soulseek is not included, because it needs a separate server.
 
 ## Background playback
 

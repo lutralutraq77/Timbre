@@ -175,6 +175,11 @@ test('chapter repeat and previous restart at the chapter start', async()=>{
  const {player,audio}=setup();player.autoplay=false;audio.duration=20;await player.playQueue([{id:'chapter',kind:'local',book:true,startTime:5,endTime:10}]);
  audio.currentTime=9;await player.previous();assert.equal(audio.currentTime,5);player.repeat='one';audio.currentTime=10;await player.next(true);assert.equal(audio.currentTime,5);
 });
+test('live streams are never seeked: Previous changes track and recovery restarts at the live edge', async()=>{
+ const {player,audio}=setup();player.autoplay=false;audio.duration=Infinity;await player.playQueue([track('a'),track('live')],1);
+ audio.currentTime=40;await player.recover();assert.equal(audio.currentTime,0);assert.equal(player.current.id,'live');
+ audio.currentTime=40;await player.previous();assert.equal(player.current.id,'a');
+});
 test('Play next inserts without interrupting playback, Enqueue appends',async()=>{
  const {player,audio}=setup();player.autoplay=false;await player.playQueue([track('a'),track('b')]);audio.currentTime=12;
  player.enqueue(track('c'));player.playNext(track('d'));
@@ -249,4 +254,15 @@ test('native transition survives removal of an earlier queue row and resets stre
  audio.src='audio:c';audio.paused=false;audio.nativeTransition={id:'c',index:2,nextIndex:-1};
  audio.dispatchEvent(new Event('nativequeuechange'));
  assert.equal(player.current.id,'c');assert.equal(player.index,1);assert.equal(player.recoveryAttempts,0);
+});
+test('chapter end triggers again on every repeat-one pass',async()=>{
+ const {player,audio}=setup();player.autoplay=false;player.repeat='one';audio.duration=20;
+ await player.playQueue([{id:'chapter',kind:'local',book:true,startTime:5,endTime:10},{id:'next',kind:'local',book:true,startTime:10,endTime:15}]);
+ for(let pass=0;pass<3;pass++){audio.currentTime=7;audio.dispatchEvent(new Event('timeupdate'));audio.currentTime=10.1;audio.dispatchEvent(new Event('timeupdate'));await tick();assert.equal(player.index,0);assert.equal(audio.currentTime,5);}
+});
+test('Play after the sleep timer stopped at a chapter end starts the next chapter',async()=>{
+ const {player,audio}=setup();player.autoplay=false;audio.duration=20;
+ await player.playQueue([{id:'one',kind:'local',book:true,startTime:5,endTime:10},{id:'two',kind:'local',book:true,startTime:10,endTime:15}]);
+ player.stopAtEnd=true;audio.currentTime=10;audio.dispatchEvent(new Event('timeupdate'));await tick();assert.equal(audio.paused,true);assert.equal(player.index,0);
+ await player.toggle();assert.equal(player.index,1);assert.equal(audio.paused,false);
 });

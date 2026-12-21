@@ -9,9 +9,11 @@ test('accepts YouTube song URLs and IDs, rejects unrelated or unsafe URLs', () =
   for (const value of [id, `https://youtu.be/${id}`, `https://music.youtube.com/watch?v=${id}&list=x`]) assert.equal(youtubeId(value), id);
   for (const value of ['https://evil.example/watch?v=dQw4w9WgXcQ', 'file:///etc/passwd', '--exec=sh', 'https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ', 'short']) assert.equal(youtubeId(value), null);
 });
-test('search entries omit channels and live streams', () => {
+test('search entries omit channels; live streams only where asked for', () => {
   assert.equal(trackFrom({ id: 'UCZGBua-dvwfSdcF9AskDIgw' }), null);
   assert.equal(trackFrom({ id: 'dQw4w9WgXcQ', is_live: true }), null);
+  assert.equal(trackFrom({ id: 'dQw4w9WgXcQ', live_status: 'is_live' }), null);
+  assert.equal(trackFrom({ id: 'dQw4w9WgXcQ', title: 'Radio', live_status: 'is_live' }, true).title, 'Radio');
   assert.equal(trackFrom({ id: 'dQw4w9WgXcQ', title: 'Song', duration: 60 }).title, 'Song');
 });
 test('invalid search inputs never start a backend process', async () => {
