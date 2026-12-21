@@ -271,6 +271,34 @@ You can also type the tags yourself without looking anything up.
 `src/tag-matching.cjs` ranks the matches and is ported from Audical. Tags are written
 with `node-taglib-sharp` (LGPL-2.1-or-later).
 
+## Looking after the library
+
+These desktop features are ported from Audical, or rebuilt after it, and need no server.
+
+- **Music folders** (Preferences): folders you add are checked when Timbre starts and with
+  **Check Now**. New files are added and edited tags are read again. Moved or renamed files
+  keep their place in playlists. Songs whose files are gone are only listed; you decide
+  whether to remove them. A folder on a drive that is not connected is left alone.
+  Folders imported before this version need to be added once more. The library holds up
+  to 10,000 tracks.
+- **Find Duplicates** compares the sound of the first minute of each song, so it finds copies
+  in other formats and with other tags. **Remove** keeps the file on disk, **Trash** moves it
+  to the system trash. Playlists and favourites switch to the copy that stays.
+- **Check Files** decodes every file. FLAC is compared with its built-in checksum; other
+  formats are checked for missing sound. It also notices files whose contents changed
+  although their date did not. Nothing is repaired or deleted.
+- **Repair audio…** in a song's menu saves a cleaned FLAC or MP3 copy beside the original.
+  It removes clicks, hiss and vinyl noise. The option for dull files adds imitated treble
+  and cannot recover what compression removed.
+- **Playlists** can be reordered by dragging, or with **Move up** and **Move down**.
+- **Last.fm** plays that could not be sent are kept in `scrobbles.json` and sent later, for
+  up to two weeks.
+- **Statistics** show sizes, formats and what you play most.
+
+Search can also look on the **Internet Archive** and **SoundCloud**. Results are saved to a
+folder you choose rather than streamed. SoundCloud songs are only saved when the artist
+offers them for download. Soulseek is not included, because it needs a separate server.
+
 ## Background playback
 
 Closing the window keeps Timbre and its playback queue running. Use the tray icon

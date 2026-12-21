@@ -2,6 +2,7 @@ import React from 'react';
 import {createSongPress} from '../src/song-press.cjs';
 import {MusicHome,ArtistsHome,Artwork} from './home';
 import {TagDialog} from './tags';
+import {CareDialog,FoldersGroup,LibraryCareGroup,PlaylistRows,SourcePicker,SourceResults,taskText} from './care';
 import {createRoot} from 'react-dom/client';
 import {Reference} from './reference';
 import {renderTemplate} from './template';
@@ -11,7 +12,7 @@ const audio=window.musicalAudio||document.getElementById('audio');
 const mb=n=>(n/1048576).toFixed(1)+' MB';
 class Timbre extends Reference{
  constructor(props){super(props);this.emptyTrack=emptyTrack;this.emptyAlbum=emptyAlbum;this.emptyArtist=emptyArtist;this.emptyBook=emptyBook;
-  this.state={...this.state,pls:[{id:'favourites',name:'Favourites',virtual:true,ids:[]}],fav:{},library:[],online:[],q:'',volume:70,connections:{},jobs:{},tree:[],devices:[],suggestions:[],history:[],selected:-1,cacheMb:512,cache:{bytes:0,tracks:0},positions:{},playCounts:{},discordHideBooks:true,view:'music',musicTab:'Home',homeFeed:[],homeMood:'All',homeLoading:false,homeError:'',dialog:null,artistMetadata:{},navModel:'Sidebar'};
+  this.state={...this.state,pls:[{id:'favourites',name:'Favourites',virtual:true,ids:[]}],fav:{},library:[],online:[],q:'',volume:70,connections:{},jobs:{},tree:[],devices:[],suggestions:[],history:[],selected:-1,cacheMb:512,cache:{bytes:0,tracks:0},positions:{},playCounts:{},discordHideBooks:true,view:'music',musicTab:'Home',homeFeed:[],homeMood:'All',homeLoading:false,homeError:'',dialog:null,artistMetadata:{},navModel:'Sidebar',folders:[],missing:[],task:null,source:''};
   this.songHold=createSongPress((event,track)=>this.openTrackMenu(event,track));
   this.downloading=new Set();this.searchCache=new Map();this.resultCache=new Map();this.artistAttempts=new Map();this.artistMetadataJobs=new Set();this.albumAttempts=new Set();this.queryVersion=0;this.ready=false;this.audio=audio;
   this.player=new window.MusicalPlayer({audio,resolve:(track,refresh)=>api.stream(track,refresh),related:track=>api.related(track),warm:track=>api.warm(track),changed:()=>this.playerChanged(),report:msg=>msg&&this.say(msg)});
@@ -34,6 +35,7 @@ class Timbre extends Reference{
   this.removeConnections=api.onConnections?.(connections=>this.setState({connections}));
   this.removeUpdate=api.onUpdateStatus(update=>this.setState({update}));
   this.removeDownload=api.onDownloadProgress(p=>this.setState(s=>({jobs:{...s.jobs,[p.id]:{...(s.jobs[p.id]||{}),label:p.complete?'Adding to library…':`Downloading ${p.total?Math.round(p.received/p.total*100)+'%':mb(p.received)}`}}})));
+  this.removeTask=api.onTask?.(task=>this.setState({task}));
   this.removeExport=api.onExportProgress(p=>this.setState({exportBusy:`Exporting ${p.received}/${p.total} files…`}));
   try{const saved=await api.load();this.saved=saved;const prefs=saved.timbre||{};
    this.player.queue=saved.queue||[];this.player.index=Math.min(saved.index??-1,this.player.queue.length-1);Object.assign(this.player,{autoplay:saved.settings.autoplay,shuffle:saved.settings.shuffle,repeat:saved.settings.repeat,positions:prefs.positions||{}});audio.volume=saved.settings.volume;
@@ -43,12 +45,12 @@ class Timbre extends Reference{
    this.ready=true;this.styleEl().textContent=prefs.cssLive||'';this.playerChanged();if(this.player.current)void this.player.warmCurrent();
    if(prefs.outputId&&audio.setSinkId)try{await audio.setSinkId(prefs.outputId);}catch{this.say('Saved audio output is unavailable; using system default.');}
    if(saved.startupError)this.say(saved.startupError);
-   await this.refreshAux();void this.loadHome();
+   await this.refreshAux();void this.loadHome();if(api.folders&&(await api.folders()).length)void this.scanFolders(true);
   }catch(error){this.say(error.message);}
   this.tick=setInterval(()=>this.tickPlayback(),1000);
   if('mediaSession'in navigator){const actions={play:()=>{if(audio.paused)void this.toggle();},pause:()=>this.pause(),nexttrack:()=>this.next(),previoustrack:()=>this.prev(),seekto:d=>{if(audio.duration!==Infinity)audio.currentTime=(this.player.current?.startTime||0)+d.seekTime;}};for(const[k,v]of Object.entries(actions))try{navigator.mediaSession.setActionHandler(k,v);}catch{}}
  }
- async refreshAux(){const [cache,connections,update,tree]=await Promise.all([api.cacheStatus(),api.connections(),api.updateStatus(),api.localTree()]);let devices=[];try{devices=api.devices?await api.devices():(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput');}catch{}this.setState({cache,connections,update,tree,devices});await this.refreshSavedStorage();}
+ async refreshAux(){const [cache,connections,update,tree]=await Promise.all([api.cacheStatus(),api.connections(),api.updateStatus(),api.localTree()]);let devices=[];try{devices=api.devices?await api.devices():(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audiooutput');}catch{}this.setState({cache,connections,update,tree,devices,...(api.folders?{folders:await api.folders()}:{})});await this.refreshSavedStorage();}
  async refreshSavedStorage(){
   const version=(this.storageVersion||0)+1;this.storageVersion=version;
   try{const tracks=this.state.library.filter(t=>t.kind==='local'&&!t.book);const usage=api.savedStorage?await api.savedStorage(tracks):{bytes:tracks.reduce((n,t)=>n+(t.size||0),0),tracks:tracks.length};if(version===this.storageVersion)this.setState({savedStorage:usage});}catch{if(version===this.storageVersion)this.setState({savedStorage:null});}
@@ -141,6 +143,58 @@ class Timbre extends Reference{
   }catch(error){this.say(error.message);}finally{this.deletingDownload=false;this.setState({deleteBusy:false});}
  }
  async connect(kind,data){try{if(kind==='lastfm'){await api.lastfmConnect(data.key,data.secret);this.say('Approve Timbre in your browser, then finish the connection.');}else{this.setState({connections:{...this.state.connections,discordOn:true,discordStatus:'Connecting…'}});await api.discordConnect(data.id);}this.setState({dialog:null});await this.refreshAux();}catch(e){this.say(e.message);}}
+ fileOf(id){return this.state.tree.find(x=>x.id===id)?.file||'';}
+ async revealSong(track){try{await api.reveal(track);}catch(e){this.say(e.message);}}
+ async refreshTree(){this.setState({tree:await api.localTree(),...(api.folders?{folders:await api.folders()}:{})});}
+ // Runs one long job with the library saved first, so it works on what is on screen.
+ async care(work){try{clearTimeout(this.saveTimer);await api.save(this.snapshot());return await work();}catch(e){this.say(e.message);return null;}}
+ // Songs keep their place in playlists; only what the file says about them changes.
+ async mergeSongs(tracks){
+  const fresh=new Map(tracks.map(t=>[t.id,t])),merge=t=>{const n=fresh.get(t.id);return n?{...t,...n,added:t.added||n.added,downloaded:t.downloaded||n.downloaded,sourceId:t.sourceId||n.sourceId,artistId:t.artistId||n.artistId}:t;};
+  for(const t of this.player.queue)Object.assign(t,merge(t));
+  this.dataKeys=null;await new Promise(resolve=>this.setState(s=>{const have=new Set(s.library.map(t=>t.id));return{library:[...s.library.map(merge),...tracks.filter(t=>!have.has(t.id))]};},resolve));
+  for(const t of this.state.library)if(fresh.has(t.id))this.known.set(t.id,t);
+  await api.save(this.snapshot());await this.refreshTree();
+ }
+ async scanFolders(quiet=false){await this.care(async()=>{
+  const result=await api.scanFolders(quiet);if(!result)return;const {added,updated,moved,missing,unavailable,skipped}=result;
+  this.setState({missing});if(added.length||updated.length||moved)await this.mergeSongs([...updated,...added]);
+  const parts=[[added.length,'added'],[updated.length,'updated'],[moved,'moved'],[missing.length,'missing']].filter(([n])=>n).map(([n,w])=>n+' '+w);
+  if(skipped)this.say(`The library is full. ${skipped} new songs were left out.`);
+  else if(parts.length&&(!quiet||added.length||updated.length))this.say('Music folders: '+parts.join(', '));
+  else if(!quiet)this.say(unavailable.length?'A music folder is not available. Is its drive connected?':'Your library is up to date');
+ });}
+ async removeFolder(folder){try{this.setState({folders:await api.removeFolder(folder)});this.say('Folder is no longer checked. Its songs stay in your library.');}catch(e){this.say(e.message);}}
+ // With a replacement, playlists and favourites use that song instead.
+ async removeSongs(tracks,replacement=null,trash=false){return this.care(async()=>{
+  const gone=new Set(tracks.map(t=>t.id)),current=this.player.current;
+  if(trash)for(const t of tracks)await api.trashSong(t);
+  await api.forgetSongs([...gone]);
+  if(gone.has(current?.id))this.player.stop();
+  this.player.queue=this.player.queue.filter(t=>!gone.has(t.id));this.player.index=gone.has(current?.id)?-1:this.player.queue.indexOf(current);
+  const swap=ids=>[...new Set(ids.map(id=>gone.has(id)?replacement?.id:id).filter(Boolean))];
+  for(const id of gone)this.known.delete(id);this.dataKeys=null;
+  await new Promise(resolve=>this.setState(s=>({library:s.library.filter(t=>!gone.has(t.id)),missing:s.missing.filter(id=>!gone.has(id)),fav:Object.fromEntries(swap(Object.keys(s.fav).filter(id=>s.fav[id])).map(id=>[id,true])),pls:s.pls.map(p=>({...p,ids:swap(p.ids)}))}),resolve));
+  this.playerChanged();clearTimeout(this.saveTimer);await api.save(this.snapshot());await this.refreshTree();return true;
+ });}
+ async dropDuplicate(track,keep,trash){if(await this.removeSongs([track],keep,trash))this.say(trash?'Moved to the trash':'Removed from your library. The file is still on your disk.');}
+ async findDuplicates(){const result=await this.care(()=>api.findDuplicates());if(result)this.setState({dialog:{kind:'duplicates',groups:result.groups,failed:result.failed.length}});}
+ async checkFiles(){const result=await this.care(()=>api.checkFiles());if(result)this.setState({dialog:{kind:'problems',...result}});}
+ async repairSong(track,kind,format){const song=await this.care(()=>api.repair(track,kind,format));if(song){await this.mergeSongs([song]);this.say(`Saved “${song.title}” beside the original`);}}
+ async saveFromSource(provider,id,names){const result=await this.care(()=>api.sourceSave(provider,id,names));if(!result)return;await this.mergeSongs(result.tracks);const n=result.tracks.length;this.say(`Saved ${n} ${n===1?'song':'songs'} to your library`+(result.failed.length?`. ${result.failed.length} could not be downloaded.`:''));}
+ moveInPlaylist(playlistId,from,to){this.setState(s=>({pls:s.pls.map(p=>{if(p.id!==playlistId||p.virtual)return p;
+  // Rows leave out songs Timbre no longer knows, so positions are looked up first.
+  const shown=this.playlistPositions(p),ids=[...p.ids],start=shown[from],end=to<shown.length?shown[to]:ids.length;if(start===undefined||to<0||end===start)return p;
+  const [id]=ids.splice(start,1);ids.splice(end>start?end-1:end,0,id);return{...p,ids};})}));}
+ playlistPositions(p){return p.ids.map((id,i)=>this.D.all.has(id)||this.known?.has(id)?i:-1).filter(i=>i>=0);}
+ renderPlaylistRows(){
+  const p=this.state.pls.find(x=>x.id===this.state.plId)||this.state.pls[0],shown=this.playlistPositions(p);
+  const rows=shown.map((position,i)=>{const id=p.ids[position],row=this.row(this.D.all.get(id)||this.known.get(id),i),move=(label,icon,to)=>({label,icon,run:e=>{e.stopPropagation();this.setState({rowMenu:null});this.moveInPlaylist(p.id,i,to);}});
+   return{...row,position:id,actions:[...(p.virtual?[]:[...(i>0?[move('Move up','bi bi-arrow-up',i-1)]:[]),...(i<shown.length-1?[move('Move down','bi bi-arrow-down',i+2)]:[])]),...row.actions]};});
+  return <PlaylistRows app={this} playlist={p} rows={rows}/>;
+ }
+ renderFoldersGroup(){return api.folders?<><FoldersGroup app={this}/><LibraryCareGroup app={this}/></>:null;}
+ canRepair(track){return !!api.repair&&track.kind==='local'&&!track.book;}
  canEditTags(track){return !!api.tagWrite&&track.kind==='local'&&!track.book;}
  openTagEditor(track){this.setState({dialog:{kind:'tags',title:'Edit Tags',track}});}
  async saveTags(track,values){
@@ -162,6 +216,7 @@ class Timbre extends Reference{
   {label:'Add to playlist…',icon:'bi bi-music-note-list',run:()=>this.setState({plPick:track.id})},
   {label:'Track information',icon:'bi bi-info-circle',run:async()=>{const details=await api.details(track);this.setState({view:'track',trackId:track.id,fileDetails:details});}},
   ...(this.canEditTags(track)?[{label:'Edit tags…',icon:'bi bi-pencil',run:()=>this.openTagEditor(track)}]:[]),
+  ...(this.canRepair(track)?[{label:'Repair audio…',icon:'bi bi-bandaid',run:()=>this.setState({dialog:{kind:'repair',track}})}]:[]),
   {label:track.kind==='youtube'?'Download to library':'Save original…',icon:'bi bi-download',run:()=>this.download(track)},
   {label:'Save as Opus 128',icon:'bi bi-arrow-clockwise',run:()=>this.saveAudio(track,'Opus 128')},
   {label:'Save as MP3 320',icon:'bi bi-arrow-clockwise',run:()=>this.saveAudio(track,'MP3 320')},
@@ -227,7 +282,7 @@ class Timbre extends Reference{
   v.applyCss=()=>this.setState({cssLive:this.state.cssDraft||''});v.resetCss=()=>this.setState({cssLive:'',cssDraft:''});
   v.outputs=[{deviceId:'',label:'System default'},...this.state.devices.filter(d=>d.deviceId!=='default')].map(d=>({on:(this.state.outputId||'')===d.deviceId,label:d.label||'Audio output',icon:this.state.outputId===d.deviceId?'bi bi-check':'bi bi-volume-up',bg:'transparent',fg:'var(--color-text)',go:async()=>{try{await audio.setSinkId(d.deviceId);this.setState({outputId:d.deviceId});}catch(e){this.say('Could not switch output: '+e.message);}}}));
   v.autoplayLabel=this.state.autoplayOn!==false?'On — adds related music when the queue runs out':'Off — plays only your queue';
-  v.lastfmState=this.state.connections.lastfm?`Connected as ${this.state.connections.lastfmName}${this.state.connections.lastfmError?' · '+this.state.connections.lastfmError:''}`:this.state.connections.lastfmPending?'Approve access in the browser.':'Not connected';
+  v.lastfmState=this.state.connections.lastfm?`Connected as ${this.state.connections.lastfmName}${this.state.connections.lastfmError?' · '+this.state.connections.lastfmError:''}${this.state.connections.lastfmWaiting?` · ${this.state.connections.lastfmWaiting} ${this.state.connections.lastfmWaiting===1?'play':'plays'} waiting to be sent`:''}`:this.state.connections.lastfmPending?'Approve access in the browser.':'Not connected';
   v.lastfmIconFg=this.state.connections.lastfm?'var(--color-accent)':'var(--color-neutral-500)';
   v.lastfmBtn=this.state.connections.lastfm?'Disconnect':this.state.connections.lastfmPending?'Finish connection':'Connect';
   v.toggleLastfm=async()=>{try{if(this.state.connections.lastfm)await api.lastfmDisconnect();else if(this.state.connections.lastfmPending)await api.lastfmFinish();else return this.setState({dialog:{kind:'lastfm',title:'Connect Last.fm'}});await this.refreshAux();}catch(e){this.say(e.message);}};
@@ -295,7 +350,7 @@ class Timbre extends Reference{
   const query=q.toLowerCase(),local=q?s.library.filter(t=>(t.title+' '+t.artist+' '+(t.album||'')).toLowerCase().includes(query)).slice(0,5):[];
   const collections=q?[...this.D.albums.filter(a=>(a.title+' '+a.artist).toLowerCase().includes(query)).slice(0,3).map(a=>({id:'album'+a.id,title:a.title,kind:'Album',go:()=>this.setState({view:'album',albumId:a.id})})),...this.D.artists.filter(a=>a.name.toLowerCase().includes(query)).slice(0,3).map(a=>({id:'artist'+a.id,title:a.name,kind:'Artist',go:()=>this.setState({view:'artist',artistId:a.id})}))]:[];
   const row=t=><div className="android-search-row" key={t.id} onContextMenu={e=>this.openTrackMenu(e,t)}><button className="android-search-play" onPointerDown={e=>this.songPress(e,t)} onClick={e=>this.songTap(e,t,()=>{this.searchRef.current?.blur();this.homePlay([t]);})}><Artwork track={t}/><span><strong>{t.title}</strong><small>{t.artist}{t.album?' · '+t.album:''}</small></span></button>{api.platform!=='android'&&this.renderQueueActions(t,true,'search-queue-add')}<button className="android-search-actions" aria-label={`Song actions: ${t.title}`} onClick={e=>this.openTrackMenu(e,t)}><i className="bi bi-three-dots"/></button></div>;
-  return <section className="android-search" aria-label="Music search" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.searchRef.current?.focus();}else if(['ArrowDown','ArrowUp'].includes(e.key)){const buttons=[...e.currentTarget.querySelectorAll('.android-search-terms button,.android-search-play')],index=buttons.indexOf(document.activeElement);if(index>=0){e.preventDefault();e.stopPropagation();buttons[(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}}}}><h1>Search</h1><div className="android-search-terms" aria-label={q?'Search suggestions':'Recent searches'}>{terms.map(term=><button key={term} onClick={()=>{this.setState({q:term});void this.search(term);}}>{term}</button>)}{!terms.length&&<span>{q?'Find songs and artists':'Your recent searches appear here'}</span>}</div><div className="android-search-status" role="status" aria-live="polite">{s.searchBusy?'Searching…':s.searchError?<><span>{s.searchError}</span><button onClick={()=>this.search(s.q)}>Retry</button></>:s.searchTitle?`${s.online.length} ${s.online.length===1?'result':'results'} for “${s.searchTitle}”`:q.length===1?'Keep typing to search':'Search for music or paste a YouTube link'}</div>{collections.length>0&&<div className="android-search-collections">{collections.map(c=><button key={c.id} onClick={()=>{this.searchRef.current?.blur();c.go();}}><strong>{c.title}</strong><small>{c.kind}</small></button>)}</div>}{local.length>0&&<div className="android-search-local"><h2>Your library</h2>{local.map(row)}</div>}<div className="android-search-results" aria-busy={!!s.searchBusy}>{local.length>0&&<h2>Online results</h2>}{s.online.map(row)}{!s.online.length&&s.searchTitle&&!s.searchBusy&&!s.searchError&&<p>No songs found. Try a different name.</p>}</div></section>;
+  return <section className="android-search" aria-label="Music search" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();this.searchRef.current?.focus();}else if(['ArrowDown','ArrowUp'].includes(e.key)){const buttons=[...e.currentTarget.querySelectorAll('.android-search-terms button,.android-search-play')],index=buttons.indexOf(document.activeElement);if(index>=0){e.preventDefault();e.stopPropagation();buttons[(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();}}}}><h1>Search</h1><div className="android-search-terms" aria-label={q?'Search suggestions':'Recent searches'}>{terms.map(term=><button key={term} onClick={()=>{this.setState({q:term});void this.search(term);}}>{term}</button>)}{!terms.length&&<span>{q?'Find songs and artists':'Your recent searches appear here'}</span>}</div>{collections.length>0&&<div className="android-search-collections">{collections.map(c=><button key={c.id} onClick={()=>{this.searchRef.current?.blur();c.go();}}><strong>{c.title}</strong><small>{c.kind}</small></button>)}</div>}{local.length>0&&<div className="android-search-local"><h2>Your library</h2>{local.map(row)}</div>}{api.sourceSearch&&<SourcePicker app={this}/>}{s.source&&api.sourceSearch?<SourceResults app={this} api={api}/>:<><div className="android-search-status" role="status" aria-live="polite">{s.searchBusy?'Searching…':s.searchError?<><span>{s.searchError}</span><button onClick={()=>this.search(s.q)}>Retry</button></>:s.searchTitle?`${s.online.length} ${s.online.length===1?'result':'results'} for “${s.searchTitle}”`:q.length===1?'Keep typing to search':'Search for music or paste a YouTube link'}</div><div className="android-search-results" aria-busy={!!s.searchBusy}>{local.length>0&&<h2>Online results</h2>}{s.online.map(row)}{!s.online.length&&s.searchTitle&&!s.searchBusy&&!s.searchError&&<p>No songs found. Try a different name.</p>}</div></>}</section>;
  }
  renderPlaylistLibrary(){
   const D=this.D;
@@ -313,6 +368,7 @@ class Timbre extends Reference{
  renderMainExtras(){const s=this.state,downloads=s.musicTab==='Downloads';return <>
   {s.importBusy&&<div className="extra-bar" role="status"><span>Reading audio metadata…</span></div>}
   {Object.entries(s.jobs).map(([id,job])=><div className="extra-bar" key={id} role="status"><span>{job.track?.title} · {job.label}</span><button onClick={()=>api.cancelDownload(id)}>Cancel</button></div>)}
+  {s.task&&<div className="extra-bar" role="status"><span>{taskText(s.task)}</span><button onClick={()=>api.cancelTask()}>Cancel</button></div>}
   {s.exportBusy&&<div className="extra-bar" role="status"><span>{s.exportBusy}</span><button onClick={()=>api.cancelExport()}>Cancel</button></div>}
   {s.view==='music'&&s.musicTab==='Playlists'&&this.renderPlaylistLibrary()}
   {s.view==='music'&&s.musicTab==='Home'&&<MusicHome app={this}/>}{s.view==='artists'&&<ArtistsHome app={this}/>}
@@ -339,6 +395,7 @@ class Timbre extends Reference{
   return <div className="mobile-sleep" data-menu="1"><button className="mobile-sleep-toggle" aria-label="Sleep timer" title={v.sleepLabel?`Sleep timer · ${v.sleepLabel}`:"Sleep timer"} data-active={!!v.sleepLabel} aria-expanded={v.sleepOpen} onClick={v.toggleSleep}><i className="bi bi-moon"/><span className="mobile-sleep-label"> Sleep timer{v.sleepLabel?' · '+v.sleepLabel:''}</span></button>{v.sleepOpen&&<div className="mobile-sleep-options" aria-label="Sleep timer options">{v.sleepOptions.map(o=><button key={o.label} onClick={o.go}>{o.label}</button>)}{v.sleepCustomOn&&<form onSubmit={v.setSleepCustom}><input aria-label="Minutes" type="number" min="1" max="600" value={v.sleepCustomVal} onChange={v.onSleepCustom}/><button type="submit">Set timer</button></form>}</div>}</div>;
  }
  renderDialog(){const dialog=this.state.dialog;if(!dialog)return null;const close=()=>this.setState({dialog:null});
+  if(['duplicates','problems','missing','stats','repair'].includes(dialog.kind))return <CareDialog app={this} dialog={dialog} close={close}/>;
   if(dialog.kind==='tags')return <TagDialog key={dialog.track.id} app={this} api={api} track={dialog.track} close={close}/>;
   const submit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));
    if(dialog.kind==='delete-download'){void this.deleteDownload(dialog.track);return;}

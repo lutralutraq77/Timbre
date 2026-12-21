@@ -171,23 +171,7 @@
               </div>
             </div>
             <sc-if value="{{ playlist.hasRows }}">
-              <div class="boxed-list track-list">
-                <sc-for list="{{ playlist.rows }}" as="r">
-                  <div class="row track-row activatable" onClick="{{ r.play }}" onContextMenu="{{ r.context }}" data-current="{{ r.current }}">
-                    <span class="track-num">{{ r.num }}</span>
-                    <span class="row-text"><span class="row-title">{{ r.title }}</span><span class="row-subtitle">{{ r.artist }}</span></span>
-                    <span class="track-dur">{{ r.dur }}</span>
-                    <button class="btn flat icon" onClick="{{ r.toggleMenu }}" title="More" aria-label="More" aria-expanded="{{ r.menuOpen }}"><i class="bi bi-three-dots"></i></button>
-                    <sc-if value="{{ r.menuOpen }}">
-                      <div class="popover menu row-menu" data-menu="1" role="menu">
-                        <sc-for list="{{ r.actions }}" as="ac">
-                          <button class="menu-item" role="menuitem" onClick="{{ ac.run }}"><i class="{{ ac.icon }}"></i><span>{{ ac.label }}</span></button>
-                        </sc-for>
-                      </div>
-                    </sc-if>
-                  </div>
-                </sc-for>
-              </div>
+              <x-slot call="renderPlaylistRows"></x-slot>
             </sc-if>
             <sc-if value="{{ playlist.empty }}">
               <div class="status-page compact">
@@ -475,6 +459,8 @@
                 <x-slot call="renderHistoryRow"></x-slot>
               </div>
             </div>
+
+            <x-slot call="renderFoldersGroup"></x-slot>
 
             <x-slot call="renderUpdatesGroup"></x-slot>
 

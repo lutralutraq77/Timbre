@@ -77,7 +77,7 @@ class Backend {
       child.on('close', code => {
         clearTimeout(timer); this.jobs.delete(child);
         if (code !== 0) {
-          reject(requestError(err, timedOut)); return;
+          reject(Object.assign(requestError(err, timedOut), { detail: err })); return;
         }
         try { resolve(JSON.parse(out)); } catch { reject(new Error('The music service returned an invalid response. Please retry.')); }
       });

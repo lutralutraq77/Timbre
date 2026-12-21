@@ -7,6 +7,7 @@ const { Readable } = require('node:stream');
 const { randomUUID, createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
+const { Worker } = require('node:worker_threads');
 const { Backend, VIDEO_ID } = require('./backend.cjs');
 const { NzikTokens } = require('./nzik-tokens.cjs');
 const { AudioCache } = require('./audio-cache.cjs');
@@ -15,6 +16,9 @@ const { cleanArtistMetadata, safeArtistImage, MusicSearch } = require('./search.
 const { artwork,metadata, transcode, exportZip, OfflineCache, safeName } = require('./library-tools.cjs');
 const { Connections } = require('./connections.cjs');
 const { TagFinder, canTag, writeTags } = require('./tags.cjs');
+const { Folders, walk, LIMIT } = require('./folders.cjs');
+const { repair, checkFiles, freeName } = require('./audio-care.cjs');
+const { Sources } = require('./sources.cjs');
 const { Updates } = require('./updates.cjs');
 const { downloadTo, openCachedDownload } = require('./download.cjs');
 const { createBackgroundPlayer } = require('./background.cjs');
@@ -40,6 +44,7 @@ const audioCache = new AudioCache((...args) => fetch(...args));
 const musicSearch = new MusicSearch((...args) => fetch(...args));
 const discoverySearch = new MusicSearch((...args) => fetch(...args));
 const tagFinder = new TagFinder((...args) => fetch(...args), { agent: `Timbre/${app.getVersion()}` });
+const sources = new Sources((...args) => fetch(...args), args => backend.run(args), { agent: `Timbre/${app.getVersion()}` });
 const media = new Map();
 const mediaTokens = new WeakMap();
 const warming = new Map();
@@ -47,7 +52,7 @@ const downloads = new Map();
 const downloadPaths = new Set();
 const localFiles = new Map();
 const extension = /\.(mp3|m4a|flac|ogg|opus|wav|aac|webm|m4b)$/i;
-let updates, offlineCache, connections;
+let updates, offlineCache, connections, folders, task;
 const exportJobs = new Map();
 let win, statePath, saved = {}, writeChain = Promise.resolve();
 
@@ -65,7 +70,7 @@ function cleanTrack(track) {
     downloaded:local&&track.downloaded===true,sourceId:VIDEO_ID.test(track.sourceId||'')?track.sourceId:'',hasArtwork:local&&track.hasArtwork===true,sourceArtwork:safeArtistImage(track.sourceArtwork)?track.sourceArtwork:'',artwork: local ? (track.hasArtwork?`musical://app/cover/${encodeURIComponent(track.id)}`:safeArtistImage(track.sourceArtwork)?track.sourceArtwork:'') : safeArtistImage(track.artwork)?track.artwork:`https://i.ytimg.com/vi/${track.id}/hqdefault.jpg` };
 }
 function cleanState(state) {
-  if (!state || typeof state !== 'object' || JSON.stringify(state).length > 5_000_000) throw new Error('Library is too large to save.');
+  if (!state || typeof state !== 'object' || JSON.stringify(state).length > 40_000_000) throw new Error('Library is too large to save.');
   const tracks = list => Array.isArray(list) ? list.slice(0, 10000).map(cleanTrack).filter(Boolean) : [];
   const prefs = state.timbre || {};
   const counts = value => Object.fromEntries(Object.entries(value || {}).slice(0,10000).filter(([id,n])=>(VIDEO_ID.test(id)||localFiles.has(id))&&Number.isFinite(n)&&n>=0));
@@ -92,10 +97,17 @@ async function tagOnlineSong(file, track) {
   if (track.kind !== 'youtube' || !canTag(file)) return;
   await writeTags(file, { ...track, artist: track.artist === 'YouTube' ? '' : track.artist }).catch(error => console.warn('Could not tag the saved song:', error.message));
 }
-async function importPaths(paths, bookMode = false) {
+// Moved files keep their id, so an id cannot always be worked out from the path.
+function idFor(file) {
+  for (const [id, known] of localFiles) if (known === file) return id.replace(/:chapter:\d+$/, '');
+  const id = `local:${createHash('sha256').update(file).digest('hex')}`;
+  return localFiles.has(id) || localFiles.has(`${id}:chapter:0`) ? `local:${createHash('sha256').update(`${file}\0${randomUUID()}`).digest('hex')}` : id;
+}
+async function importPaths(paths, bookMode = false, { signal, progress } = {}) {
   const tracks = [];
-  const selected = paths.slice(0, 2000);
-  for (let offset = 0; offset < selected.length; offset += 2) {
+  const selected = paths.slice(0, LIMIT);
+  for (let offset = 0; offset < selected.length && !signal?.aborted; offset += 2) {
+    progress?.(offset, selected.length);
     const batch = await Promise.all(selected.slice(offset, offset + 2).map(async file => {
       if (!extension.test(file)) return null;
       const stat = await fsp.stat(file).catch(() => null);
@@ -105,7 +117,7 @@ async function importPaths(paths, bookMode = false) {
     for (const item of batch) {
       if (!item) continue;
       const { file, info } = item;
-      const id = `local:${createHash('sha256').update(file).digest('hex')}`;
+      const id = idFor(file);
       localFiles.set(id, file);
       const base = { ...info, id, title:info.title || path.basename(file,path.extname(file)),artist:info.artist || 'Unknown artist',book:bookMode || info.book,added:Date.now() };
       if(base.book && info.chapters?.length){
@@ -116,20 +128,46 @@ async function importPaths(paths, bookMode = false) {
       }else tracks.push(cleanTrack(base));
     }
   }
+  await folders?.remember(selected.filter(file => extension.test(file))).catch(() => {});
   await persist(); return tracks;
 }
-async function folderFiles(directory, result = [], depth = 0) {
-  let entries;
-  try { entries = await fsp.readdir(directory, { withFileTypes: true }); }
-  catch (error) { if (depth === 0) throw error; return result; }
-  for (const entry of entries) {
-    if (result.length >= 2000) break;
-    if (entry.isSymbolicLink() || entry.name.startsWith('.')) continue;
-    const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) await folderFiles(file, result, depth + 1);
-    else if (extension.test(file)) result.push(file);
+// Long jobs run one at a time, report progress and can be cancelled.
+async function runTask(label, work) {
+  if (task) throw new Error(`Wait until this is done: ${task.label.toLowerCase()}.`);
+  const controller = new AbortController(), current = task = { label, controller };
+  const send = value => { if (win && !win.isDestroyed()) win.webContents.send('task-progress', value); };
+  let last = 0; send({ label });
+  const progress = (done, total) => { if (Date.now() - last > 150) { last = Date.now(); send({ label, done, total }); } };
+  const job = (async () => work(controller.signal, progress))();
+  controller.done = job.catch(() => {});
+  try { return await job; }
+  catch (error) { if (controller.signal.aborted) return null; throw error; }
+  finally { if (task === current) task = null; send(null); }
+}
+// Brings the library in line with the files on disk. Songs whose files are gone are only reported.
+async function rescan(signal, progress) {
+  const tracks = saved.library.filter(t => t.kind === 'local' && localFiles.has(t.id)), byFile = new Map();
+  for (const track of tracks) { const file = localFiles.get(track.id); byFile.set(file, [...(byFile.get(file) || []), track]); }
+  const result = await folders.scan([...byFile.keys()], { signal });
+  for (const { from, to } of result.moved) for (const [id, file] of localFiles) if (file === from) localFiles.set(id, to);
+  for (const { from, to } of result.moved) { folders.signatures.delete(from); folders.signatures.set(to, result.states.get(to)); }
+  // Files imported before Timbre kept track of changes are taken as they are now.
+  for (const file of byFile.keys()) if (!folders.signatures.has(file) && result.states.has(file)) folders.signatures.set(file, result.states.get(file));
+  const room = Math.max(0, LIMIT - saved.library.length), fresh = result.fresh.slice(0, room), total = fresh.length + result.changed.length, updated = [], added = [];
+  for (const [i, file] of result.changed.entries()) {
+    if (signal.aborted) break; progress(i, total);
+    const old = byFile.get(file)[0], info = await metadata(file);
+    if (old.id.includes(':chapter:') || info.chapters?.length && old.book) { updated.push(...await importPaths([file], true)); continue; }
+    updated.push(cleanTrack({ ...old, ...Object.fromEntries(Object.entries({ title: info.title, artist: info.artist, album: info.album, year: info.year, trackNumber: info.trackNumber, narrator: info.narrator }).filter(([, v]) => v)),
+      duration: info.duration || old.duration, size: info.size || old.size, bitrate: info.bitrate, sampleRate: info.sampleRate, channels: info.channels, hasArtwork: info.hasArtwork }));
+    folders.signatures.set(file, result.states.get(file));
   }
-  return result;
+  for (const book of [false, true]) {
+    const files = fresh.filter(file => (folders.folderOf(file)?.book === true) === book), before = result.changed.length + added.length;
+    if (files.length && !signal.aborted) added.push(...await importPaths(files, book, { signal, progress: done => progress(before + done, total) }));
+  }
+  await folders.save(); await persist();
+  return { added, updated, moved: result.moved.length, missing: result.missing.flatMap(file => byFile.get(file).map(t => t.id)), unavailable: result.unavailable, skipped: result.fresh.length - fresh.length };
 }
 async function localResponse(request, file) {
   const stat = await fsp.stat(file);
@@ -178,6 +216,8 @@ app.whenReady().then(async () => {
     }
     saved = cleanState({});
   }
+  folders = new Folders(path.join(app.getPath('userData'), 'folders.json'));
+  if (!smoke) await folders.init();
   if (smoke) {
     localFiles.clear(); saved = cleanState({});
     const fixtures = [path.join(testRoot, 'test-output/first.wav'), path.join(testRoot, 'test-output/second.wav')];
@@ -312,7 +352,11 @@ app.whenReady().then(async () => {
     const result = await dialog.showOpenDialog(win, folder ? { title: 'Add a music folder', properties: ['openDirectory'] } :
       { title: 'Add music', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Audio', extensions: ['mp3', 'm4a', 'flac', 'ogg', 'opus', 'wav', 'aac', 'webm', 'm4b'] }] });
     if (result.canceled) return [];
-    return importPaths(folder ? await folderFiles(result.filePaths[0]) : result.filePaths,bookMode===true);
+    if (!folder) return importPaths(result.filePaths, bookMode === true);
+    const [directory] = result.filePaths, { files, problems } = await walk(directory);
+    if (problems.includes(directory) && !files.length) throw new Error('This folder could not be read.');
+    await folders.add(directory, bookMode === true);
+    return importPaths(files, bookMode === true);
   });
   handle('cache-status',()=>offlineCache.status());
   handle('cache-limit',async mb=>{await offlineCache.init(mb);return offlineCache.status();});
@@ -335,6 +379,72 @@ app.whenReady().then(async () => {
   handle('tag-write', (track, values) => writeTags(taggable(track).file, values));
   handle('book-artwork',async track=>{const clean=cleanTrack(track),file=clean&&localFiles.get(clean.id);return file&&await artwork(file)?`musical://app/cover/${encodeURIComponent(clean.id)}`:'';});
   handle('artist-metadata',track=>musicSearch.artist(cleanTrack(track)));
+  const localSong = track => {
+    const clean = cleanTrack(track), file = clean && localFiles.get(clean.id);
+    if (!file) throw new Error('Choose a song saved on this device.');
+    return { clean, file };
+  };
+  handle('task-cancel', () => { task?.controller.abort(); });
+  handle('folders', () => folders.folders);
+  handle('folder-remove', async folder => { await folders.remove(String(folder)); return folders.folders; });
+  handle('folders-scan', quiet => quiet && task ? null : runTask('Checking music folders', rescan));
+  handle('songs-forget', async ids => { await folders.ignore([...new Set((Array.isArray(ids) ? ids : []).map(id => localFiles.get(id)).filter(Boolean))]); });
+  handle('song-trash', async track => {
+    const { clean, file } = localSong(track);
+    if ([...localFiles].some(([id, other]) => id !== clean.id && other === file)) throw new Error('This file belongs to an audiobook with several chapters.');
+    await shell.trashItem(file).catch(() => { throw new Error('This file could not be moved to the trash.'); });
+  });
+  // One entry for each file: an audiobook's chapters share one.
+  const libraryFiles = music => [...new Map(saved.library.filter(t => t.kind === 'local' && localFiles.has(t.id) && !(music && t.book)).map(t => [localFiles.get(t.id), { id: t.id, file: localFiles.get(t.id), duration: t.endTime ? 0 : t.duration }])).values()];
+  handle('duplicates', () => runTask('Listening for duplicate songs', (signal, progress) => new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, 'duplicates-worker.cjs'), { workerData: { files: libraryFiles(true) } }), stop = () => { void worker.terminate(); reject(new Error('Cancelled')); };
+    signal.addEventListener('abort', stop, { once: true });
+    worker.on('message', message => { if (message.groups) { resolve({ groups: message.groups, failed: message.failed }); void worker.terminate(); } else progress(message.done, message.total); });
+    worker.on('error', reject); worker.on('exit', () => reject(new Error('The search for duplicates stopped unexpectedly.')));
+  })));
+  handle('check-files', () => runTask('Checking files for damage', async (signal, progress) => {
+    const historyFile = path.join(app.getPath('userData'), 'file-checks.json'), files = libraryFiles(false);
+    const history = await fsp.readFile(historyFile, 'utf8').then(JSON.parse).catch(() => ({})) || {};
+    try { return { checked: files.length, problems: await checkFiles(files, history, { signal, progress }) }; }
+    finally {
+      const current = new Set(files.map(f => f.file));
+      await fsp.writeFile(`${historyFile}.tmp`, JSON.stringify(Object.fromEntries(Object.entries(history).filter(([file]) => current.has(file)))), { mode: 0o600 }).then(() => fsp.rename(`${historyFile}.tmp`, historyFile)).catch(error => console.warn('Could not save the file checks:', error.message));
+    }
+  }));
+  handle('repair', (track, kind, format) => {
+    const { clean, file } = localSong(track); if (clean.book) throw new Error('Audiobooks cannot be repaired.');
+    return runTask(`Repairing ${clean.title}`, async (signal, progress) => {
+      const target = await repair(file, String(kind), String(format), { duration: clean.duration, signal, progress: part => progress(Math.round(part * 100), 100) });
+      const title = `${clean.title} (${kind === 'enhance' ? 'Enhanced' : 'Restored'})`;
+      await writeTags(target, { ...clean, title, artist: clean.artist === 'Unknown artist' ? '' : clean.artist }).catch(error => console.warn('Could not tag the repaired song:', error.message));
+      return (await importPaths([target]))[0];
+    });
+  });
+  handle('source-search', (provider, query) => sources.search(String(provider), query));
+  handle('source-songs', id => sources.songs(String(id)));
+  handle('source-save', async (provider, id, names) => {
+    if (task) throw new Error(`Wait until this is done: ${task.label.toLowerCase()}.`);
+    const choice = await dialog.showOpenDialog(win, { title: 'Choose where to save', buttonLabel: 'Save Here', defaultPath: app.getPath('music'), properties: ['openDirectory', 'createDirectory'] });
+    if (choice.canceled || !choice.filePaths[0]) return null;
+    return runTask('Saving music', async (signal, progress) => {
+      const { folder, songs } = await sources.downloads(String(provider), String(id), names); signal.throwIfAborted();
+      const directory = folder ? path.join(choice.filePaths[0], safeName(folder)) : choice.filePaths[0]; await fsp.mkdir(directory, { recursive: true });
+      const tracks = [], failed = [];
+      for (const [i, song] of songs.entries()) {
+        if (signal.aborted) break;
+        try {
+          const number = song.trackNumber ? String(song.trackNumber).padStart(2, '0') + ' ' : '', file = await freeName(directory, safeName(number + song.title), song.entry.extension);
+          await downloadTo((...args) => fetch(...args), song.entry, file, { signal, progress: ({ received, total }) => progress(Math.round((i + (total ? received / total : 0)) * 100), songs.length * 100) });
+          // Tags already in the file are the uploader's own and are kept.
+          const info = await metadata(file), missing = !info.title || !info.artist || !info.album;
+          if (missing && canTag(file)) await writeTags(file, { title: info.title || song.title, artist: info.artist || song.artist, album: info.album || song.album, year: info.year || song.year, trackNumber: info.trackNumber || song.trackNumber }).catch(error => console.warn('Could not tag the saved song:', error.message));
+          tracks.push(...await importPaths([file]));
+        } catch (error) { if (signal.aborted) break; failed.push(song.title); console.warn('Could not save a song:', error.message); }
+      }
+      if (!tracks.length && failed.length) throw new Error(failed.length === 1 ? 'The song could not be downloaded. Try again in a moment.' : 'None of the songs could be downloaded. Try again in a moment.');
+      return { tracks, failed };
+    });
+  });
   handle('discord-connect',id=>connections.connectDiscord(String(id)));
   handle('discord-disconnect',()=>connections.disconnectDiscord());
   handle('presence',data=>connections.update({track:cleanTrack(data?.track),playing:data?.playing===true,elapsed:Math.max(0,Number(data?.elapsed)||0),duration:Math.max(0,Number(data?.duration)||0),hideBooks:data?.hideBooks!==false}));
@@ -392,7 +502,7 @@ app.whenReady().then(async () => {
       .then(async state => { if (state) { saved = cleanState(state); await persist(); } })
       .catch(error => { console.error('Could not flush library:', error.message); })
       .finally(async () => {
-        const pending = [...downloads.values(),...exportJobs.values()];
+        const pending = [...downloads.values(),...exportJobs.values(),...(task ? [task.controller] : [])];
         offlineCache?.close(); await connections?.close();
         for (const controller of pending) controller.abort();
         backend.close();
