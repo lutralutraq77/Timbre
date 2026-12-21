@@ -276,6 +276,27 @@ the code on the server; it works once, for five minutes:
 Songs are tied to the address used to connect. If the server's address changes, favourites
 and playlist entries made under the old address no longer play. Android is not included yet.
 
+## Song tags
+
+Right-click a song saved on this computer, or open its **⋯** menu, and choose
+**Edit tags…**. **Find Matches** looks the song up on Deezer, and on MusicBrainz
+when Deezer finds little, and lists the results with the closest length and name
+first. Picking one fills in the form; nothing is written until **Save to File**.
+You can also type the tags yourself without looking anything up.
+
+- MP3, FLAC, M4A, M4B, OGG, Opus, WAV and WebM files can be tagged. Raw `.aac`
+  files cannot store proper tags. WebM needs the system FFmpeg.
+- The tags go into a copy, which then replaces the original in one step. The audio
+  is not re-encoded, and covers and other tags are kept.
+- Downloads and **Save as** files made from online songs are tagged with the title,
+  artist and album Timbre already knows. If that fails the song is still saved.
+- **Find Matches** sends the song's title and artist, or the text you
+  typed, to those services. Nothing is looked up automatically.
+- Covers are not added to files, and audiobooks are not included.
+
+`src/tag-matching.cjs` ranks the matches and is ported from Audical. Tags are written
+with `node-taglib-sharp` (LGPL-2.1-or-later).
+
 ## Background playback
 
 Closing the window keeps Timbre and its playback queue running. Use the tray icon

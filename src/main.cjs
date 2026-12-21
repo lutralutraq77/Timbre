@@ -16,6 +16,7 @@ const { cleanArtistMetadata, safeArtistImage, MusicSearch } = require('./search.
 const { artwork,metadata, transcode, exportZip, OfflineCache, safeName } = require('./library-tools.cjs');
 const { Connections } = require('./connections.cjs');
 const { Audical, TRACK_ID, coverUrl } = require('./audical.cjs');
+const { TagFinder, canTag, writeTags } = require('./tags.cjs');
 const { Updates } = require('./updates.cjs');
 const { downloadTo, openCachedDownload } = require('./download.cjs');
 const { createBackgroundPlayer } = require('./background.cjs');
@@ -40,6 +41,7 @@ const audioCache = new AudioCache((...args) => fetch(...args));
 // requests to a consent page that has no music client configuration.
 const musicSearch = new MusicSearch((...args) => fetch(...args));
 const discoverySearch = new MusicSearch((...args) => fetch(...args));
+const tagFinder = new TagFinder((...args) => fetch(...args), { agent: `Timbre/${app.getVersion()}` });
 const media = new Map();
 const mediaTokens = new WeakMap();
 const warming = new Map();
@@ -86,6 +88,11 @@ function persist() {
     await fsp.rename(`${statePath}.tmp`, statePath);
   });
   return writeChain;
+}
+// Online songs arrive without tags. Saving still succeeds if they cannot be added.
+async function tagOnlineSong(file, track) {
+  if (track.kind !== 'youtube' || !canTag(file)) return;
+  await writeTags(file, { ...track, artist: track.artist === 'YouTube' ? '' : track.artist }).catch(error => console.warn('Could not tag the saved song:', error.message));
 }
 async function importPaths(paths, bookMode = false) {
   const tracks = [];
@@ -270,6 +277,7 @@ app.whenReady().then(async () => {
       await downloadTo(cachedDownload?.fetch || ((...args) => fetch(...args)), entry, destination, { signal: controller.signal, progress: details => {
         if (!win.isDestroyed()) win.webContents.send('download-progress', { id: clean.id, ...details });
       } });
+      await tagOnlineSong(destination, clean);
       const imported = await importPaths([destination]);
       if (!imported[0]) throw new Error('Saved the file, but could not add it to Local music.');
       return { ...imported[0], title: clean.title, artist: clean.artist,album:clean.album||imported[0].album,artistId:clean.artistId,sourceArtwork:clean.artwork,artwork:imported[0].artwork||clean.artwork,downloaded:true,sourceId:clean.id };
@@ -329,6 +337,14 @@ app.whenReady().then(async () => {
   handle('lastfm-connect',(key,secret)=>connections.auth(String(key),String(secret)));
   handle('lastfm-finish',()=>connections.finish());
   handle('lastfm-disconnect',()=>connections.disconnectLastfm());
+  const taggable = track => {
+    const clean = cleanTrack(track), file = clean && localFiles.get(clean.id);
+    if (!file || clean.book) throw new Error('Tags can be changed for songs saved on this device.');
+    return { clean, file };
+  };
+  handle('tag-search', (track, query) => tagFinder.search(taggable(track).clean, query));
+  handle('tag-details', id => tagFinder.details(String(id)));
+  handle('tag-write', (track, values) => writeTags(taggable(track).file, values));
   handle('audical-state', () => audical.state());
   handle('audical-library', () => audical.library());
   handle('audical-connect', async (address, code, accessKey) => { await audical.connect(address, code, accessKey, `Timbre on ${os.hostname()}`); return audical.sync(); });
@@ -368,6 +384,7 @@ app.whenReady().then(async () => {
       if(!source){source=path.join(stage,'source.'+entry.extension);await downloadTo(fetch,entry,source,{signal:controller.signal});}
       const output=path.join(stage,'output.'+ext);
       if(format==='Original')await fsp.copyFile(source,output);else await transcode(source,output,format,controller.signal,clean);
+      await tagOnlineSong(output,clean);
       controller.signal.throwIfAborted();await fsp.rename(output,result.filePath);return result.filePath;
     })();controller.done=job.catch(()=>{});
     try{return await job;}catch(error){if(controller.signal.aborted)return null;throw error;}finally{if(stage)await fsp.rm(stage,{recursive:true,force:true});exportJobs.delete('audio');}

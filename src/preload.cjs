@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('musical', {
   cacheStatus:()=>call('cache-status'),cacheLimit:mb=>call('cache-limit',mb),cacheClear:()=>call('cache-clear'),cacheTrack:track=>call('cache-track',track),
   details:track=>call('file-details',track),reveal:track=>call('reveal-file',track),localTree:()=>call('local-tree'),
   connections:()=>call('connections-state'),lastfmConnect:(key,secret)=>call('lastfm-connect',key,secret),lastfmFinish:()=>call('lastfm-finish'),lastfmDisconnect:()=>call('lastfm-disconnect'),discordConnect:id=>call('discord-connect',id||''),discordDisconnect:()=>call('discord-disconnect'),presence:data=>call('presence',data),
+  tagSearch: (track, query) => call('tag-search', track, query), tagDetails: id => call('tag-details', id), tagWrite: (track, values) => call('tag-write', track, values),
   audicalState: () => call('audical-state'), audicalLibrary: () => call('audical-library'),
   audicalConnect: (address, code, accessKey) => call('audical-connect', address, code, accessKey),
   audicalSync: () => call('audical-sync'), audicalDisconnect: () => call('audical-disconnect'),
