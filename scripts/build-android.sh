@@ -13,6 +13,10 @@ case "$variant" in
 esac
 test -x "$JAVA_HOME/bin/java" || { echo 'Set JAVA_HOME to a Java 21 installation.' >&2; exit 1; }
 test -d "$ANDROID_HOME/platforms" || { echo 'Set ANDROID_HOME to an installed Android SDK with API 37 and build-tools 37.' >&2; exit 1; }
+signing="${TIMBRE_SIGNING_PROPERTIES:-$HOME/.timbre/signing.properties}"
+if [ "$variant" = minified ] && [ ! -f "$signing" ]; then
+  echo "Missing release key: $signing (see android/README-TIMBRE.md). Use TIMBRE_ANDROID_VARIANT=debug for a development build." >&2; exit 1
+fi
 cd "$root"
 npm run build-ui
 node scripts/build-android-ui.cjs

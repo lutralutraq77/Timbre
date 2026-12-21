@@ -155,6 +155,24 @@ android {
 
     namespace = libs.versions.nzikNamespace.get()
 
+    // Release key: a properties file outside the repository with storeFile (relative to
+    // that file), storePassword, keyAlias and keyPassword. See android/README-TIMBRE.md.
+    val signingFile = File(
+        System.getenv("TIMBRE_SIGNING_PROPERTIES")
+            ?: "${System.getProperty("user.home")}/.timbre/signing.properties"
+    )
+    signingConfigs {
+        create("timbre") {
+            if (signingFile.exists()) {
+                val signing = Properties().apply { signingFile.inputStream().use { load(it) } }
+                storeFile = signingFile.resolveSibling(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             manifestPlaceholders += mapOf("appName" to APP_NAME)
@@ -175,8 +193,8 @@ android {
             // App's properties
             versionNameSuffix = "-optimized"
             manifestPlaceholders += mapOf("appName" to APP_NAME)
-            // Keep the installed preview's signing identity so upgrades preserve user data.
-            signingConfig = signingConfigs.getByName("debug")
+            // Every release must use this key, or Android refuses to update the installed app.
+            signingConfig = signingConfigs.getByName("timbre")
             isDebuggable = false
             buildConfigField("Boolean", "IS_AUTOUPDATE", "false")
             // Fallback for modules that don't have a 'minified' build type (like :discordrpc)
