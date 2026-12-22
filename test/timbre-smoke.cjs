@@ -312,7 +312,7 @@ module.exports=async({win,root,dialog})=>{
   await ar("document.querySelector('.android-search-collections button').click()");await sleep(50);assert.equal(await ar('timbre.state.view'),'album');
   console.log('PASS: Android library song/album/artist search retained; refocusing does not restart requests');
   const has=text=>ar(`document.querySelector('main').textContent.includes(${JSON.stringify(text)})`),press=(selector,text)=>ar(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent.includes(${JSON.stringify(text)})).click()`);
-  await ar("timbre.searchInput('Page')");await sleep(400);await press('.android-search .home-artist','Page band');await sleep(200);
+  await ar("timbre.searchInput('Page')");await sleep(400);await press('.android-search .search-card','Page record');await sleep(200);assert.equal(await ar('timbre.state.view'),'album');assert.equal(await ar("document.querySelectorAll('.artist-page .android-search-row').length"),3);await ar('timbre.goBack()');await sleep(150);await press('.android-search .home-artist','Page band');await sleep(200);
   assert.equal(await ar('timbre.state.view'),'artist');assert.equal((await ar('musical.testPageCalls()')).at(-1).id,'UC'+'b'.repeat(22));
   assert.equal(await ar("document.querySelector('.artist-page h1').textContent"),'Page band');assert.equal(await ar("document.querySelectorAll('.artist-page .android-search-row').length"),5);
   assert.ok(await has('Online album')&&await has('1M monthly audience')&&await has('Fixture biography'));

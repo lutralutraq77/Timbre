@@ -48,7 +48,33 @@ function parseAlbumPage(data, id) {
   return { id, title, artist, artistId, year, artwork, songs: parseSongs(collect(data, 'musicShelfRenderer')).map((t, i) => ({ ...t, album: title, year, trackNumber: i + 1,
     artist: t.artist === 'YouTube Music' ? artist : t.artist, artistId: t.artistId || artistId, artwork: artwork || t.artwork })) };
 }
+// Artists and albums found by an ordinary search. The best match is a card; the rest are list rows.
+function parseCollections(data) {
+  const artists = new Map(), albums = new Map();
+  for (const card of collect(data, 'musicCardShelfRenderer')) {
+    const lead = card.title?.runs?.[0], id = lead?.navigationEndpoint?.browseEndpoint?.browseId || '';
+    if (ARTIST_ID.test(id)) artists.set(id, { id, name: lead.text.slice(0, 300), artwork: imageOf(card.thumbnail) });
+    else if (ALBUM_ID.test(id)) albums.set(id, albumRow(id, lead.text, card.subtitle?.runs, card.thumbnail));
+  }
+  for (const artist of parseArtists(data)) if (!artists.has(artist.id)) artists.set(artist.id, artist);
+  for (const item of collect(data, 'musicResponsiveListItemRenderer')) {
+    const id = item.navigationEndpoint?.browseEndpoint?.browseId || '', columns = (item.flexColumns || []).map(c => c.musicResponsiveListItemFlexColumnRenderer?.text);
+    if (ALBUM_ID.test(id) && textOf(columns[0]) && !albums.has(id)) albums.set(id, albumRow(id, textOf(columns[0]), columns.slice(1).flatMap(c => c?.runs || []), item.thumbnail));
+  }
+  return { artists: [...artists.values()], albums: [...albums.values()] };
+}
+function albumRow(id, title, runs = [], thumbnail) {
+  const by = runs.filter(run => ARTIST_ID.test(run.navigationEndpoint?.browseEndpoint?.browseId || ''));
+  return { id, title: title.slice(0, 500), artist: by.map(run => run.text).join(', ') || 'Various Artists', artistId: by[0]?.navigationEndpoint.browseEndpoint.browseId || '',
+    year: runs.map(run => run.text).find(text => /^(19|20)\d{2}$/.test(text || '')) || '', artwork: imageOf(thumbnail) };
+}
 function parseSongs(data) {
+  // Songs listed under an artist's own card do not repeat the artist's name.
+  const under = new Map();
+  for (const card of collect(data, 'musicCardShelfRenderer')) {
+    const lead = card.title?.runs?.[0];
+    if (ARTIST_ID.test(lead?.navigationEndpoint?.browseEndpoint?.browseId || '')) for (const item of collect(card.contents, 'musicResponsiveListItemRenderer')) under.set(item, lead);
+  }
   const seen = new Set(), songs = [];
   // Combined music search puts its best match in a card, not a list row.
   const cards = collect(data, 'musicCardShelfRenderer').map(card => ({
@@ -63,6 +89,7 @@ function parseSongs(data) {
     if (!title) continue;
     const meta = columns.slice(1).flat();
     const artistRuns = meta.filter(run => ['MUSIC_PAGE_TYPE_ARTIST', 'MUSIC_PAGE_TYPE_USER_CHANNEL'].includes(run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType));
+    if(!artistRuns.length&&under.has(item))artistRuns.push(under.get(item));
     const artists=artistRuns.map(run=>run.text);
     const albumRun=meta.find(run=>run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType==='MUSIC_PAGE_TYPE_ALBUM');
     const thumbnail=collect(item.thumbnail,'thumbnails').flat().map(t=>t.url).filter(safeArtistImage).at(-1);
@@ -81,7 +108,7 @@ function parseSuggestions(data) {
   return { terms: [...new Set(terms)].slice(0, 7), songs: parseSongs(data).slice(0, 3) };
 }
 class MusicSearch {
-  constructor(fetch) { this.fetch = fetch; this.context = null; this.contextJob = null; this.cache = new Map(); this.active = new Map();this.artistJobs=new Map(); }
+  constructor(fetch) { this.fetch = fetch; this.context = null; this.contextJob = null; this.cache = new Map(); this.active = new Map();this.artistJobs=new Map(); this.found=new Map(); }
   async client() {
     if (this.context) return this.context;
     if (!this.contextJob) this.contextJob = (async () => {
@@ -128,6 +155,8 @@ class MusicSearch {
       return page;
     });
   }
+  // The artists and albums that came back with a finished search; it makes no request of its own.
+  collections(query) { return this.found.get(String(query).trim().replace(/\s+/g, ' ').toLocaleLowerCase('en')) || { artists: [], albums: [] }; }
   async artistSongs(listId) {
     if (!LIST_ID.test(listId || '')) throw new Error('This artist has no longer song list.');
     return this.page('artist-songs:' + listId, async () => parseSongs(collect(await this.post('browse', { browseId: listId }), 'musicPlaylistShelfRenderer')));
@@ -192,6 +221,8 @@ class MusicSearch {
       const data = await response.json(); controller.signal.throwIfAborted();
       if (data.error) throw new Error('Music search is temporarily unavailable. Please retry.');
       const value = kind === 'suggest' ? parseSuggestions(data) : kind === 'artists' ? parseArtists(data) : parseSongs(data);
+      if (kind === 'search') this.found.set(query.toLocaleLowerCase('en'), parseCollections(data));
+      while (this.found.size > 40) this.found.delete(this.found.keys().next().value);
       this.cache.delete(key); this.cache.set(key, { value, expires: Date.now() + 5 * 60 * 1000 });
       while (this.cache.size > 80) this.cache.delete(this.cache.keys().next().value);
       return value;
@@ -201,4 +232,4 @@ class MusicSearch {
 }
 function safeArtistImage(value){try{const u=new URL(value);return u.protocol==='https:'&&['i.ytimg.com','lh3.googleusercontent.com','yt3.ggpht.com','yt3.googleusercontent.com'].includes(u.hostname);}catch{return false;}}
 function cleanArtistMetadata(value){return Object.fromEntries(Object.entries(value||{}).slice(0,2000).filter(([key,v])=>key.length<=300&&v&&typeof v==='object'&&/^UC[\w-]{22}$/.test(v.artistId||'')).map(([key,v])=>[key,{artistId:v.artistId,name:String(v.name||'').slice(0,300),description:String(v.description||'').slice(0,5000),artwork:safeArtistImage(v.artwork)?v.artwork:''}]));}
-module.exports = { MusicSearch, parseSongs, parseSuggestions, parseArtists, parseArtistPage, parseAlbumPage,cleanArtistMetadata, safeArtistImage };
+module.exports = { MusicSearch, parseSongs, parseSuggestions, parseArtists, parseCollections, parseArtistPage, parseAlbumPage,cleanArtistMetadata, safeArtistImage };

@@ -13,7 +13,7 @@ function Match({text,words}){
  return parts.map((p,i)=>i%2?<mark key={i}>{p}</mark>:p);
 }
 // Everything the page shows for a query. Library matches come first; online songs that are already in the library are dropped.
-export function findAll(q,{library,online,onlineArtists=[],albums,artists,playlists}){
+export function findAll(q,{library,online,onlineArtists=[],onlineAlbums=[],albums,artists,playlists}){
  const query=lower(q.trim()),words=query.split(/\s+/).filter(Boolean),has=text=>words.every(w=>lower(text).includes(w));
  const mine=query?library.filter(t=>!t.book&&has(t.title+' '+t.artist+' '+(t.album||''))).sort((a,b)=>fit(b.title,query)-fit(a.title,query)):[];
  const name=t=>lower(t.title)+'\n'+lower(t.artist),owned=new Set(mine.map(name));
@@ -24,7 +24,8 @@ export function findAll(q,{library,online,onlineArtists=[],albums,artists,playli
  const found=uniq([...onlineArtists.filter(a=>has(a.name)||ids.has(a.id)),...by.filter(a=>has(a.name))].filter(a=>!known.has(lower(a.name))),a=>lower(a.name)).map(a=>({...a,online:true}));
  const allArtists=query?[...artists.filter(a=>has(a.name)),...found]:[];
  const ownAlbums=query?albums.filter(a=>has(a.title+' '+a.artist)):[],titles=new Set(ownAlbums.map(a=>lower(a.title)));
- const allAlbums=[...ownAlbums,...(query?uniq(web.filter(t=>t.album&&!titles.has(lower(t.album))&&has(t.album+' '+t.artist)),t=>lower(t.album)+lower(t.artist)).map(t=>({id:t.albumId,title:t.album,artist:t.artist,track:t,online:true})):[])];
+ const makers=new Set(found.map(a=>a.id).filter(Boolean)),fromSongs=web.filter(t=>t.album).map(t=>({id:t.albumId,title:t.album,artist:t.artist,artistId:t.artistId,artwork:t.artwork,track:t}));
+ const allAlbums=[...ownAlbums,...(query?uniq([...onlineAlbums.filter(a=>has(a.title+' '+a.artist)||makers.has(a.artistId)),...fromSongs.filter(a=>has(a.title+' '+a.artist))].filter(a=>!titles.has(lower(a.title))),a=>lower(a.title)+lower(a.artist)).map(a=>({...a,online:true})):[])];
  const lists=query?playlists.filter(p=>has(p.name)):[];
  const best=[[allArtists[0],'artist',a=>fit(a.name,query)+.3],[allAlbums[0],'album',a=>fit(a.title,query)+.2],[lists[0],'playlist',p=>fit(p.name,query)+.1],[songs[0],'song',t=>fit(t.title,query)]]
   .filter(x=>x[0]).map(([item,kind,score])=>({item,kind,score:score(item)})).sort((a,b)=>b.score-a.score)[0]||null;
@@ -32,11 +33,11 @@ export function findAll(q,{library,online,onlineArtists=[],albums,artists,playli
 }
 export function SearchPage({app,api}){
  const s=app.state,D=app.D,q=s.q.trim(),link=/^https?:/i.test(q),phone=api.platform==='android';
- const r=React.useMemo(()=>findAll(link?'':q,{library:s.library,online:q?s.online:[],onlineArtists:q?s.onlineArtists:[],albums:D.albums,artists:D.artists,playlists:s.pls}),[q,link,s.library,s.online,s.onlineArtists,D,s.pls]);
+ const r=React.useMemo(()=>findAll(link?'':q,{library:s.library,online:q?s.online:[],onlineArtists:q?s.onlineArtists:[],onlineAlbums:q?s.onlineAlbums:[],albums:D.albums,artists:D.artists,playlists:s.pls}),[q,link,s.library,s.online,s.onlineArtists,s.onlineAlbums,D,s.pls]);
  const [filter,setFilter]=React.useState('All');React.useEffect(()=>{if(!q)setFilter('All');},[!q]);
  const view=['All','Songs'].includes(filter)||r[lower(filter)].length?filter:'All',all=view==='All';
  const leave=run=>()=>{app.searchRef.current?.blur();app.rememberSearch(q);run();},look=term=>{app.setState({q:term});void app.search(term);};
- const openArtist=a=>a.online&&!api.artistPage?look(a.name):leave(()=>a.online?app.openArtist(a):app.setState({view:'artist',artistId:a.id}))(),openAlbum=a=>a.online&&!(a.id&&api.albumPage)?look(a.title+' '+a.artist):leave(()=>a.online?app.openAlbum({id:a.id,title:a.title,artist:a.artist,artistId:a.track.artistId,artwork:a.track.artwork}):app.setState({view:'album',albumId:a.id}))(),openList=p=>leave(()=>app.setState({view:'playlist',plId:p.id}))();
+ const openArtist=a=>a.online&&!api.artistPage?look(a.name):leave(()=>a.online?app.openArtist(a):app.setState({view:'artist',artistId:a.id}))(),openAlbum=a=>a.online&&!(a.id&&api.albumPage)?look(a.title+' '+a.artist):leave(()=>a.online?app.openAlbum(a):app.setState({view:'album',albumId:a.id}))(),openList=p=>leave(()=>app.setState({view:'playlist',plId:p.id}))();
  const play=tracks=>leave(()=>app.homePlay(tracks)),art=a=>(a.artwork?{artwork:a.artwork}:a.track||a.tracks?.find(t=>t.artwork)),songsOf=p=>p.ids.map(id=>D.all.get(id)||app.known?.get(id)).filter(Boolean);
  const row=t=><SongRow key={t.id} app={app} track={t} title={<Match text={t.title} words={r.words}/>} owned={r.mine.includes(t)} play={play([t])}/>;
  const heading=(name,count,limit)=><div className="search-heading"><h2>{name}</h2>{all&&count>limit&&<button onClick={()=>setFilter(name)}>See All</button>}</div>;
