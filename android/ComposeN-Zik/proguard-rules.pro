@@ -27,10 +27,6 @@
 -keep @androidx.room.Entity class *
 -keep @androidx.room.Dao class *
 
-# Glance widgets protection (prevents VerifyError on GlanceThemeKt)
--keep class androidx.glance.** { *; }
--dontwarn androidx.glance.**
-
 # JSON protection (prevents JSONException inheritance issues)
 -keep class org.json.** { *; }
 -dontwarn org.json.**
@@ -55,8 +51,8 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
--keep public class * extends android.app.Activity
--keep public class * extends android.app.Service
+# Activities and services in the manifest are kept by AGP's generated rules. Keeping every
+# subclass here would bring back N-Zik's unused screens and player.
 
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
 -keepattributes SourceFile,LineNumberTable

@@ -2,13 +2,13 @@
      Compiled by scripts/build-ui.cjs into ui/template.js. Values come from
      Reference.renderVals() (ui/reference.html) and Timbre.buildRenderVals()
      (ui/timbre.jsx). <x-slot call="name" args="..."> inserts this.name(args). -->
-<div id="shell" data-theme="{{ theme }}" data-narrow="{{ narrowFlag }}" data-nav="{{ navModelFlag }}">
+<div id="shell" data-theme="{{ theme }}" data-narrow="{{ narrowFlag }}" data-nav="{{ navModelFlag }}" data-phone-header="{{ phoneHeaderFlag }}">
   <div class="shell-body">
 
     <sc-if value="{{ sideNav }}">
       <aside class="sidebar" aria-label="Library">
         <header class="headerbar sidebar-header">
-          <span class="headerbar-title">Timbre</span>
+          <span class="sidebar-brand"><x-slot call="renderBrand"></x-slot></span>
           <x-slot call="renderMainMenuButton"></x-slot>
         </header>
         <nav class="sidebar-list">
@@ -29,6 +29,7 @@
     <div class="content-column">
       <header class="headerbar content-header">
         <div class="headerbar-start">
+          <sc-if value="{{ showBrand }}"><x-slot call="renderBrand"></x-slot></sc-if>
           <sc-if value="{{ showBack }}"><button class="btn flat icon" onClick="{{ goBack }}" title="Back" aria-label="Back"><i class="bi bi-chevron-left"></i></button></sc-if>
           <sc-if value="{{ topNav }}">
             <nav class="toggle-group view-switcher" aria-label="Library">
@@ -42,12 +43,13 @@
           <sc-if value="{{ showTopSearch }}">
             <div class="search-entry">
               <i class="bi bi-search"></i>
-              <input value="{{ q }}" onInput="{{ onSearch }}" onFocus="{{ onSearchFocus }}" ref="{{ searchRef }}" type="search" placeholder="Search music or paste a YouTube link" spellcheck="false">
+              <input value="{{ q }}" onInput="{{ onSearch }}" onFocus="{{ onSearchFocus }}" ref="{{ searchRef }}" type="search" placeholder="Search or paste a link" spellcheck="false">
             </div>
           </sc-if>
           <sc-if value="{{ headerTitle }}"><span class="headerbar-title">{{ headerTitle }}</span></sc-if>
         </div>
         <div class="headerbar-end">
+          <sc-if value="{{ headerSearch }}"><button class="btn flat icon" onClick="{{ openSearch }}" title="Search" aria-label="Search"><i class="bi bi-search"></i></button></sc-if>
           <sc-if value="{{ headerMenu }}"><x-slot call="renderMainMenuButton"></x-slot></sc-if>
         </div>
       </header>
@@ -57,7 +59,8 @@
         <sc-if value="{{ isMusic }}">
           <section data-screen-label="Music" class="page wide-page">
             <div class="page-toolbar">
-              <span class="dim-label">{{ musicSummary }}</span>
+              <sc-if value="{{ albumsHeading }}"><h2 class="title-2" id="library-albums">Albums</h2></sc-if>
+              <sc-if value="{{ showSummary }}"><span class="dim-label">{{ musicSummary }}</span></sc-if>
               <sc-if value="{{ showSort }}">
                 <div class="toggle-group small" role="group" aria-label="Sort by">
                   <sc-for list="{{ sorts }}" as="so">
@@ -221,7 +224,7 @@
               <div class="status-page">
                 <i class="bi bi-headphones"></i>
                 <h1 class="title-1">No Audiobooks</h1>
-                <p>Import M4B files or other audio to listen with chapters and saved positions.</p>
+                <p>Import M4B or other audio files.</p>
                 <button class="btn pill suggested" onClick="{{ current.open }}">Import Audiobooks…</button>
               </div>
             </sc-if>
@@ -312,7 +315,7 @@
               </div>
               <button class="btn suggested" onClick="{{ chooseFolder }}" data-touch="1">Add Folder…</button>
             </div>
-            <p class="dim-label body-text">Files are played where they are. Adding a folder records where the files are; nothing is copied or moved.</p>
+            <p class="dim-label body-text">Files stay where they are.</p>
             <sc-if value="{{ hasLocalFolders }}">
               <div class="local-layout" style="grid-template-columns:{{ localCols }}">
                 <sc-if value="{{ wide }}">
@@ -336,7 +339,7 @@
               <div class="status-page compact">
                 <i class="bi bi-folder2-open"></i>
                 <h2 class="title-2">No Folders</h2>
-                <p>Add a music folder to browse its files here.</p>
+                <p>Add a folder to see its files.</p>
               </div>
             </sc-if>
           </section>
@@ -372,7 +375,7 @@
               <h2 id="settings-appearance" tabindex="-1" class="group-title">Appearance</h2>
               <div class="boxed-list">
                 <div class="row">
-                  <span class="row-text"><span class="row-title">Style</span><span class="row-subtitle">Dark or Paper, independent of the system setting</span></span>
+                  <span class="row-text"><span class="row-title">Style</span></span>
                   <div class="toggle-group" role="group" aria-label="Style">
                     <sc-for list="{{ themeChoices }}" as="tc">
                       <button onClick="{{ tc.go }}" aria-pressed="{{ tc.on }}">{{ tc.label }}</button>
@@ -381,7 +384,7 @@
                 </div>
                 <x-slot call="renderNavigationRow"></x-slot>
                 <div class="row stacked">
-                  <span class="row-text"><span class="row-title">Custom CSS</span><span class="row-subtitle">Applied to this window only and kept on this device</span></span>
+                  <span class="row-text"><span class="row-title">Custom CSS</span><span class="row-subtitle">Changes how Timbre looks on this device</span></span>
                   <textarea value="{{ cssDraft }}" onInput="{{ onCss }}" spellcheck="false" aria-label="Custom CSS" class="code-entry" placeholder="#shell { --color-accent: #7cc6a6; }"></textarea>
                   <div class="button-row end">
                     <button class="btn" onClick="{{ resetCss }}" data-touch="1">Reset</button>
@@ -430,7 +433,7 @@
                     <button class="switch" role="switch" aria-checked="{{ discordOn }}" aria-label="Discord rich presence" onClick="{{ toggleDiscord }}" data-switch="1"><span></span></button>
                   </div>
                   <div class="row">
-                    <span class="row-text"><span class="row-title">Keep Audiobooks Private</span><span class="row-subtitle">Shares a fixed text instead of the title</span></span>
+                    <span class="row-text"><span class="row-title">Keep Audiobooks Private</span><span class="row-subtitle">Hides book titles</span></span>
                     <button class="switch" role="switch" aria-checked="{{ discordHideOn }}" aria-label="Keep audiobooks private" onClick="{{ toggleDiscordHide }}" data-switch="1"><span></span></button>
                   </div>
                   <div class="row">
@@ -636,7 +639,7 @@
           <div class="headerbar-end"><button class="btn suggested" onClick="{{ createExport }}" disabled="{{ exportEmpty }}" data-touch="1">Export…</button></div>
         </header>
         <div class="dialog-content">
-          <p class="dim-label body-text">Everything you pick is packed into one .zip file. A large export takes a while to build.</p>
+          <p class="dim-label body-text">Saves your picks as one .zip file. Large exports take a while.</p>
           <div class="boxed-list">
             <div class="row">
               <span class="row-text"><span class="row-title">Include</span></span>

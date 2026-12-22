@@ -13,16 +13,16 @@ export function FoldersGroup({app}){
  const {folders=[],missing=[],task}=app.state;
  return <div className="pref-group"><h2 id="settings-folders" tabIndex={-1} className="group-title">Music Folders</h2><div className="boxed-list">
   {folders.map(f=><div className="row" key={f.path+f.book}><i className={(f.book?'bi bi-headphones':'bi bi-folder')+' row-icon'}/><span className="row-text"><span className="row-title">{f.path.split('/').pop()||f.path}</span><span className="row-subtitle">{f.path}{f.book?' · audiobooks':''}</span></span><button className="btn flat icon small" title="Stop checking this folder" aria-label={`Stop checking ${f.path}`} onClick={()=>app.removeFolder(f.path)}><i className="bi bi-x-lg"/></button></div>)}
-  <div className="row"><span className="row-text"><span className="row-title">Check for Changes</span><span className="row-subtitle">{folders.length?'Finds new, edited and moved files. Also runs when Timbre starts.':'Add a folder and Timbre keeps your library up to date with it.'}</span></span><button className="btn" onClick={()=>app.importMusic(true)}>Add Folder…</button><button className="btn" disabled={!!task} onClick={()=>app.scanFolders()}>Check Now</button></div>
-  {missing.length>0&&<div className="row"><i className="bi bi-exclamation-triangle row-icon"/><span className="row-text"><span className="row-title">{count(missing.length,'Missing Song')}</span><span className="row-subtitle">Their files were deleted, or moved somewhere Timbre does not check</span></span><button className="btn" onClick={()=>app.setState({dialog:{kind:'missing'}})}>Review…</button></div>}
+  <div className="row"><span className="row-text"><span className="row-title">Check for Changes</span><span className="row-subtitle">{folders.length?'Finds new, edited and moved files. Also runs at startup.':'Add a folder to keep your library in sync.'}</span></span><button className="btn" onClick={()=>app.importMusic(true)}>Add Folder…</button><button className="btn" disabled={!!task} onClick={()=>app.scanFolders()}>Check Now</button></div>
+  {missing.length>0&&<div className="row"><i className="bi bi-exclamation-triangle row-icon"/><span className="row-text"><span className="row-title">{count(missing.length,'Missing Song')}</span><span className="row-subtitle">Files deleted or moved</span></span><button className="btn" onClick={()=>app.setState({dialog:{kind:'missing'}})}>Review…</button></div>}
  </div></div>;
 }
 export function LibraryCareGroup({app}){
  const busy=!!app.state.task,row=(title,text,label,run,disabled)=><div className="row"><span className="row-text"><span className="row-title">{title}</span><span className="row-subtitle">{text}</span></span><button className="btn" disabled={disabled} onClick={run}>{label}</button></div>;
  return <div className="pref-group"><h2 id="settings-library" tabIndex={-1} className="group-title">Library</h2><div className="boxed-list">
-  {row('Duplicate Songs','Listens to your files, so it finds copies in other formats and with other names','Find Duplicates',()=>app.findDuplicates(),busy)}
-  {row('Damaged Files','Plays every file through once to find broken or incomplete ones','Check Files',()=>app.checkFiles(),busy)}
-  {row('Statistics','Sizes, formats and what you play most','Show',()=>app.setState({dialog:{kind:'stats'}}))}
+  {row('Duplicate Songs','Finds copies by sound, even with other names or formats','Find Duplicates',()=>app.findDuplicates(),busy)}
+  {row('Damaged Files','Finds broken or incomplete files','Check Files',()=>app.checkFiles(),busy)}
+  {row('Statistics','Sizes, formats and top plays','Show',()=>app.setState({dialog:{kind:'stats'}}))}
  </div></div>;
 }
 const describe=t=>[t.artist,t.album&&t.album!=='Singles'?t.album:'',[t.format,t.bitrate&&!LOSSLESS.test(t.format)?Math.round(t.bitrate/1000)+' kbps':''].filter(Boolean).join(' '),size(t.size||0)].filter(Boolean).join(' · ');
@@ -31,7 +31,7 @@ function Duplicates({app,dialog,close}){
  const groups=dialog.groups.map(ids=>ids.map(id=>byId.get(id)).filter(Boolean).sort(byQuality)).filter(g=>g.length>1);
  const drop=async(track,group,trash)=>{setBusy(track.id);await app.dropDuplicate(track,group.find(t=>t.id!==track.id),trash);setBusy('');};
  return <Dialog title="Duplicate Songs" wide close={close}>
-  {groups.length?<p>The best copy is listed first. Playlists and favourites switch to a copy you keep.</p>:<p>{dialog.groups.length?'All duplicates are sorted out.':'No duplicates found.'}</p>}
+  {groups.length?<p>Best copy first. Playlists switch to the copy you keep.</p>:<p>{dialog.groups.length?'No duplicates left.':'No duplicates found.'}</p>}
   {groups.map(g=><section className="care-list" key={g[0].id} aria-label={g[0].title}>{g.map((t,i)=><div className="care-row" key={t.id}><span className="care-text"><strong>{t.title}{i===0&&<em>Best copy</em>}</strong><small>{describe(t)}</small><small title={app.fileOf(t.id)}>{app.fileOf(t.id)}</small></span><button type="button" disabled={!!busy} onClick={()=>drop(t,g,false)} title="Keeps the file on your disk">Remove</button><button type="button" disabled={!!busy} onClick={()=>drop(t,g,true)} title="Moves the file to the trash">Trash</button></div>)}</section>)}
   {dialog.failed>0&&<p>{count(dialog.failed,'file')} could not be read. Use Check Files to see why.</p>}
  </Dialog>;
@@ -43,7 +43,7 @@ function Problems({app,dialog,close}){
 }
 function Missing({app,close}){
  const ids=new Set(app.state.missing),songs=app.state.library.filter(t=>ids.has(t.id));
- return <Dialog title="Missing Songs" wide close={close} actions={<><button type="button" autoFocus onClick={close}>Keep Them</button><button type="button" className="danger" onClick={async()=>{await app.removeSongs(songs);close();}}>Remove from Library</button></>}><p>These files are gone. If they are on a drive that is not connected, connect it and check again. Removing them also takes them out of your playlists.</p><section className="care-list">{songs.map(t=><div className="care-row" key={t.id}><span className="care-text"><strong>{t.title}</strong><small>{t.artist}</small><small title={app.fileOf(t.id)}>{app.fileOf(t.id)}</small></span></div>)}</section></Dialog>;
+ return <Dialog title="Missing Songs" wide close={close} actions={<><button type="button" autoFocus onClick={close}>Keep Them</button><button type="button" className="danger" onClick={async()=>{await app.removeSongs(songs);close();}}>Remove from Library</button></>}><p>These files are missing. If their drive is unplugged, connect it and check again. Removing them also removes them from playlists.</p><section className="care-list">{songs.map(t=><div className="care-row" key={t.id}><span className="care-text"><strong>{t.title}</strong><small>{t.artist}</small><small title={app.fileOf(t.id)}>{app.fileOf(t.id)}</small></span></div>)}</section></Dialog>;
 }
 function Statistics({app,close}){
  const library=app.state.library,music=library.filter(t=>!t.book),books=app.D.books.length,plays=app.state.playCounts,seconds=music.reduce((n,t)=>n+(t.duration||0),0),bytes=music.reduce((n,t)=>n+(t.size||0),0);
@@ -59,7 +59,7 @@ function Statistics({app,close}){
   {table('Most Played Artists',artists.slice(0,5).map(([a,n])=>[a,count(n,'play')]))}
  </Dialog>;
 }
-const REPAIRS=[['denoise','Light hiss','Removes clicks and gentle background hiss. Try this first.'],['declick','Clicks and crackle','Repairs clicks, pops and clipped peaks. Leaves everything else alone.'],['vinyl','Vinyl or tape','Removes clicks, surface noise and low turntable rumble.'],['strong','Heavy hiss','For very noisy recordings. Can leave a watery sound, so compare it with the original.'],['enhance','Dull, low-quality file','Adds new treble that imitates what compression removed. It cannot bring back the original sound.']];
+const REPAIRS=[['denoise','Light hiss','Removes clicks and light hiss. Try this first.'],['declick','Clicks and crackle','Fixes clicks, pops and clipping only.'],['vinyl','Vinyl or tape','Removes clicks, surface noise and rumble.'],['strong','Heavy hiss','For very noisy recordings. Can sound watery, so compare it with the original.'],['enhance','Dull, low-quality file','Adds imitation treble. It cannot restore the original sound.']];
 function Repair({app,dialog,close}){
  const [kind,setKind]=React.useState('denoise'),[format,setFormat]=React.useState('FLAC'),track=dialog.track;
  return <Dialog title="Repair Audio" close={close} actions={<><button type="button" onClick={close}>Cancel</button><button type="button" className="primary" disabled={!!app.state.task} onClick={()=>{close();void app.repairSong(track,kind,format);}}>Make Repaired Copy</button></>}><p>Saves a new copy of “{track.title}” beside the original. The original is not changed.</p>
@@ -79,7 +79,7 @@ export function SourceResults({app,api}){
  const flip=name=>setChosen(old=>{const next=new Set(old);if(!next.delete(name))next.add(name);return next;});
  const place=PLACES[source];
  return <section className="source-results" aria-label={place}>
-  <div className="android-search-status" role="status" aria-live="polite">{busy?(item||found?'Loading…':`Searching ${place}…`):error?<><span>{error}</span><button onClick={()=>setAgain(n=>n+1)}>Retry</button></>:item?'':found?`${count(found.length,'result')} from ${place}`:source==='archive'?'Concerts, old records and other free recordings. Save them to listen.':'Songs can be saved when the artist offers them for download.'}</div>
+  <div className="android-search-status" role="status" aria-live="polite">{busy?(item||found?'Loading…':`Searching ${place}…`):error?<><span>{error}</span><button onClick={()=>setAgain(n=>n+1)}>Retry</button></>:item?'':found?`${count(found.length,'result')} from ${place}`:source==='archive'?'Free concerts and old records. Save to listen.':'Save songs the artist offers for download.'}</div>
   {item?<><div className="source-item"><button className="btn flat icon" aria-label="Back to results" title="Back to results" onClick={()=>{turn.current++;setBusy(false);setItem(null);setError('');}}><i className="bi bi-arrow-left"/></button><span className="row-text"><span className="row-title">{item.title}</span><span className="row-subtitle">{[item.artist,item.year||''].filter(Boolean).join(' · ')}</span></span><button className="btn suggested" disabled={!chosen.size||!!task} onClick={()=>app.saveFromSource('archive',item.id,[...chosen])}>Save {count(chosen.size,'Song')}…</button></div>
    <div className="boxed-list">{item.songs.map(s=><button className="row activatable" role="checkbox" aria-checked={chosen.has(s.name)} key={s.name} onClick={()=>flip(s.name)}><span className="check"><i className="bi bi-check"/></span><span className="row-text"><span className="row-title">{s.title}</span><span className="row-subtitle">{[s.artist!==item.artist?s.artist:'',s.extension.toUpperCase(),s.size?size(s.size):''].filter(Boolean).join(' · ')}</span></span><span className="track-dur">{s.duration?app.fmtTime(s.duration):''}</span></button>)}</div></>
   :found?.length>0&&<div className="boxed-list">{found.map(r=><button className="row activatable" key={r.id} disabled={busy||(!r.album&&!!task)} onClick={()=>open(r)}><i className={(r.album?'bi bi-collection':'bi bi-download')+' row-icon'}/><span className="row-text"><span className="row-title">{r.title}</span><span className="row-subtitle">{[r.artist,r.year||''].filter(Boolean).join(' · ')}</span></span>{r.album?<i className="bi bi-chevron-right dim-label"/>:<span className="track-dur">{r.duration?app.fmtTime(r.duration):''}</span>}</button>)}</div>}

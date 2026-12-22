@@ -305,7 +305,7 @@ module.exports=async({win,root,dialog})=>{
   assert.equal(await ar('timbre.state.online.length'),0);assert.equal(await ar('timbre.state.q'),'');assert.equal(await ar('document.activeElement.id'),'search');
   console.log('PASS: Android search keeps stable results, rejects stale responses, retries errors, preserves actions and clears cleanly');
   await ar("timbre.searchInput('Fixture artist')");await sleep(350);
-  assert.ok(await ar("document.querySelectorAll('.android-search-collections button').length>=2"));assert.ok(await ar("document.querySelector('.android-search-local')!==null"));
+  assert.ok(await ar("[...document.querySelectorAll('.android-search .home-artist')].some(b=>b.textContent==='Fixture artist')"));assert.ok(await ar("[...document.querySelectorAll('.android-search-collections button')].some(b=>b.textContent.includes('Fixture album'))"));assert.ok(await ar("[...document.querySelectorAll('.android-search-play')].some(b=>b.textContent.includes('Album song')&&b.querySelector('[title=\"In your library\"]'))"));
   const callsBeforeFocus=(await ar('musical.testSearchCalls()')).length;await ar('timbre.focusSearch()');await sleep(350);assert.equal((await ar('musical.testSearchCalls()')).length,callsBeforeFocus);
   androidSettings.showInactive();androidSettings.webContents.enableDeviceEmulation({screenPosition:'mobile',screenSize:{width:420,height:840},viewSize:{width:420,height:840},deviceScaleFactor:1,scale:1});await sleep(300);
   await fs.writeFile(path.join(root,'test-output/android-125-search.png'),(await androidSettings.webContents.capturePage({x:0,y:0,width:420,height:840})).toPNG());
@@ -318,12 +318,15 @@ module.exports=async({win,root,dialog})=>{
   assert.equal(await ar("!!document.getElementById('search')"),false);
   await ar("timbre.setState({view:'music',musicTab:'Downloads'})");await sleep(50);
   const tabRects=[];
-  for(const label of ['Downloads','Albums','Playlists','Artists']){
+  for(const label of ['Downloads','Playlists','Artists']){
    await ar(`[...document.querySelectorAll('.music-section-tabs button')].find(b=>b.textContent===${JSON.stringify(label)}).click()`);await sleep(50);
    tabRects.push(await ar("(()=>{const r=document.querySelector('.music-section-tabs').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"));
   }
   for(const rect of tabRects)assert.deepEqual(rect,tabRects[0]);
-  console.log('PASS: Downloads/Albums/Playlists/Artists tab bar keeps identical position and dimensions');
+  assert.equal(await ar("[...document.querySelectorAll('.music-section-tabs button')].some(b=>b.textContent==='Albums')"),false);
+  await ar("[...document.querySelectorAll('.music-section-tabs button')].find(b=>b.textContent==='Playlists').click()");await sleep(50);
+  assert.ok(await ar("document.getElementById('library-albums')!==null&&document.querySelector('main').textContent.includes('Fixture album')"));
+  console.log('PASS: Downloads/Playlists/Artists tab bar keeps identical position and dimensions; albums sit under playlists');
   await ar("timbre.setState({view:'settings'})");await sleep(50);
   await fs.writeFile(path.join(root,'test-output/android-122-settings.png'),(await androidSettings.webContents.capturePage()).toPNG());
   androidSettings.showInactive();androidSettings.webContents.enableDeviceEmulation({screenPosition:'mobile',screenSize:{width:420,height:840},viewSize:{width:420,height:840},deviceScaleFactor:1,scale:1});await ar("timbre.setState({npOpen:false,sleepOpen:true})");await sleep(300);await fs.writeFile(path.join(root,'test-output/android-124-compact-timer.png'),(await androidSettings.webContents.capturePage({x:0,y:0,width:420,height:840})).toPNG());await ar("timbre.setState({npOpen:true,sleepOpen:false})");await sleep(100);await ar("document.querySelector('.now-playing-transport').scrollIntoView({block:'center'})");await sleep(300);

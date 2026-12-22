@@ -120,6 +120,12 @@ only the APK matching the device, or use universal when unsure. Native libraries
 are losslessly compressed in the APK and extracted by Android during installation.
 This reduces download size, not the extracted native-library size. No codecs,
 conversion support, languages or shared-interface resources are removed.
+
+N-Zik's original screens, home-screen widgets, Android Auto service and media-button
+receiver stay in the source but are not in the manifest, because they drive N-Zik's
+separate player rather than Timbre's. R8 then drops their code and resources from
+release builds, which halves the APK. Adding any of them back to the manifest brings
+its code back too.
 `TIMBRE_ANDROID_BUILD_DIR` controls intermediate output (default `/tmp/timbre-android-build`).
 Gradle's SDK location must agree with `ANDROID_HOME`; remove a stale ignored
 `android/local.properties` or update its `sdk.dir` value.
