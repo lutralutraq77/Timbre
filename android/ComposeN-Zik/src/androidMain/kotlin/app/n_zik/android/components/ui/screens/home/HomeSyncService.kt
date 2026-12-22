@@ -67,7 +67,7 @@ class HomeSyncService : Service() {
         )
         
         val builder = NotificationCompat.Builder(appContext(), "sync_channel_id")
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(appContext().getString(R.string.sync_notifications))
             .setContentText("Syncing in background...")
             .setPriority(NotificationCompat.PRIORITY_LOW)

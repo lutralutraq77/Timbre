@@ -669,3 +669,133 @@ h2.group-title{margin-top:30px}
 .playlist-rows .track-row[data-dragging=true]{opacity:.45}
 .playlist-rows .track-row[data-drop=before]{box-shadow:inset 0 2px 0 var(--color-accent)}
 .playlist-rows .track-row[data-drop=after]{box-shadow:inset 0 -2px 0 var(--color-accent)}
+
+/* ---------- phone top menu: app name, search and menu, then scrolling pills ---------- */
+#shell[data-phone-header="1"]{--headerbar-h:56px}
+#shell[data-phone-header="1"] .content-header{padding:0 4px 0 6px;background:var(--color-bg);box-shadow:none}
+#shell[data-phone-header="1"] .content-header .headerbar-center{justify-content:flex-start}
+#shell[data-phone-header="1"] .content-header .headerbar-title{font-size:18px}
+#shell[data-phone-header="1"] .content-header .headerbar-end{gap:0}
+#shell[data-phone-header="1"] .content-header .btn.icon>i{font-size:20px}
+.brand{display:inline-flex;align-items:center;gap:8px;padding-left:6px;font-size:21px;font-weight:800;letter-spacing:-.02em}
+.brand svg{width:28px;height:28px}
+#shell[data-phone-header="1"] .music-section-tabs{display:block;padding:4px 0 10px}
+#shell[data-phone-header="1"] .music-section-tabs>.toggle-group{position:relative;display:flex;gap:8px;width:100%;padding:0 12px;border-radius:0;background:none}
+#shell[data-phone-header="1"] .music-section-tabs>.toggle-group>button{position:relative;flex:none;min-height:36px;padding:0 14px;border-radius:8px;background:var(--btn-bg);font-size:14px}
+#shell[data-phone-header="1"] .music-section-tabs>.toggle-group>button::after{content:"";position:absolute;inset:-4px}
+#shell[data-phone-header="1"] .music-section-tabs>.toggle-group>button[aria-current=page]{background:var(--color-text);color:var(--color-bg);box-shadow:none}
+#shell[data-phone-header="1"] .home-chips{gap:8px;padding:0;margin:0 -12px;width:auto;max-width:none;padding:0 12px;border-radius:0;background:none}
+#shell[data-phone-header="1"] .home-chips button{min-height:34px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--color-divider)}
+#shell[data-phone-header="1"] .home-chips button[aria-pressed=true]{background:var(--btn-hover);box-shadow:none}
+#shell[data-phone-header="1"] .playlist-library.page{padding-bottom:0}
+#library-albums{scroll-margin-top:18px}
+
+/* ---------- search: filters, top result, songs, artists, albums; recents and browse when empty ---------- */
+.android-search{max-width:1100px}
+.android-search>section,.search-lead>section{margin-bottom:24px;min-width:0}
+.android-search .source-picker{margin-bottom:12px}
+.search-heading{display:flex;align-items:center;justify-content:space-between;min-height:34px;margin-bottom:6px}
+.android-search .search-heading h2,.android-search .search-top h2{margin:0;font-size:18px;font-weight:800}
+.search-top h2{min-height:34px;margin-bottom:6px!important;line-height:34px}
+.search-heading button{min-height:34px;padding:0 6px;border:0;background:none;color:var(--dim);font-size:13px;font-weight:600}
+.search-heading button:hover{color:var(--color-text)}
+.search-filters{display:flex;gap:8px;margin:0 -12px 12px;padding:0 12px;overflow-x:auto;scrollbar-width:none}
+.search-filters button{flex:none;min-height:34px;padding:0 14px;border:0;border-radius:999px;background:var(--btn-bg);font-size:13px;font-weight:600}
+.search-filters button:hover{background:var(--btn-hover)}
+.search-filters button[aria-pressed=true]{background:var(--color-text);color:var(--color-bg)}
+.search-lead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:0 24px}
+.search-lead>section:only-child{grid-column:1/-1}
+.search-top-card{position:relative;border-radius:var(--radius-lg);background:var(--color-surface);box-shadow:var(--card-shadow)}
+.search-top-open{display:flex;flex-direction:column;gap:18px;width:100%;min-height:240px;padding:18px;border:0;border-radius:inherit;background:none;text-align:left}
+.search-top-open:hover{background:var(--hover)}
+.search-top-open .home-art{width:112px;flex:none}
+.search-top-open>span:last-child{min-width:0;width:100%;padding-right:56px}
+.search-top-open strong,.search-top-open small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-top-open strong{font-size:24px;font-weight:800;letter-spacing:-.01em}
+.search-top-open small{margin-top:2px;font-size:13px;color:var(--dim)}
+.search-top-card>.btn{position:absolute;right:18px;bottom:18px;width:48px;height:48px;font-size:24px}
+.android-search-results mark{background:none;color:var(--accent-text)}
+.search-songs .android-search-row{background:none;box-shadow:none!important;border-radius:var(--radius-sm);padding-left:6px;min-height:58px}
+.search-songs .android-search-row:hover{background:var(--hover)}
+.search-songs .android-search-row[data-current=true] strong{color:var(--accent-text)}
+.search-songs small>i{margin-right:5px;font-size:12px;color:var(--accent-text)}
+.search-time{flex:none;min-width:36px;text-align:right;font-size:13px;color:var(--dim)}
+.search-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:18px 12px}
+.android-search .home-artist{flex-basis:124px}
+.search-card{flex:0 0 140px;min-width:0;padding:0;border:0;background:none;text-align:left;scroll-snap-align:start}
+.search-card strong,.search-card small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-card strong{margin-top:8px;font-weight:700}
+.search-card small{margin-top:2px;font-size:13px;color:var(--dim)}
+.search-card:hover strong{text-decoration:underline}
+/* albums reuse the old collections hook, without its row of boxes */
+.android-search-collections{display:block;overflow:visible;padding:0}
+.android-search-collections .search-card{flex:0 0 140px;padding:0;border-radius:0;background:none;box-shadow:none}
+.android-search-collections .search-card:hover{background:none}
+.android-search-collections .search-heading button{flex:none;padding:0 6px;background:none;box-shadow:none;color:var(--dim)}
+.android-search-terms.search-recent{display:block;overflow:visible;margin-bottom:18px;white-space:normal}
+.search-recent>div{display:flex;align-items:center;border-radius:var(--radius-sm)}
+.search-recent>div:hover{background:var(--hover)}
+.search-recent>div>button{display:flex;align-items:center;gap:14px;min-height:44px;padding:0 6px;border:0;background:none;text-align:left}
+.search-recent>div>button:first-child{flex:1;min-width:0}
+.search-recent>div>button:first-child>i{font-size:18px;color:var(--dim)}
+.search-recent>div>button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-recent .search-forget{justify-content:center;width:44px;color:var(--dim)}
+.search-browse{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.search-browse button{position:relative;height:92px;padding:12px;overflow:hidden;border:0;border-radius:var(--radius-md);color:#fff;text-align:left}
+.search-browse button>span{position:absolute;top:12px;left:12px;font-size:16px;font-weight:800}
+.search-browse button>i{position:absolute;right:-6px;bottom:-14px;font-size:64px;line-height:1;opacity:.35;transform:rotate(18deg)}
+.search-browse button:hover{filter:brightness(1.12)}
+@media(max-width:779px){
+ .search-lead{display:block}
+ .search-top-open{flex-direction:row;align-items:center;gap:14px;min-height:0;padding:12px}
+ .search-top-open .home-art{width:84px}
+ .search-top-open strong{font-size:19px}
+ .search-top-card>.btn{right:12px;bottom:calc(50% - 22px);width:44px;height:44px}
+}
+
+/* ---------- rows that scroll sideways: drag or arrows with a mouse, swipe on touch ---------- */
+.scroller{position:relative;min-width:0}
+.scroller-row{scrollbar-width:none}
+.scroller-row::-webkit-scrollbar{display:none}
+.scroller-row[data-dragging]{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.scroller img{-webkit-user-drag:none}
+.home-shelf{scroll-padding:0 3px}
+.scroller-arrow{position:absolute;z-index:3;top:50%;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;transform:translateY(-50%);background:var(--color-surface)!important;color:var(--color-text);box-shadow:var(--shadow-md);font-size:17px}
+.scroller-arrow:hover{background:color-mix(in srgb,var(--color-surface) 85%,var(--color-text))!important}
+.scroller-arrow[data-side=back]{left:-6px}
+.scroller-arrow[data-side=next]{right:-6px}
+.scroller-arrow>i{display:block;line-height:1}
+.scroller[data-size=small] .scroller-arrow{width:30px;height:30px;font-size:13px}
+@media(hover:none){.scroller-arrow{display:none}}
+@media(max-width:779px){.scroller-row.home-shelf{margin:0 -12px;padding-left:12px;padding-right:12px;scroll-padding:0 12px}}
+
+/* ---------- centring ---------- */
+/* A play triangle looks left of centre when its box is centred, because most of its area is on the left. */
+.btn.circular>.bi-play-fill,.cover-play.bi-play-fill,.cover-play>.bi-play-fill{transform:translateX(.06em)}
+.btn.circular>i{display:block;line-height:1}
+.btn.circular>i::before{display:block;vertical-align:0}
+.btn.circular{padding:0}
+#shell .cover-action,#shell[data-narrow="1"] .cover-action{width:40px;height:40px;min-width:40px;min-height:40px}
+.sidebar-header{padding-left:12px}
+.sidebar-brand{flex:1;min-width:0}
+.sidebar-brand .brand{gap:9px;font-size:16px;letter-spacing:0}
+.sidebar-brand .brand svg{width:24px;height:24px}
+/* Equal sides keep the play button in the middle of the window. */
+#shell[data-narrow="0"] .player-track,#shell[data-narrow="0"] .player-end{flex:1 1 0;min-width:0}
+#shell[data-narrow="0"] .player-text{flex:0 1 auto}
+#shell[data-narrow="0"] .player-transport{flex:0 1 560px}
+@media(max-width:779px){
+ .home-title>button{justify-content:center;gap:0;width:40px;height:40px;padding:0}
+ .now-playing-info .mobile-sleep{display:flex;justify-content:center;margin-top:18px}
+}
+/* Phones: no space kept for a scroll bar, so both margins match; album, artist and book pages are centred. */
+#shell[data-phone-header="1"] .music-content main{scrollbar-gutter:auto;scrollbar-width:none}
+#shell[data-phone-header="1"] .music-content main::-webkit-scrollbar{display:none}
+#shell[data-phone-header="1"] .hero{flex-direction:column;align-items:center;text-align:center}
+#shell[data-phone-header="1"] .hero-text{display:flex;flex-direction:column;align-items:center;width:100%}
+#shell[data-phone-header="1"] .hero .button-row{justify-content:center}
+#shell[data-phone-header="1"] .hero .progress-line{width:100%}
+/* Fade the side that has more to see. */
+.scroller[data-next]>.scroller-row{-webkit-mask-image:linear-gradient(to left,transparent,#000 48px);mask-image:linear-gradient(to left,transparent,#000 48px)}
+.scroller[data-back]>.scroller-row{-webkit-mask-image:linear-gradient(to right,transparent,#000 48px);mask-image:linear-gradient(to right,transparent,#000 48px)}
+.scroller[data-back][data-next]>.scroller-row{-webkit-mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
