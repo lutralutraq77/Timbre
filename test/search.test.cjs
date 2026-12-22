@@ -168,3 +168,10 @@ test('album page fills in the artist, cover, year and song lengths', async () =>
   assert.deepEqual([song.artist, song.artistId, song.album, song.duration, song.artwork], ['The Band', ARTIST, 'First', 245, 'https://lh3.googleusercontent.com/cover']);
   await assert.rejects(search.albumPage('../x'), /not available/);
 });
+test("an artist's best-match card names its songs and yields real artists and albums without another request", async () => {
+  let calls = 0; const albumRow = { navigationEndpoint: { browseEndpoint: { browseId: 'MPREb_first01' } }, thumbnail: thumb('cover'), flexColumns: [column(runs('First')), column({ runs: [{ text: 'Album' }, runs('The Band', ARTIST, 'MUSIC_PAGE_TYPE_ARTIST').runs[0], { text: '1999' }] })] };
+  const search = fixture(async () => { calls++; return Response.json({ contents: [{ musicCardShelfRenderer: { title: runs('The Band', ARTIST, 'MUSIC_PAGE_TYPE_ARTIST'), subtitle: runs('Artist'), thumbnail: thumb('band'), contents: [{ musicResponsiveListItemRenderer: item }] } }, { musicResponsiveListItemRenderer: albumRow }] }); });
+  const [song] = await search.request('search', 'The  Band'); assert.equal(song.artist, 'The Band'); assert.equal(song.artistId, ARTIST);
+  assert.deepEqual(search.collections('the band'), { artists: [{ id: ARTIST, name: 'The Band', artwork: 'https://lh3.googleusercontent.com/band' }], albums: [{ id: 'MPREb_first01', title: 'First', artist: 'The Band', artistId: ARTIST, year: '1999', artwork: 'https://lh3.googleusercontent.com/cover' }] });
+  assert.equal(calls, 1); assert.deepEqual(search.collections('unknown'), { artists: [], albums: [] });
+});
