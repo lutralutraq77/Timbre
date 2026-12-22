@@ -358,7 +358,6 @@ dependencies {
     implementation(libs.math3)
     implementation(libs.toasty)
     implementation(libs.androidyoutubeplayer)
-    implementation(libs.androidx.glance.widgets)
     implementation(libs.gson)
     implementation(libs.hypnoticcanvas)
     implementation(libs.hypnoticcanvas.shaders)
