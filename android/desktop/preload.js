@@ -24,6 +24,7 @@ for(const [name,method]of Object.entries({quit:'quit',updateStatus:'update-statu
 api.search=q=>{let id;try{const u=new URL(q);if(['youtube.com','www.youtube.com','music.youtube.com','m.youtube.com'].includes(u.hostname))id=u.searchParams.get('v');else if(u.hostname==='youtu.be')id=u.pathname.slice(1);}catch{}return /^[\w-]{11}$/.test(id||'')?call('video-info',id).then(t=>[t]):search.request('search',q);};api.suggest=q=>search.request('suggest',q);api.discover=q=>discovery.request('search',q);api.cancelSearch=()=>search.cancel();
 api.bookArtwork=track=>call('book-artwork',track);
 api.artistMetadata=track=>discovery.artist(track);
+api.searchArtists=q=>search.request('artists',q);api.artistPage=ref=>discovery.artistPage(ref);api.artistSongs=id=>discovery.artistSongs(id);api.albumPage=id=>discovery.albumPage(id);
 api.devices=()=>call('audio-devices');
 const {relatedSongs}=require('./related.cjs');
 api.related=track=>relatedSongs(track,{client:()=>discovery.client(),fetch:nativeFetch,search:q=>autoplaySearch.request('search',q),library:async()=>(await api.load()).library});

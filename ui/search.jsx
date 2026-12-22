@@ -1,5 +1,6 @@
 import React from 'react';
 import {Artwork,Scroller} from './home';
+import {SongRow} from './artist';
 import {SourcePicker,SourceResults} from './care';
 const FILTERS=['All','Songs','Artists','Albums','Playlists'];
 const BROWSE=[['Pop','#c2255c'],['Hip-Hop','#a14a00'],['Indie','#5f3dc4'],['Electronic','#0b6e99'],['Rock','#b02a2a'],['Jazz','#8a5a00'],['Chill','#23705a'],['Focus','#3b5bdb'],['Workout','#9c36b5'],['Classical','#5c5f66']];
@@ -12,15 +13,18 @@ function Match({text,words}){
  return parts.map((p,i)=>i%2?<mark key={i}>{p}</mark>:p);
 }
 // Everything the page shows for a query. Library matches come first; online songs that are already in the library are dropped.
-export function findAll(q,{library,online,albums,artists,playlists}){
+export function findAll(q,{library,online,onlineArtists=[],albums,artists,playlists}){
  const query=lower(q.trim()),words=query.split(/\s+/).filter(Boolean),has=text=>words.every(w=>lower(text).includes(w));
  const mine=query?library.filter(t=>!t.book&&has(t.title+' '+t.artist+' '+(t.album||''))).sort((a,b)=>fit(b.title,query)-fit(a.title,query)):[];
  const name=t=>lower(t.title)+'\n'+lower(t.artist),owned=new Set(mine.map(name));
  const web=online.filter(t=>!owned.has(name(t))),songs=[...mine,...web];
  const known=new Set(artists.map(a=>lower(a.name)));
- const allArtists=query?[...artists.filter(a=>has(a.name)),...uniq(web.filter(t=>t.artist!=='YouTube Music'&&!known.has(lower(t.artist))&&has(t.artist)),t=>lower(t.artist)).map(t=>({name:t.artist,track:t,online:true}))]:[];
+ // Real YouTube Music artists come next: those whose name matches, or who made one of the songs found.
+ const by=web.flatMap(t=>t.artists?.length?t.artists.filter(a=>a.id).map(a=>({...a,track:t})):t.artist==='YouTube Music'?[]:[{name:t.artist,id:t.artistId,track:t}]),ids=new Set(by.map(a=>a.id));
+ const found=uniq([...onlineArtists.filter(a=>has(a.name)||ids.has(a.id)),...by.filter(a=>has(a.name))].filter(a=>!known.has(lower(a.name))),a=>lower(a.name)).map(a=>({...a,online:true}));
+ const allArtists=query?[...artists.filter(a=>has(a.name)),...found]:[];
  const ownAlbums=query?albums.filter(a=>has(a.title+' '+a.artist)):[],titles=new Set(ownAlbums.map(a=>lower(a.title)));
- const allAlbums=[...ownAlbums,...(query?uniq(web.filter(t=>t.album&&!titles.has(lower(t.album))&&has(t.album+' '+t.artist)),t=>lower(t.album)+lower(t.artist)).map(t=>({title:t.album,artist:t.artist,track:t,online:true})):[])];
+ const allAlbums=[...ownAlbums,...(query?uniq(web.filter(t=>t.album&&!titles.has(lower(t.album))&&has(t.album+' '+t.artist)),t=>lower(t.album)+lower(t.artist)).map(t=>({id:t.albumId,title:t.album,artist:t.artist,track:t,online:true})):[])];
  const lists=query?playlists.filter(p=>has(p.name)):[];
  const best=[[allArtists[0],'artist',a=>fit(a.name,query)+.3],[allAlbums[0],'album',a=>fit(a.title,query)+.2],[lists[0],'playlist',p=>fit(p.name,query)+.1],[songs[0],'song',t=>fit(t.title,query)]]
   .filter(x=>x[0]).map(([item,kind,score])=>({item,kind,score:score(item)})).sort((a,b)=>b.score-a.score)[0]||null;
@@ -28,16 +32,16 @@ export function findAll(q,{library,online,albums,artists,playlists}){
 }
 export function SearchPage({app,api}){
  const s=app.state,D=app.D,q=s.q.trim(),link=/^https?:/i.test(q),phone=api.platform==='android';
- const r=React.useMemo(()=>findAll(link?'':q,{library:s.library,online:q?s.online:[],albums:D.albums,artists:D.artists,playlists:s.pls}),[q,link,s.library,s.online,D,s.pls]);
+ const r=React.useMemo(()=>findAll(link?'':q,{library:s.library,online:q?s.online:[],onlineArtists:q?s.onlineArtists:[],albums:D.albums,artists:D.artists,playlists:s.pls}),[q,link,s.library,s.online,s.onlineArtists,D,s.pls]);
  const [filter,setFilter]=React.useState('All');React.useEffect(()=>{if(!q)setFilter('All');},[!q]);
  const view=['All','Songs'].includes(filter)||r[lower(filter)].length?filter:'All',all=view==='All';
  const leave=run=>()=>{app.searchRef.current?.blur();app.rememberSearch(q);run();},look=term=>{app.setState({q:term});void app.search(term);};
- const openArtist=a=>a.online?look(a.name):leave(()=>app.setState({view:'artist',artistId:a.id}))(),openAlbum=a=>a.online?look(a.title+' '+a.artist):leave(()=>app.setState({view:'album',albumId:a.id}))(),openList=p=>leave(()=>app.setState({view:'playlist',plId:p.id}))();
- const play=tracks=>leave(()=>app.homePlay(tracks)),art=a=>a.track||(a.artwork?{artwork:a.artwork}:a.tracks?.find(t=>t.artwork)),songsOf=p=>p.ids.map(id=>D.all.get(id)||app.known?.get(id)).filter(Boolean);
- const row=t=><div className="android-search-row" key={t.id} data-current={app.player.current?.id===t.id} onContextMenu={e=>app.openTrackMenu(e,t)}><button className="android-search-play" onPointerDown={e=>app.songPress(e,t)} onClick={e=>app.songTap(e,t,play([t]))}><Artwork track={t}/><span><strong><Match text={t.title} words={r.words}/></strong><small>{r.mine.includes(t)&&<i className="bi bi-check-circle-fill" title="In your library" aria-label="In your library"/>}{t.artist}{t.album?' · '+t.album:''}</small></span></button>{!phone&&app.renderQueueActions(t,true,'search-queue-add')}<span className="search-time">{t.duration?app.fmtTime(t.duration):''}</span><button className="android-search-actions" aria-label={`Song actions: ${t.title}`} onClick={e=>app.openTrackMenu(e,t)}><i className="bi bi-three-dots"/></button></div>;
+ const openArtist=a=>a.online&&!api.artistPage?look(a.name):leave(()=>a.online?app.openArtist(a):app.setState({view:'artist',artistId:a.id}))(),openAlbum=a=>a.online&&!(a.id&&api.albumPage)?look(a.title+' '+a.artist):leave(()=>a.online?app.openAlbum({id:a.id,title:a.title,artist:a.artist,artistId:a.track.artistId,artwork:a.track.artwork}):app.setState({view:'album',albumId:a.id}))(),openList=p=>leave(()=>app.setState({view:'playlist',plId:p.id}))();
+ const play=tracks=>leave(()=>app.homePlay(tracks)),art=a=>(a.artwork?{artwork:a.artwork}:a.track||a.tracks?.find(t=>t.artwork)),songsOf=p=>p.ids.map(id=>D.all.get(id)||app.known?.get(id)).filter(Boolean);
+ const row=t=><SongRow key={t.id} app={app} track={t} title={<Match text={t.title} words={r.words}/>} owned={r.mine.includes(t)} play={play([t])}/>;
  const heading=(name,count,limit)=><div className="search-heading"><h2>{name}</h2>{all&&count>limit&&<button onClick={()=>setFilter(name)}>See All</button>}</div>;
  const show=name=>all||view===name,wrap=all?'home-shelf':'search-grid';
- const top=()=>{const {item,kind}=r.best,tracks=kind==='song'?[item]:kind==='playlist'?songsOf(item):item.online?r.songs.filter(t=>t.artist===(item.artist||item.name)):item.tracks;
+ const top=()=>{const {item,kind}=r.best,tracks=kind==='song'?[item]:kind==='playlist'?songsOf(item):item.online?r.songs.filter(t=>kind==='album'?t.album===item.title:t.artist===item.name||t.artists?.some(a=>a.id===item.id)):item.tracks;
   const open=kind==='song'?play([item]):()=>({artist:openArtist,album:openAlbum,playlist:openList})[kind](item),label={artist:'Artist',album:'Album · '+item.artist,playlist:'Playlist',song:'Song · '+item.artist}[kind];
   return <section className="search-top"><h2>Top Result</h2><div className="search-top-card"><button className="search-top-open" onClick={open}><Artwork track={kind==='song'?item:kind==='playlist'?tracks[0]:art(item)} round={kind==='artist'}/><span><strong>{item.title||item.name}</strong><small>{label}</small></span></button>{tracks.length>0&&<button className="btn circular suggested" title="Play" aria-label={'Play '+(item.title||item.name)} onClick={play(tracks)}><i className="bi bi-play-fill"/></button>}</div></section>;};
  const status=s.searchBusy?'Searching…':s.searchError?<><span>{s.searchError}</span><button onClick={()=>app.search(s.q)}>Retry</button></>:link?'Press Enter to open the link':q.length===1?'Keep typing':'';

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('musical', {
   },
   bookArtwork:track=>call('book-artwork',track),
   artistMetadata:track=>call('artist-metadata',track),
+  searchArtists: query => call('search-artists', query), artistPage: ref => call('artist-page', ref), artistSongs: id => call('artist-songs', id), albumPage: id => call('album-page', id),
   cacheStatus:()=>call('cache-status'),cacheLimit:mb=>call('cache-limit',mb),cacheClear:()=>call('cache-clear'),cacheTrack:track=>call('cache-track',track),
   details:track=>call('file-details',track),reveal:track=>call('reveal-file',track),localTree:()=>call('local-tree'),
   connections:()=>call('connections-state'),lastfmConnect:(key,secret)=>call('lastfm-connect',key,secret),lastfmFinish:()=>call('lastfm-finish'),lastfmDisconnect:()=>call('lastfm-disconnect'),discordConnect:id=>call('discord-connect',id||''),discordDisconnect:()=>call('discord-disconnect'),presence:data=>call('presence',data),

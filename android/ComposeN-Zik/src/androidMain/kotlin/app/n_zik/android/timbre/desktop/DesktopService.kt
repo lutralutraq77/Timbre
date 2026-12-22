@@ -53,6 +53,8 @@ class DesktopService : Service() {
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).addPathHandler("/covers/",WebViewAssetLoader.InternalStoragePathHandler(this,storage.coverDir)).build()
         WebView.setWebContentsDebuggingEnabled(app.n_zik.android.BuildConfig.DEBUG)
         web = WebView(this)
+        // A WebView is white until its page draws.
+        web.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.timbre_window))
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.allowFileAccess = false

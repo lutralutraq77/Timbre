@@ -6,6 +6,48 @@ function collect(value, key, found = []) {
   for (const child of Object.values(value)) collect(child, key, found);
   return found;
 }
+const ARTIST_ID = /^UC[\w-]{22}$/, ALBUM_ID = /^MPREb_[\w-]{5,40}$/, LIST_ID = /^VL[\w-]{5,80}$/;
+// YouTube Music's own filter for "artists only" search results.
+const ARTISTS_ONLY = 'EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D';
+const textOf = value => (value?.runs || []).map(run => run.text || '').join('') || value?.simpleText || '';
+const imageOf = value => collect(value, 'thumbnails').flat().map(t => t.url).filter(safeArtistImage).at(-1) || '';
+function parseArtists(data) {
+  const artists = new Map();
+  for (const item of collect(data, 'musicResponsiveListItemRenderer')) {
+    const id = item.navigationEndpoint?.browseEndpoint?.browseId, name = textOf(item.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text);
+    if (ARTIST_ID.test(id || '') && name && !artists.has(id)) artists.set(id, { id, name: name.slice(0, 300), artwork: imageOf(item.thumbnail) });
+  }
+  return [...artists.values()].slice(0, 20);
+}
+function parseArtistPage(data, id) {
+  const header = ['musicImmersiveHeaderRenderer', 'musicVisualHeaderRenderer', 'musicResponsiveHeaderRenderer', 'musicDetailHeaderRenderer'].flatMap(key => collect(data, key))[0] || {};
+  const name = textOf(header.title).slice(0, 300), shelf = collect(data, 'musicShelfRenderer')[0];
+  const more = [shelf?.bottomEndpoint, shelf?.title?.runs?.[0]?.navigationEndpoint].map(e => e?.browseEndpoint?.browseId).find(x => LIST_ID.test(x || '')) || '';
+  const albums = [], singles = [], similar = [], seen = new Set();
+  for (const row of collect(data, 'musicCarouselShelfRenderer')) {
+    const title = textOf(row.header?.musicCarouselShelfBasicHeaderRenderer?.title);
+    for (const { musicTwoRowItemRenderer: item } of row.contents || []) {
+      const browseId = item?.navigationEndpoint?.browseEndpoint?.browseId || '', label = textOf(item?.title).slice(0, 500);
+      if (!label || seen.has(browseId)) continue;
+      const artwork = imageOf(item.thumbnailRenderer);
+      if (ARTIST_ID.test(browseId)) { seen.add(browseId); similar.push({ id: browseId, name: label, artwork }); }
+      else if (ALBUM_ID.test(browseId)) { seen.add(browseId); (/single|\bEPs?\b/i.test(title) ? singles : albums).push({ id: browseId, title: label, artist: name, year: textOf(item.subtitle).match(/\b(?:19|20)\d{2}\b/)?.[0] || '', artwork }); }
+    }
+  }
+  const description = textOf(collect(data, 'musicDescriptionShelfRenderer')[0]?.description) || textOf(header.description);
+  const listeners = textOf(header.monthlyListenerCount);
+  return { artistId: id, name, description: description.slice(0, 5000), artwork: imageOf(header), listeners: listeners.slice(0, 100), moreSongs: more,
+    songs: parseSongs(shelf || {}).map(t => ({ ...t, artist: t.artist === 'YouTube Music' ? name : t.artist, artistId: t.artistId || id })), albums, singles, similar };
+}
+function parseAlbumPage(data, id) {
+  const header = ['musicResponsiveHeaderRenderer', 'musicDetailHeaderRenderer'].flatMap(key => collect(data, key))[0] || {};
+  const runs = [...(header.straplineTextOne?.runs || []), ...(header.subtitle?.runs || [])];
+  const by = runs.filter(run => ARTIST_ID.test(run.navigationEndpoint?.browseEndpoint?.browseId || ''));
+  const title = textOf(header.title).slice(0, 500), artist = by.map(run => run.text).join(', ') || textOf(header.straplineTextOne) || 'Various Artists';
+  const artistId = by[0]?.navigationEndpoint.browseEndpoint.browseId || '', artwork = imageOf(header.thumbnail), year = runs.map(run => run.text).find(text => /^(19|20)\d{2}$/.test(text || '')) || '';
+  return { id, title, artist, artistId, year, artwork, songs: parseSongs(collect(data, 'musicShelfRenderer')).map((t, i) => ({ ...t, album: title, year, trackNumber: i + 1,
+    artist: t.artist === 'YouTube Music' ? artist : t.artist, artistId: t.artistId || artistId, artwork: artwork || t.artwork })) };
+}
 function parseSongs(data) {
   const seen = new Set(), songs = [];
   // Combined music search puts its best match in a card, not a list row.
@@ -24,10 +66,12 @@ function parseSongs(data) {
     const artists=artistRuns.map(run=>run.text);
     const albumRun=meta.find(run=>run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType==='MUSIC_PAGE_TYPE_ALBUM');
     const thumbnail=collect(item.thumbnail,'thumbnails').flat().map(t=>t.url).filter(safeArtistImage).at(-1);
-    const durationText = meta.find(run => /^\d+(?::\d{2}){1,2}$/.test(run.text || ''))?.text;
+    const fixed = (item.fixedColumns || []).flatMap(c => c.musicResponsiveListItemFixedColumnRenderer?.text?.runs || []);
+    const durationText = [...meta, ...fixed].find(run => /^\d+(?::\d{2}){1,2}$/.test(run.text || ''))?.text;
     seen.add(id); songs.push({ id, title: title.slice(0, 500), artist: artists.join(', ') || 'YouTube Music',artistId:artistRuns[0]?.navigationEndpoint?.browseEndpoint?.browseId||'',
+      artists:artistRuns.map(run=>({name:run.text,id:run.navigationEndpoint.browseEndpoint.browseId||''})),
       duration: durationText ? durationText.split(':').reduce((n, part) => n * 60 + Number(part), 0) : 0,
-      kind: 'youtube', album:albumRun?.text||'', artwork:thumbnail||`https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
+      kind: 'youtube', album:albumRun?.text||'',albumId:albumRun?.navigationEndpoint.browseEndpoint.browseId||'', artwork:thumbnail||`https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
   }
   return songs.slice(0, 50);
 }
@@ -51,14 +95,58 @@ class MusicSearch {
     })().finally(() => { this.contextJob = null; });
     return this.contextJob;
   }
+  async post(endpoint, body) {
+    const context = await this.client();
+    const response = await this.fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+      body: JSON.stringify({ context, ...body }), signal: AbortSignal.timeout(10000) });
+    if (!response.ok) { if (response.status === 400) this.context = null; throw new Error('YouTube Music artist details are unavailable.'); }
+    return response.json();
+  }
+  // Shares one request between callers and keeps the answer for half an hour. Failures are not kept.
+  async page(key, load) {
+    const cached = this.cache.get(key);
+    if (cached?.expires > Date.now()) return cached.value;
+    if (!this.artistJobs.has(key)) this.artistJobs.set(key, load().then(value => {
+      this.cache.set(key, { value, expires: Date.now() + 30 * 60 * 1000 });
+      while (this.cache.size > 80) this.cache.delete(this.cache.keys().next().value);
+      return value;
+    }).finally(() => this.artistJobs.delete(key)));
+    return this.artistJobs.get(key);
+  }
+  // An artist's own page. `ref` holds what the search result knows: an id, a song of theirs, or only a name.
+  async artistPage(ref) {
+    let id = ARTIST_ID.test(ref?.id || '') ? ref.id : '';
+    if (!id && ref?.track) id = (await this.artist(ref.track)).artistId;
+    if (!id && ref?.name) {
+      const name = ref.name.trim().toLocaleLowerCase('en');
+      id = (await this.request('artists', ref.name)).find(a => a.name.toLocaleLowerCase('en') === name)?.id;
+    }
+    if (!id) throw new Error('YouTube Music has no page for this artist.');
+    return this.page('artist-page:' + id, async () => {
+      const page = parseArtistPage(await this.post('browse', { browseId: id }), id);
+      if (!page.name) throw new Error('YouTube Music has no page for this artist.');
+      return page;
+    });
+  }
+  async artistSongs(listId) {
+    if (!LIST_ID.test(listId || '')) throw new Error('This artist has no longer song list.');
+    return this.page('artist-songs:' + listId, async () => parseSongs(collect(await this.post('browse', { browseId: listId }), 'musicPlaylistShelfRenderer')));
+  }
+  async albumPage(id) {
+    if (!ALBUM_ID.test(id || '')) throw new Error('This album is not available.');
+    return this.page('album-page:' + id, async () => {
+      const album = parseAlbumPage(await this.post('browse', { browseId: id }), id);
+      if (!album.songs.length) throw new Error('This album has no songs you can play.');
+      return album;
+    });
+  }
   async artist(track) {
     if(track?.kind!=='youtube'||!VIDEO_ID.test(track.id||''))throw new Error('This artist has no associated YouTube Music track.');
     const key='artist:'+(track.artistId||track.id),cached=this.cache.get(key);
     if(cached?.expires>Date.now())return {...cached.value};
     if(this.artistJobs.has(key))return {...await this.artistJobs.get(key)};
     const job=(async()=>{
-      const context=await this.client();
-      const request=async(endpoint,body)=>{const response=await this.fetch('https://music.youtube.com/youtubei/v1/'+endpoint+'?prettyPrint=false',{method:'POST',headers:{'Content-Type':'application/json','User-Agent':UA},body:JSON.stringify({context,...body}),signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error('YouTube Music artist details are unavailable.');return response.json();};
+      const request=(endpoint,body)=>this.post(endpoint,body);
       let id=track.artistId;
       if(!/^UC[\w-]{22}$/.test(id||'')){
         const data=await request('next',{videoId:track.id,isAudioOnly:true});
@@ -94,7 +182,7 @@ class MusicSearch {
     operation.job = (async () => {
       const context = await this.client(); controller.signal.throwIfAborted();
       // Include music videos/covers as well as released songs in a single ranked search.
-      const body = kind === 'suggest' ? { input: query } : { query };
+      const body = kind === 'suggest' ? { input: query } : kind === 'artists' ? { query, params: ARTISTS_ONLY } : { query };
       const endpoint = kind === 'suggest' ? 'music/get_search_suggestions' : 'search';
       const response = await this.fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA, Origin: 'https://music.youtube.com' },
@@ -103,7 +191,7 @@ class MusicSearch {
       if (!response.ok) { if (response.status === 400) this.context = null; throw new Error('Music search is temporarily unavailable. Please retry.'); }
       const data = await response.json(); controller.signal.throwIfAborted();
       if (data.error) throw new Error('Music search is temporarily unavailable. Please retry.');
-      const value = kind === 'suggest' ? parseSuggestions(data) : parseSongs(data);
+      const value = kind === 'suggest' ? parseSuggestions(data) : kind === 'artists' ? parseArtists(data) : parseSongs(data);
       this.cache.delete(key); this.cache.set(key, { value, expires: Date.now() + 5 * 60 * 1000 });
       while (this.cache.size > 80) this.cache.delete(this.cache.keys().next().value);
       return value;
@@ -113,4 +201,4 @@ class MusicSearch {
 }
 function safeArtistImage(value){try{const u=new URL(value);return u.protocol==='https:'&&['i.ytimg.com','lh3.googleusercontent.com','yt3.ggpht.com','yt3.googleusercontent.com'].includes(u.hostname);}catch{return false;}}
 function cleanArtistMetadata(value){return Object.fromEntries(Object.entries(value||{}).slice(0,2000).filter(([key,v])=>key.length<=300&&v&&typeof v==='object'&&/^UC[\w-]{22}$/.test(v.artistId||'')).map(([key,v])=>[key,{artistId:v.artistId,name:String(v.name||'').slice(0,300),description:String(v.description||'').slice(0,5000),artwork:safeArtistImage(v.artwork)?v.artwork:''}]));}
-module.exports = { MusicSearch, parseSongs, parseSuggestions,cleanArtistMetadata, safeArtistImage };
+module.exports = { MusicSearch, parseSongs, parseSuggestions, parseArtists, parseArtistPage, parseAlbumPage,cleanArtistMetadata, safeArtistImage };

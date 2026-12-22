@@ -379,6 +379,10 @@ app.whenReady().then(async () => {
   handle('tag-write', (track, values) => writeTags(taggable(track).file, values));
   handle('book-artwork',async track=>{const clean=cleanTrack(track),file=clean&&localFiles.get(clean.id);return file&&await artwork(file)?`musical://app/cover/${encodeURIComponent(clean.id)}`:'';});
   handle('artist-metadata',track=>musicSearch.artist(cleanTrack(track)));
+  handle('search-artists', query => musicSearch.request('artists', query));
+  handle('artist-page', ref => musicSearch.artistPage({ id: String(ref?.id || ''), name: String(ref?.name || '').slice(0, 300), track: cleanTrack(ref?.track) }));
+  handle('artist-songs', id => musicSearch.artistSongs(String(id)));
+  handle('album-page', id => musicSearch.albumPage(String(id)));
   const localSong = track => {
     const clean = cleanTrack(track), file = clean && localFiles.get(clean.id);
     if (!file) throw new Error('Choose a song saved on this device.');

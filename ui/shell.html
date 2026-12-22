@@ -260,52 +260,6 @@
           </section>
         </sc-if>
 
-        <sc-if value="{{ isArtist }}">
-          <section data-screen-label="Artist" class="page">
-            <div class="hero">
-              <div class="hero-cover round">
-                <sc-if value="{{ artist.artwork }}"><img src="{{ artist.artwork }}" alt=""/></sc-if>
-                <sc-if value="{{ artist.noArtwork }}"><i class="bi bi-person"></i></sc-if>
-              </div>
-              <div class="hero-text">
-                <h1 class="title-1">{{ artist.name }}</h1>
-                <div class="dim-label">{{ artist.meta }}</div>
-                <sc-if value="{{ artist.bio }}"><p class="body-text">{{ artist.bio }}</p></sc-if>
-                <div class="button-row">
-                  <button class="btn pill suggested" onClick="{{ artist.play }}"><i class="bi bi-play-fill"></i>Play</button>
-                  <button class="btn pill" onClick="{{ artist.shuffle }}"><i class="bi bi-shuffle"></i>Shuffle</button>
-                  <x-slot call="renderArtistDetailsButton"></x-slot>
-                </div>
-              </div>
-            </div>
-            <sc-if value="{{ artist.hasAlbums }}">
-              <h2 class="group-title">Albums</h2>
-              <div class="album-grid">
-                <sc-for list="{{ artist.albums }}" as="aa">
-                  <div class="album-card" onClick="{{ aa.open }}">
-                    <div class="cover">
-                      <sc-if value="{{ aa.artwork }}"><img src="{{ aa.artwork }}" alt=""/></sc-if>
-                      <sc-if value="{{ aa.noArtwork }}"><i class="bi bi-music-note-beamed"></i></sc-if>
-                    </div>
-                    <div class="card-title">{{ aa.title }}</div>
-                    <div class="card-subtitle">{{ aa.meta }}</div>
-                  </div>
-                </sc-for>
-              </div>
-            </sc-if>
-            <h2 class="group-title">Top Tracks</h2>
-            <div class="boxed-list track-list">
-              <sc-for list="{{ artistRows }}" as="r">
-                <div class="row track-row activatable" onClick="{{ r.play }}" onContextMenu="{{ r.context }}" data-current="{{ r.current }}">
-                  <span class="track-num">{{ r.num }}</span>
-                  <span class="row-text"><span class="row-title">{{ r.title }}</span><span class="row-subtitle">{{ r.album }}</span></span>
-                  <span class="track-dur">{{ r.dur }}</span>
-                </div>
-              </sc-for>
-            </div>
-          </section>
-        </sc-if>
-
         <sc-if value="{{ isLocal }}">
           <section data-screen-label="Local files" class="page">
             <div class="page-heading">
