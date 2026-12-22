@@ -129,3 +129,42 @@ test('music results retain associated album names and YouTube Music cover thumbn
  const result=parseSongs({musicResponsiveListItemRenderer:row})[0];
  assert.equal(result.album,'Album title');assert.equal(result.artwork,'https://lh3.googleusercontent.com/album-cover');
 });
+const runs = (text, browseId, pageType) => ({ runs: [{ text, ...(browseId ? { navigationEndpoint: { browseEndpoint: { browseId, browseEndpointContextSupportedConfigs: { browseEndpointContextMusicConfig: { pageType } } } } } : {}) }] });
+const thumb = name => ({ musicThumbnailRenderer: { thumbnail: { thumbnails: [{ url: 'https://lh3.googleusercontent.com/' + name }] } } });
+const column = text => ({ musicResponsiveListItemFlexColumnRenderer: { text } });
+const card = (title, id, subtitle) => ({ musicTwoRowItemRenderer: { title: runs(title), subtitle: runs(subtitle), navigationEndpoint: { browseEndpoint: { browseId: id } }, thumbnailRenderer: thumb(id) } });
+const carousel = (title, ...contents) => ({ musicCarouselShelfRenderer: { header: { musicCarouselShelfBasicHeaderRenderer: { title: runs(title) } }, contents } });
+const ARTIST = 'UC' + 'a'.repeat(22), OTHER = 'UC' + 'b'.repeat(22);
+const artistPage = { header: { musicImmersiveHeaderRenderer: { title: runs('The Band'), thumbnail: thumb('band'), monthlyListenerCount: runs('2M monthly audience') } }, contents: [
+  { musicShelfRenderer: { title: runs('Top songs', 'VLOLAKfixture'), contents: [{ musicResponsiveListItemRenderer: { playlistItemData: { videoId: 'dQw4w9WgXcQ' }, flexColumns: [column(runs('Hit')), column(runs('The Band', ARTIST, 'MUSIC_PAGE_TYPE_ARTIST')), column(runs('1B plays')), column(runs('First', 'MPREb_first01', 'MUSIC_PAGE_TYPE_ALBUM'))] } }] } },
+  carousel('Albums', card('First', 'MPREb_first01', 'Album • 1999')), carousel('Singles & EPs', card('Small', 'MPREb_small01', '2001')),
+  carousel('Fans might also like', card('Neighbour', OTHER, '1M')), carousel('Videos', { musicTwoRowItemRenderer: { title: runs('Clip'), navigationEndpoint: { watchEndpoint: { videoId: 'M1IZdScIFew' } } } }),
+  { musicDescriptionShelfRenderer: { description: runs('A band.') } }] };
+test('artist-only search returns artists with ids and pictures, skipping songs', async () => {
+  let body; const search = fixture(async (_url, options) => { body = JSON.parse(options.body); return Response.json({ contents: [{ musicResponsiveListItemRenderer: { navigationEndpoint: { browseEndpoint: { browseId: ARTIST } }, thumbnail: thumb('band'), flexColumns: [column(runs('The Band')), column(runs('Artist'))] } }, response] }); });
+  assert.deepEqual(await search.request('artists', 'band'), [{ id: ARTIST, name: 'The Band', artwork: 'https://lh3.googleusercontent.com/band' }]); assert.ok(body.params);
+});
+test('artist page separates songs, albums, singles and similar artists', async () => {
+  let calls = 0; const search = fixture(async () => { calls++; return Response.json(artistPage); });
+  const [page] = await Promise.all([search.artistPage({ id: ARTIST }), search.artistPage({ id: ARTIST })]); assert.equal(calls, 1);
+  assert.equal(page.name, 'The Band'); assert.equal(page.moreSongs, 'VLOLAKfixture'); assert.equal(page.listeners, '2M monthly audience'); assert.equal(page.description, 'A band.');
+  assert.deepEqual(page.songs.map(t => [t.id, t.artist, t.artistId, t.album, t.albumId]), [['dQw4w9WgXcQ', 'The Band', ARTIST, 'First', 'MPREb_first01']]);
+  assert.deepEqual(page.albums.map(a => [a.title, a.year]), [['First', '1999']]); assert.deepEqual(page.singles.map(a => a.title), ['Small']); assert.deepEqual(page.similar.map(a => a.id), [OTHER]);
+});
+test('an artist known only by name is matched exactly, never guessed', async () => {
+  const search = fixture(async url => Response.json(url.includes('/search') ? { contents: [{ musicResponsiveListItemRenderer: { navigationEndpoint: { browseEndpoint: { browseId: ARTIST } }, flexColumns: [column(runs('The Band'))] } }] } : artistPage));
+  assert.equal((await search.artistPage({ name: 'the band' })).artistId, ARTIST);
+  await assert.rejects(search.artistPage({ name: 'Band' }), /no page/);
+});
+test('a failed artist page can be retried', async () => {
+  let calls = 0; const search = fixture(async () => ++calls === 1 ? new Response('', { status: 500 }) : Response.json(artistPage));
+  await assert.rejects(search.artistPage({ id: ARTIST }), /unavailable/); assert.equal((await search.artistPage({ id: ARTIST })).name, 'The Band');
+});
+test('album page fills in the artist, cover, year and song lengths', async () => {
+  const search = fixture(async () => Response.json({ header: { musicResponsiveHeaderRenderer: { title: runs('First'), straplineTextOne: runs('The Band', ARTIST, 'MUSIC_PAGE_TYPE_ARTIST'), subtitle: { runs: [{ text: 'Album' }, { text: ' • ' }, { text: '1999' }] }, thumbnail: thumb('cover') } },
+    contents: { musicShelfRenderer: { contents: [{ musicResponsiveListItemRenderer: { ...item, flexColumns: [column(runs('Hit')), column({})], fixedColumns: [{ musicResponsiveListItemFixedColumnRenderer: { text: runs('4:05') } }] } }] } } }));
+  const album = await search.albumPage('MPREb_first01'), [song] = album.songs;
+  assert.deepEqual([album.title, album.artist, album.artistId, album.year], ['First', 'The Band', ARTIST, '1999']);
+  assert.deepEqual([song.artist, song.artistId, song.album, song.duration, song.artwork], ['The Band', ARTIST, 'First', 245, 'https://lh3.googleusercontent.com/cover']);
+  await assert.rejects(search.albumPage('../x'), /not available/);
+});

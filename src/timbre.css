@@ -695,7 +695,7 @@ h2.group-title{margin-top:30px}
 .android-search>section,.search-lead>section{margin-bottom:24px;min-width:0}
 .android-search .source-picker{margin-bottom:12px}
 .search-heading{display:flex;align-items:center;justify-content:space-between;min-height:34px;margin-bottom:6px}
-.android-search .search-heading h2,.android-search .search-top h2{margin:0;font-size:18px;font-weight:800}
+.artist-page .search-heading h2,.android-search .search-heading h2,.android-search .search-top h2{margin:0;font-size:18px;font-weight:800}
 .search-top h2{min-height:34px;margin-bottom:6px!important;line-height:34px}
 .search-heading button{min-height:34px;padding:0 6px;border:0;background:none;color:var(--dim);font-size:13px;font-weight:600}
 .search-heading button:hover{color:var(--color-text)}
@@ -799,3 +799,11 @@ h2.group-title{margin-top:30px}
 .scroller[data-next]>.scroller-row{-webkit-mask-image:linear-gradient(to left,transparent,#000 48px);mask-image:linear-gradient(to left,transparent,#000 48px)}
 .scroller[data-back]>.scroller-row{-webkit-mask-image:linear-gradient(to right,transparent,#000 48px);mask-image:linear-gradient(to right,transparent,#000 48px)}
 .scroller[data-back][data-next]>.scroller-row{-webkit-mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+
+/* Artist and album pages */
+.artist-page>section{margin-bottom:24px;min-width:0}
+.artist-page>.hero{align-items:center}
+.artist-page .home-artist{flex-basis:124px}
+.song-number{flex:none;width:28px;text-align:center;color:var(--dim)}
+.artist-about{margin:0;max-width:72ch;overflow:hidden;color:var(--color-neutral-400);white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4}
+.artist-about[data-open]{display:block}

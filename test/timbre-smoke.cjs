@@ -311,6 +311,20 @@ module.exports=async({win,root,dialog})=>{
   await fs.writeFile(path.join(root,'test-output/android-125-search.png'),(await androidSettings.webContents.capturePage({x:0,y:0,width:420,height:840})).toPNG());
   await ar("document.querySelector('.android-search-collections button').click()");await sleep(50);assert.equal(await ar('timbre.state.view'),'album');
   console.log('PASS: Android library song/album/artist search retained; refocusing does not restart requests');
+  const has=text=>ar(`document.querySelector('main').textContent.includes(${JSON.stringify(text)})`),press=(selector,text)=>ar(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent.includes(${JSON.stringify(text)})).click()`);
+  await ar("timbre.searchInput('Page')");await sleep(400);await press('.android-search .home-artist','Page band');await sleep(200);
+  assert.equal(await ar('timbre.state.view'),'artist');assert.equal((await ar('musical.testPageCalls()')).at(-1).id,'UC'+'b'.repeat(22));
+  assert.equal(await ar("document.querySelector('.artist-page h1').textContent"),'Page band');assert.equal(await ar("document.querySelectorAll('.artist-page .android-search-row').length"),5);
+  assert.ok(await has('Online album')&&await has('1M monthly audience')&&await has('Fixture biography'));
+  await fs.writeFile(path.join(root,'test-output/android-artist-page.png'),(await androidSettings.webContents.capturePage({x:0,y:0,width:420,height:840})).toPNG());
+  await press('.artist-page .search-heading button','See All');await sleep(100);assert.equal(await ar("document.querySelectorAll('.artist-page .android-search-row').length"),12);
+  await press('.artist-page .search-card','Online album');await sleep(200);assert.equal(await ar('timbre.state.view'),'album');assert.equal(await ar("document.querySelectorAll('.artist-page .android-search-row').length"),3);
+  await ar('timbre.goBack()');await sleep(100);await press('.artist-page .home-artist','Similar band');await sleep(200);assert.equal(await ar("document.querySelector('.artist-page h1').textContent"),'Similar band');
+  await ar('timbre.goBack()');await sleep(100);assert.equal(await ar("document.querySelector('.artist-page h1').textContent"),'Page band');
+  await ar('timbre.goBack()');await sleep(100);assert.equal(await ar('timbre.state.view'),'search');assert.equal(await ar('timbre.state.q'),'Page');
+  await ar("musical.testPageMode('error');timbre.openArtist({id:'UC'+'d'.repeat(22),name:'Broken band'})");await sleep(150);assert.ok(await has('Fixture page failed'));
+  await ar("musical.testPageMode('normal');document.querySelector('.artist-page .android-search-status button').click()");await sleep(150);assert.equal(await ar("document.querySelectorAll('.artist-page .android-search-row').length"),5);
+  console.log('PASS: search artists open their own page with songs, albums, similar artists, back steps and retry');
 
 
 
