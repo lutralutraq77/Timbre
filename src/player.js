@@ -3,7 +3,8 @@
   class Player {
     constructor({ audio, resolve, related, warm = null, changed = () => {}, report = () => {}, delay = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
       Object.assign(this, { audio, resolve, related, warm, changed, report, delay });
-      this.changed = () => { this.syncNativeQueue(); changed(); };
+      this.changed = () => { this.syncHold(); this.syncNativeQueue(); changed(); };
+      this.continued = false; this.skips = 0;
       this.recoveryAttempts = 0; this.restorePosition = null; this.stopAtEnd = false; this.continueQueue = true; this.positions = {}; this.chapterEnding = -1;
       this.queue = []; this.index = -1; this.generation = 0; this.loadVersion = 0;
       this.autoplay = true; this.repeat = 'off'; this.shuffle = false;
@@ -15,23 +16,39 @@
       audio.addEventListener('timeupdate', () => {
         // Leaving the end (repeat one, previous, seeking) arms the chapter boundary again.
         if (this.current?.endTime > 0 && audio.currentTime < this.current.endTime - 0.25) this.chapterEnding = -1;
-        if (this.current?.endTime > 0 && audio.currentTime >= this.current.endTime && !this.loading && this.intent && this.chapterEnding !== this.loadVersion) { this.chapterEnding = this.loadVersion; audio.pause(); void this.next(true); }
+        if (this.current?.endTime > 0 && audio.currentTime >= this.current.endTime && !this.loading && this.intent && this.chapterEnding !== this.loadVersion) { this.chapterEnding = this.loadVersion; this.audio.setHold?.(true); audio.pause(); void this.next(true); }
       });
       audio.addEventListener('loadedmetadata', () => this.changed());
       audio.addEventListener('durationchange', () => this.changed());
       audio.addEventListener('play', () => this.changed());
       audio.addEventListener('pause', () => this.changed());
       audio.addEventListener('waiting', () => { this.buffering = true; this.changed(); });
-      audio.addEventListener('playing', () => { this.buffering = false; this.changed(); });
+      audio.addEventListener('playing', () => { this.buffering = false; this.continued = true; this.skips = 0; this.changed(); });
       audio.addEventListener('error', () => {
-        if (!this.loading && audio.error) {
-          if (this.current?.kind === 'youtube' && this.intent && this.recoveryAttempts < 3) { void this.recover(); return; }
-          this.intent = false; this.changed();
-          this.report('This track could not play. Try Retry, or choose another song.');
-        }
+        if (!this.loading && audio.error) this.playbackFailed();
       });
     }
     get current() { return this.queue[this.index] || null; }
+    // Between two songs nothing is playing, and Android may stop an app that looks idle.
+    // The hold tells it that playback is about to continue.
+    syncHold() { this.audio.setHold?.(this.intent && (this.loading || this.waitingAtEnd)); }
+    playbackFailed() {
+      const message = 'This track could not play. Try Retry, or choose another song.';
+      if (!this.intent) this.giveUp(message);
+      else if (this.current?.kind === 'youtube' && this.recoveryAttempts < 3) void this.recover();
+      else void this.skipUnplayable(message);
+    }
+    giveUp(message) { this.intent = false; this.loading = false; this.waitingAtEnd = false; this.report(message); this.changed(); }
+    // Autoplay moves past a song that cannot play. A song the listener just chose stops with an
+    // explanation instead, and so does a run of failures, which means the connection is at fault.
+    async skipUnplayable(message) {
+      if (!this.continued || this.skips >= 3 || this.repeat === 'one' || this.current?.book || this.stopAtEnd || !this.continueQueue) {
+        this.giveUp(message); return;
+      }
+      this.skips++;
+      this.report(`Skipped ${this.current.title || 'a song'}: it could not play.`);
+      await this.next(true);
+    }
     // Android owns prepared music transitions, including while the WebView is suspended.
     // Other audio implementations keep the existing HTMLAudio/JavaScript queue behavior.
     syncNativeQueue() {
@@ -72,7 +89,7 @@
       const index = this.queue[transition.index]?.id === transition.id
         ? transition.index : this.queue.findIndex(track => track.id === transition.id);
       if (index < 0) return;
-      this.loadVersion++; this.index = index; this.recoveryAttempts = 0;
+      this.loadVersion++; this.index = index; this.recoveryAttempts = 0; this.continued = true;
       this.loading = false; this.waitingAtEnd = false; this.buffering = false;
       this.intent = !this.audio.paused; this.visited.add(this.current.id);
       this.planned = this.queue[transition.nextIndex]
@@ -97,15 +114,17 @@
       if (!tracks.length) { this.stop(); return; }
       await this.playAt(Math.max(0, Math.min(index, tracks.length - 1)));
     }
-    async playAt(index, refresh = false, recoveryPosition = null) {
+    async playAt(index, refresh = false, recoveryPosition = null, continued = false) {
       if (!this.queue[index]) return;
       const version = ++this.loadVersion;
-      if (recoveryPosition === null) this.recoveryAttempts = 0;
+      if (recoveryPosition === null) { this.recoveryAttempts = 0; this.continued = continued; if (!continued) this.skips = 0; }
       if (this.restorePosition) this.audio.removeEventListener('loadedmetadata', this.restorePosition);
       this.restorePosition = null;
-      let recoverAfterLoad = false;
-      this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load();
+      let recoverAfterLoad = false, failure = null;
       this.index = index; this.intent = true; this.loading = true; this.waitingAtEnd = false; this.buffering = false;
+      // Hold first: a pause without one lets Android take the app out of the foreground.
+      this.syncHold();
+      this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load();
       this.visited.add(this.current.id); this.changed();
       try {
         const source = await this.resolve(this.current, refresh);
@@ -129,21 +148,26 @@
       } catch (error) {
         if (version === this.loadVersion) {
           recoverAfterLoad = this.intent && this.current?.kind === 'youtube' && this.audio.error && this.recoveryAttempts < 3;
-          if (!recoverAfterLoad) { this.intent = false; this.report(error.message); }
+          if (!recoverAfterLoad) { if (this.intent && this.continued) failure = error; else { this.intent = false; this.report(error.message); } }
         }
       } finally {
         if (version === this.loadVersion) { this.loading = false; this.changed(); }
       }
       if (version === this.loadVersion && recoverAfterLoad) { await this.recover(recoveryPosition); return; }
+      if (version === this.loadVersion && failure) { await this.skipUnplayable(failure.message); return; }
+      // A failure this quick was reported while the song still counted as loading.
+      if (version === this.loadVersion && this.intent && this.audio.error) { this.playbackFailed(); return; }
       if (version === this.loadVersion && this.intent) { void this.fill(); void this.warmNext(); }
     }
     async recover(position = null) {
       if (this.loading || !this.intent || this.current?.kind !== 'youtube' || this.recoveryAttempts >= 3) return;
       const version = this.loadVersion;
       position = position ?? (Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0);
-      this.recoveryAttempts++; this.loading = true; this.audio.pause(); this.changed();
+      this.recoveryAttempts++; this.loading = true; this.syncHold(); this.audio.pause(); this.changed();
       this.report('Refreshing the audio stream…');
-      await this.delay(1000);
+      // The wait itself fails when the connection stays away.
+      try { await this.delay(1000); }
+      catch (error) { if (version === this.loadVersion) this.giveUp(error.message); return; }
       if (version !== this.loadVersion) return;
       if (!this.intent) { this.loading = false; this.changed(); return; }
       await this.playAt(this.index, true, position);
@@ -162,7 +186,7 @@
     }
     async toggle() {
       if (!this.current) return;
-      if (this.loading) { this.intent = !this.intent; this.changed(); return; }
+      if (this.loading || (this.waitingAtEnd && this.audio.paused)) { this.intent = !this.intent; this.changed(); return; }
       if (!this.audio.paused) { this.intent = false; this.audio.pause(); }
       else {
         if (this.audio.error) { await this.playAt(this.index, true); return; }
@@ -235,14 +259,21 @@
       if (next < 0 && this.autoplay && this.repeat === 'off') {
         this.waitingAtEnd = true;
         const generation = this.generation, version = this.loadVersion;
-        await this.fill();
-        if (generation !== this.generation || version !== this.loadVersion) return;
+        for (let attempt = 0; ; attempt++) {
+          await this.fill();
+          if (generation !== this.generation || version !== this.loadVersion) return;
+          // fill() forgets a seed only when its request failed, which is worth another try.
+          if (!this.intent || !this.autoplay || attempt >= 2 || this.nextIndex() >= 0 || this.attempted.has(this.current.id)) break;
+          try { await this.delay(2000); }
+          catch (error) { if (generation === this.generation && version === this.loadVersion) this.giveUp(error.message); return; }
+          if (generation !== this.generation || version !== this.loadVersion) return;
+        }
         this.waitingAtEnd = false;
-        if (!this.intent || !this.autoplay) return;
+        if (!this.intent || !this.autoplay) { this.changed(); return; }
         next = this.nextIndex();
       }
-      if (next >= 0) await this.playAt(next);
-      else { this.intent = false; this.changed(); }
+      if (next >= 0) await this.playAt(next, false, null, natural);
+      else { this.intent = false; if (natural) this.audio.pause(); this.changed(); }
     }
     async previous() {
       if (this.audio.duration !== Infinity && this.audio.currentTime - (this.current?.startTime || 0) > 3) { this.audio.currentTime = this.current?.startTime || 0; return; }

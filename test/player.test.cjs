@@ -266,3 +266,45 @@ test('Play after the sleep timer stopped at a chapter end starts the next chapte
  player.stopAtEnd=true;audio.currentTime=10;audio.dispatchEvent(new Event('timeupdate'));await tick();assert.equal(audio.paused,true);assert.equal(player.index,0);
  await player.toggle();assert.equal(player.index,1);assert.equal(audio.paused,false);
 });
+
+test('a hold covers every gap between songs and ends when playback resumes or stops',async()=>{
+ const log=[];const {player,audio}=setup();audio.setHold=value=>{if(value!==log.at(-1))log.push(value);};
+ const pause=audio.pause.bind(audio);audio.pause=()=>{if(player.index>=0&&player.intent)assert.equal(log.at(-1),true,'held before the player is paused');pause();};
+ player.autoplay=false;await player.playQueue([track('a'),track('b')]);assert.deepEqual(log,[true,false]);
+ audio.dispatchEvent(new Event('ended'));await tick();assert.equal(player.current.id,'b');assert.deepEqual(log,[true,false,true,false]);
+ audio.error={};audio.dispatchEvent(new Event('error'));assert.equal(log.at(-1),true);await tick();await tick();
+ assert.equal(player.current.id,'b');assert.equal(audio.paused,false);assert.equal(log.at(-1),false);
+ audio.dispatchEvent(new Event('ended'));await tick();assert.equal(player.intent,false);assert.equal(audio.paused,true);assert.equal(log.at(-1),false);
+});
+test('autoplay skips a song that never plays but a chosen song stops with its error',async()=>{
+ const broken=new Set(['b']);const make=()=>setup({resolve:async song=>{if(broken.has(song.id))throw Error('Unavailable');return `audio:${song.id}`;}});
+ const auto=make();auto.player.autoplay=false;await auto.player.playQueue([track('a'),track('b'),track('c')]);
+ auto.audio.dispatchEvent(new Event('ended'));await tick();await tick();assert.equal(auto.player.current.id,'c');assert.equal(auto.audio.paused,false);assert.match(auto.errors.at(-1),/Skipped b/);
+ const chosen=make();chosen.player.autoplay=false;await chosen.player.playQueue([track('b'),track('c')]);
+ assert.equal(chosen.player.current.id,'b');assert.equal(chosen.player.intent,false);assert.equal(chosen.errors.at(-1),'Unavailable');
+});
+test('a song reached by the native queue is retried three times and then skipped',async()=>{
+ const {player,audio}=setup();audio.setQueuePlan=()=>{};player.autoplay=false;
+ await player.playQueue([track('a'),track('b'),track('c')]);
+ audio.src='audio:b';audio.nativeTransition={id:'b',index:1,nextIndex:2};audio.dispatchEvent(new Event('nativequeuechange'));
+ for(let i=0;i<4;i++){assert.equal(player.current.id,'b');audio.error={};audio.dispatchEvent(new Event('error'));await tick();await tick();}
+ assert.equal(player.current.id,'c');assert.equal(audio.paused,false);
+});
+test('repeated failures stop instead of running through the whole queue',async()=>{
+ let tries=0;const {player,audio}=setup({resolve:async song=>{if(song.id==='0')return 'audio:0';tries++;throw Error('Offline');}});
+ player.autoplay=false;await player.playQueue([...Array(20).keys()].map(i=>track(String(i))));
+ audio.dispatchEvent(new Event('ended'));for(let i=0;i<20;i++)await tick();
+ assert.equal(tries,4);assert.equal(player.intent,false);
+});
+test('a failed recommendation request at the end of the queue is tried again',async()=>{
+ let calls=0;const {player,audio}=setup({related:async()=>{if(++calls<3)throw Error('Offline');return [track('b')];}});
+ await player.playQueue([track('a')]);await tick();
+ audio.dispatchEvent(new Event('ended'));for(let i=0;i<5;i++)await tick();
+ assert.equal(player.current.id,'b');assert.equal(audio.paused,false);
+});
+test('playback stops cleanly when the connection does not return',async()=>{
+ const {player,audio,errors}=setup({delay:async()=>{throw Error('No internet connection');}});
+ player.autoplay=false;await player.playQueue([track('a'),track('b')]);
+ audio.error={};audio.dispatchEvent(new Event('error'));await tick();
+ assert.equal(player.intent,false);assert.equal(player.loading,false);assert.equal(player.current.id,'a');assert.equal(errors.at(-1),'No internet connection');
+});

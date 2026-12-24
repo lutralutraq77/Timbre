@@ -25,13 +25,14 @@ import java.util.concurrent.ConcurrentHashMap
 class DesktopService : Service() {
     inner class LocalBinder : Binder() { val service get() = this@DesktopService }
     var activity: DesktopActivity? = null
-    lateinit var web: WebView
+    lateinit var web: DesktopWebView
     private lateinit var player: ExoPlayer
     lateinit var storage: DesktopStorage
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tracks = ConcurrentHashMap<String, JSONObject>()
     private lateinit var mediaSession: android.media.session.MediaSession
     private val sleepTimer = DesktopSleepTimer()
+    private lateinit var handover: DesktopHandover
     private var lastSleepState = ""
     private var artwork: android.graphics.Bitmap? = null
     private var artworkJob: Job? = null
@@ -50,9 +51,10 @@ class DesktopService : Service() {
     override fun onCreate() {
         super.onCreate()
         storage = DesktopStorage(this)
+        handover = DesktopHandover(this)
         val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).addPathHandler("/covers/",WebViewAssetLoader.InternalStoragePathHandler(this,storage.coverDir)).build()
         WebView.setWebContentsDebuggingEnabled(app.n_zik.android.BuildConfig.DEBUG)
-        web = WebView(this)
+        web = DesktopWebView(this)
         // A WebView is white until its page draws.
         web.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,R.color.timbre_window))
         web.settings.javaScriptEnabled = true
@@ -81,7 +83,8 @@ class DesktopService : Service() {
         mediaSession.setSessionActivity(DesktopMediaControls.openApp(this))
         mediaSession.isActive = true
         player.setHandleAudioBecomingNoisy(true)
-        player.setWakeMode(C.WAKE_MODE_LOCAL)
+        // Also keeps Wi-Fi awake, so streamed songs still load with the screen off.
+        player.setWakeMode(C.WAKE_MODE_NETWORK)
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
@@ -98,14 +101,14 @@ class DesktopService : Service() {
                 when (state) {
                     Player.STATE_READY -> { DesktopMediaControls.metadata(mediaSession,current,artwork,player.duration);if (!loaded) { loaded = true; audio("loadedmetadata") }; audio("playing");notification() }
                     Player.STATE_BUFFERING -> audio("waiting")
-                    Player.STATE_ENDED -> audio("ended")
+                    Player.STATE_ENDED -> { if(player.playWhenReady)handover.songStopped();audio("ended") }
                 }
             }
             override fun onPlayWhenReadyChanged(value: Boolean, reason: Int) {
                 if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) updateSleepTimer(true)
                 audio(if(value) "play" else "pause"); notification()
             }
-            override fun onPlayerError(error: PlaybackException) { audio("error", error.message ?: "Playback failed") }
+            override fun onPlayerError(error: PlaybackException) { if(player.playWhenReady)handover.songStopped();audio("error", error.message ?: "Playback failed") }
         })
         scope.launch {
             withContext(Dispatchers.IO) { MyDownloadHelper.getDownloadManager(this@DesktopService) }
@@ -146,7 +149,8 @@ class DesktopService : Service() {
         if(slept&&type=="ended")return
         if(error!=null)playbackError=error
         val duration = if(player.duration>0) player.duration/1000.0 else 0.0
-        DesktopMediaControls.playback(mediaSession,current,player.currentPosition,player.duration,player.playWhenReady,player.playbackState==Player.STATE_BUFFERING,player.playbackState==Player.STATE_ENDED,playbackError)
+        val held=handover.held
+        DesktopMediaControls.playback(mediaSession,current,player.currentPosition,player.duration,player.playWhenReady||held,held||player.playbackState==Player.STATE_BUFFERING,!held&&player.playbackState==Player.STATE_ENDED,if(held)null else playbackError)
         val value = JSONObject().put("epoch",sourceEpoch).put("src",player.currentMediaItem?.mediaId?.let { "timbre:$it" } ?: "").put("type",type).put("state",JSONObject().put("paused",!player.playWhenReady || player.playbackState==Player.STATE_ENDED).put("currentTime",player.currentPosition/1000.0).put("duration",duration).put("error",playbackError?.let { JSONObject().put("message",it) } ?: JSONObject.NULL))
         if(type=="queue-transition") {
             val entry=player.currentMediaItem?.localConfiguration?.tag as? QueueEntry
@@ -155,6 +159,11 @@ class DesktopService : Service() {
         }
         event("audio",value)
     }
+    private suspend fun awaitNetwork(): Boolean {
+        val network=getSystemService(android.net.ConnectivityManager::class.java)
+        return withTimeoutOrNull(DesktopHandover.OFFLINE_MILLIS) { while(network.activeNetwork==null)delay(2000);true } ?: false
+    }
+
     private fun queueItem(track: JSONObject, index: Int): MediaItem = MediaItem.Builder()
         .setMediaId(track.getString("id")).setCustomCacheKey(track.getString("id"))
         .setUri(storage.playbackUri(track)).setTag(QueueEntry(track,index))
@@ -175,9 +184,10 @@ class DesktopService : Service() {
         if(plan.optInt("epoch")!=sourceEpoch || src!="timbre:${player.currentMediaItem?.mediaId}")return
         val entries=plan.getJSONArray("tracks")
         val items=withContext(Dispatchers.IO){
-            (0 until entries.length()).map { i ->
+            (0 until entries.length()).mapNotNull { i ->
                 val entry=entries.getJSONObject(i)
-                queueItem(entry.getJSONObject("track"),entry.getInt("index"))
+                // One missing file must not cost the rest of the queue.
+                runCatching { queueItem(entry.getJSONObject("track"),entry.getInt("index")) }.onFailure { Timber.tag("TimbreDesktop").w("Left out of the queue: %s",it.message) }.getOrNull()
             }
         }
         if(version!=sourceVersion || revision!=queueRevision)return
@@ -216,6 +226,8 @@ class DesktopService : Service() {
             player.setMediaItem(item);player.prepare();null }
         "audio-queue" -> { prepareQueue(args.getJSONObject(0));null }
         "audio-play" -> { player.play();foreground();null }
+        "audio-hold" -> { handover.hold(args.getBoolean(0));notification();null }
+        "recovery-delay" -> { delay(args.getLong(0).coerceIn(0,60_000));check(awaitNetwork()) { "No internet connection. Playback stopped." };null }
         "audio-pause" -> { player.pause();null }
         "audio-clear" -> { sourceVersion++;sourceEpoch=args.optInt(0);queueRevision++;loaded=false;playbackError=null;player.stop();player.clearMediaItems();null }
         "audio-seek" -> { player.seekTo((args.getDouble(0).coerceAtLeast(0.0)*1000).toLong());null }
@@ -251,7 +263,7 @@ class DesktopService : Service() {
         "presence" -> { storage.connections.presence(args.getJSONObject(0));null }
         "update-status" -> JSONObject().put("status","idle").put("message","Timbre Android · desktop interface")
         "check-updates" -> { openUrl("https://github.com/lutralutraq77/Timbre/releases");JSONObject().put("status","idle").put("message","Opened Timbre releases. Install the newest APK to update.") }
-        "quit" -> { player.pause();activity?.finish();stopSelf();null }
+        "quit" -> { handover.hold(false);player.pause();activity?.finish();stopSelf();null }
         else -> throw IllegalArgumentException("Unknown Android operation: $method")
     }
     }
@@ -269,26 +281,33 @@ class DesktopService : Service() {
         finally { backgroundOperations--;foreground() }
     }
     private fun foreground() {
-        val media=player.playWhenReady
+        // Android 12 and later refuse to restart this from the background, so keep it between songs.
+        val media=player.playWhenReady||handover.held
+        web.playing=media
         val data=backgroundOperations>0
         if(!media&&!data) { if(started)stopForeground(STOP_FOREGROUND_DETACH);started=false;return }
         if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("desktop-playback","Timbre playback",NotificationManager.IMPORTANCE_LOW))
-        started=true
-        if(Build.VERSION.SDK_INT>=29) {
-            val types=(if(media)android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0) or (if(data)android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
-            startForeground(410,buildNotification(),types)
-        }else startForeground(410,buildNotification())
+        try {
+            if(Build.VERSION.SDK_INT>=29) {
+                val types=(if(media)android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0) or (if(data)android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+                startForeground(410,buildNotification(),types)
+            }else startForeground(410,buildNotification())
+            started=true
+        }catch(error: IllegalStateException) {
+            // Refused in the background. The song itself can still play.
+            Timber.tag("TimbreDesktop").w(error,"Could not keep playback in the foreground")
+        }
     }
-    private fun buildNotification(): Notification = DesktopMediaControls.notification(this,mediaSession,current,artwork,player.playWhenReady)
+    private fun buildNotification(): Notification = DesktopMediaControls.notification(this,mediaSession,current,artwork,player.playWhenReady||handover.held)
     private fun transport(action: String) {
         when(action) {
-            "pause" -> player.pause()
-            "play" -> if(!player.playWhenReady) { if(player.playbackState==Player.STATE_READY){player.play();foreground()}else event("transport","toggle") }
+            "pause" -> if(handover.held)event("transport","pause") else player.pause()
+            "play" -> if(!player.playWhenReady&&!handover.held) { if(player.playbackState==Player.STATE_READY){player.play();foreground()}else event("transport","toggle") }
             "next" -> if(player.hasNextMediaItem())player.seekToNextMediaItem() else event("transport",action)
             "previous", "toggle" -> event("transport",action)
         }
     }
-    private fun notification() { if(started||player.playWhenReady) { foreground();getSystemService(NotificationManager::class.java).notify(410,buildNotification()) } }
+    private fun notification() { if(started||player.playWhenReady||handover.held) { foreground();getSystemService(NotificationManager::class.java).notify(410,buildNotification()) } }
     override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int { intent?.action?.let { transport(it) };return START_NOT_STICKY }
-    override fun onDestroy() { storage.cancelAllHttp();scope.cancel();getSystemService(NotificationManager::class.java).cancel(DesktopMediaControls.NOTIFICATION_ID);mediaSession.release();player.release();web.destroy();super.onDestroy() }
+    override fun onDestroy() { storage.cancelAllHttp();scope.cancel();getSystemService(NotificationManager::class.java).cancel(DesktopMediaControls.NOTIFICATION_ID);mediaSession.release();player.release();handover.release();web.destroy();super.onDestroy() }
 }
