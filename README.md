@@ -180,7 +180,7 @@ that template into bundled React code; no online design framework, icon CDN or
 runtime evaluation is required. `ui/timbre.jsx` connects its controls to the real
 player. Run `npm run build-ui` after editing UI sources.
 
-**GNOME HIG layout (1.2.6+).** The window layout now follows the GNOME Human
+**GNOME HIG layout (1.3.0+).** The window layout now follows the GNOME Human
 Interface Guidelines while keeping Timbre's Dark and Paper colours. The markup is
 `ui/shell.html` and the styles are `ui/hig.css`; `ui/reference.html` is kept as the
 original design and still supplies the component logic. `<x-slot call="name">`
