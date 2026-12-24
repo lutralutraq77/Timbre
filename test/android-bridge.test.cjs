@@ -102,3 +102,21 @@ test('native queue transitions update source without issuing audio-source and ig
  window.timbreNativeEvent('audio',{type:'queue-transition',epoch,src:'timbre:stale',id:'stale',index:2,state:{paused:false,duration:30,currentTime:0}});
  assert.equal(audio.src,'timbre:manual');assert.equal(transitions,1);
 });
+
+test('Android is told once when playback is held between songs, and waits natively before a retry',async()=>{
+ const {window,calls,reply}=bridge(),audio=window.musicalAudio;
+ audio.setHold(false);assert.equal(calls.length,0);
+ audio.setHold(true);audio.setHold(true);audio.setHold(false);
+ assert.deepEqual(calls.map(c=>[c.method,c.args[0]]),[['audio-hold',true],['audio-hold',false]]);
+ const wait=window.musical.recoveryDelay(1000);assert.equal(calls.at(-1).method,'recovery-delay');reply(calls.at(-1),null);await wait;
+});
+
+test('player events do not depend on EventTarget, which a frozen background page skips',()=>{
+ const {window}=bridge(),audio=window.musicalAudio;assert.equal(audio instanceof EventTarget,false);
+ const seen=[];const removed=()=>seen.push('removed');
+ audio.addEventListener('ended',()=>{seen.push('once');},{once:true});audio.addEventListener('ended',()=>{throw Error('listener failure');});
+ audio.addEventListener('ended',removed);audio.removeEventListener('ended',removed);audio.addEventListener('ended',()=>seen.push('always'));
+ const errors=console.error;console.error=()=>{};
+ try{for(let i=0;i<2;i++)window.timbreNativeEvent('audio',{type:'ended',state:{paused:true}});}finally{console.error=errors;}
+ assert.deepEqual(seen,['once','always','always']);
+});

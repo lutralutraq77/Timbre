@@ -25,6 +25,22 @@ local desktop IPC cannot operate on Android; its settings and bridge actions are
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
 
+## 1.0.1
+
+Music keeps going with the app in the background. Android WebView freezes a hidden page
+after a minute or more. A frozen page ignores timers and events, so it missed every song
+change, and a song that ended or failed was never followed by the next one: the shared
+interface still handles failed songs, new recommendations and audiobook chapters. Player
+events now reach it even when frozen (`Emitter` in `desktop/preload.js`). During playback the page now stays active (`DesktopWebView`), and the
+service stays in the foreground with the processor awake between songs (`DesktopHandover`).
+Android 12 and later do not let a background app return to the foreground by itself.
+
+A song reached by autoplay is retried three times and then skipped. After four songs fail
+in a row, playback stops. Without a connection it waits up to ten minutes. A missing local
+file no longer removes the rest of the prepared queue. Wi-Fi stays awake while streaming.
+
+The version code is 18. It installs over 1.0.0 and keeps its data.
+
 ## 1.0.0
 
 Version numbers restart at 1.0.0, and the app has a new signing key. Android cannot
@@ -51,9 +67,8 @@ Prepared music queues now live in ExoPlayer in the Android service. Natural song
 transitions no longer need the WebView to receive an `ended` event and issue a
 new play command. Queue edits, repeat, shuffle and sleep-at-end update the native
 queue; transition events update the interface without reopening the playing song.
-Autoplay recommendation discovery still uses the shared JavaScript client, so
-this does not guarantee an unlimited supply of new recommendations while Android
-suspends the interface. Audiobook chapter handling keeps its existing path.
+Autoplay recommendation discovery still uses the shared JavaScript client (see 1.0.1
+for how it keeps running in the background). Audiobook chapter handling keeps its existing path.
 
 The build script now defaults to the non-debuggable `minified` variant with R8
 code optimization and resource shrinking. APK filenames use `optimized`.

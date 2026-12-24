@@ -26,12 +26,22 @@ api.bookArtwork=track=>call('book-artwork',track);
 api.artistMetadata=track=>discovery.artist(track);
 api.searchCollections=async q=>search.collections(q);api.artistPage=ref=>discovery.artistPage(ref);api.artistSongs=id=>discovery.artistSongs(id);api.albumPage=id=>discovery.albumPage(id);
 api.devices=()=>call('audio-devices');
+// Waits on the Android side, where a hidden page's timers cannot stall it, and for a lost connection to return.
+api.recoveryDelay=ms=>call('recovery-delay',ms);
 const {relatedSongs}=require('./related.cjs');
 api.related=track=>relatedSongs(track,{client:()=>discovery.client(),fetch:nativeFetch,search:q=>autoplaySearch.request('search',q),library:async()=>(await api.load()).library});
 
 for(const [name,event]of Object.entries({onUpdateStatus:'update-status',onDownloadProgress:'download-progress',onExportProgress:'export-progress'}))api[name]=subscribe(event);
 window.musical=api;
-class NativeAudio extends EventTarget{
+// Chromium runs our code in a frozen page but silently skips EventTarget listeners there, so a
+// song change in the background would never reach the queue. Plain calls are not skipped.
+class Emitter{
+ constructor(){this.handlers=new Map();}
+ addEventListener(type,fn,options){const list=this.handlers.get(type)||[];if(!list.some(h=>h.fn===fn))this.handlers.set(type,[...list,{fn,once:!!options?.once}]);}
+ removeEventListener(type,fn){this.handlers.set(type,(this.handlers.get(type)||[]).filter(h=>h.fn!==fn));}
+ dispatchEvent(event){for(const {fn,once}of this.handlers.get(event.type)||[]){if(once)this.removeEventListener(event.type,fn);try{fn.call(this,event);}catch(error){console.error(error);}}return true;}
+}
+class NativeAudio extends Emitter{
  constructor(){super();this.sourceEpoch=0;this.state={paused:true,currentTime:0,duration:NaN,volume:1,error:null,src:''};subscribe('audio')(event=>{
   if(event.epoch!==undefined&&event.epoch!==this.sourceEpoch)return;
   const transition=event.type==='queue-transition';
@@ -48,10 +58,12 @@ class NativeAudio extends EventTarget{
  get volume(){return this.state.volume;}set volume(value){this.state.volume=value;void call('audio-volume',value);}
  get src(){return this.state.src;}set src(value){this.sourceEpoch++;this.queuePlanKey=null;this.state.src=value;this.state.currentTime=0;this.state.duration=NaN;this.state.error=null;this.sourceJob=call('audio-source',value,this.sourceEpoch);}
  setQueuePlan(plan){const value={...plan,src:this.src,epoch:this.sourceEpoch},key=JSON.stringify(value);if(key===this.queuePlanKey)return;this.queuePlanKey=key;void call('audio-queue',value).catch(()=>{if(this.queuePlanKey===key)this.queuePlanKey=null;});}
+ // Keeps Android from idling the app while one song hands over to the next.
+ setHold(value){if(value===!!this.held)return;this.held=value;void call('audio-hold',value).catch(()=>{});}
  get muted(){return !!this.state.muted;}set muted(value){this.state.muted=value;void call('audio-volume',value?0:this.volume);}
  setSinkId(id){return call('audio-output',id);}
  async play(){await this.sourceJob;await call('audio-play');}pause(){void call('audio-pause');}
  removeAttribute(name){if(name==='src'){this.sourceEpoch++;this.queuePlanKey=null;this.state.src='';this.state.currentTime=0;this.state.duration=NaN;this.state.paused=true;this.sourceJob=call('audio-clear',this.sourceEpoch);}}load(){}
 }
 window.musicalAudio=new NativeAudio();
-subscribe('transport')(action=>{const app=window.timbre;if(!app)return;if(action==='next')void app.next();else if(action==='previous')void app.prev();else void app.toggle();});
+subscribe('transport')(action=>{const app=window.timbre;if(!app)return;if(action==='next')void app.next();else if(action==='previous')void app.prev();else if(action==='pause')app.pause();else void app.toggle();});

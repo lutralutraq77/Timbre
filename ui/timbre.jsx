@@ -17,7 +17,7 @@ class Timbre extends Reference{
   this.state={...this.state,pls:[{id:'favourites',name:'Favourites',virtual:true,ids:[]}],fav:{},library:[],online:[],q:'',volume:70,connections:{},jobs:{},tree:[],devices:[],suggestions:[],history:[],selected:-1,cacheMb:512,cache:{bytes:0,tracks:0},positions:{},playCounts:{},discordHideBooks:true,view:'music',musicTab:'Home',homeFeed:[],homeMood:'All',homeLoading:false,homeError:'',dialog:null,artistMetadata:{},pages:{},onlineArtists:[],onlineAlbums:[],navModel:'Sidebar',folders:[],missing:[],task:null,source:''};
   this.songHold=createSongPress((event,track)=>this.openTrackMenu(event,track));
   this.downloading=new Set();this.searchCache=new Map();this.resultCache=new Map();this.artistAttempts=new Map();this.artistMetadataJobs=new Set();this.artistRefs=new Map();this.albumRefs=new Map();this.phone=api.platform==='android';this.albumAttempts=new Set();this.queryVersion=0;this.ready=false;this.audio=audio;
-  this.player=new window.MusicalPlayer({audio,resolve:(track,refresh)=>api.stream(track,refresh),related:track=>api.related(track),warm:track=>api.warm(track),changed:()=>this.playerChanged(),report:msg=>msg&&this.say(msg)});
+  this.player=new window.MusicalPlayer({audio,resolve:(track,refresh)=>api.stream(track,refresh),related:track=>api.related(track),warm:track=>api.warm(track),changed:()=>this.playerChanged(),report:msg=>msg&&this.say(msg),delay:api.recoveryDelay});
   this.searchKey=this.searchKey.bind(this);window.timbre=this;
  }
  componentWillUnmount(){this.songHold.cancel();for(const [name,handler] of Object.entries(this.pressListeners||{}))document.removeEventListener(name,handler,true);clearInterval(this.tick);}
@@ -101,7 +101,7 @@ class Timbre extends Reference{
   void api.presence({track:t,playing:!audio.paused&&!this.player.buffering,elapsed,duration:this.player.duration,hideBooks:this.state.discordHideBooks}).catch(()=>{});
   if(!audio.paused&&t?.duration-elapsed<45&&Date.now()-(this.lastWarm||0)>10000){this.lastWarm=Date.now();this.player.warmTarget=null;void this.player.warmNext();}
  }
- pause(){this.player.intent=false;audio.pause();this.playerChanged();}
+ pause(){this.player.intent=false;audio.pause();this.player.changed();}
  async play(id){const D=this.D;const t=D.all.get(id)||this.known?.get(id);if(!t)return;let list;if(t.bi!=null)list=D.books[t.bi].chapters;else if(this.state.view==='playlist')list=(this.state.pls.find(p=>p.id===this.state.plId)?.ids||[]).map(id=>D.all.get(id)||this.known?.get(id)).filter(Boolean);else list=D.albums[t.ai]?.tracks||[t];if(!list.some(x=>x.id===id))list=[t];this.known?.set(t.id,t);this.lastCounted=null;await this.player.playQueue(list,list.findIndex(x=>x.id===id));}
  async toggle(){if(!this.player.current){const t=this.D.tracks[0]||this.D.bookTracks[0];if(t)return this.play(t.id);return;}if(!audio.getAttribute('src')&&!this.player.loading)return this.player.playAt(this.player.index);await this.player.toggle();}
  cycleRepeat(){this.setState(s=>({repeat:['off','all','one'][(['off','all','one'].indexOf(s.repeat)+1)%3]}));}
