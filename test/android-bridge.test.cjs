@@ -120,3 +120,11 @@ test('player events do not depend on EventTarget, which a frozen background page
  try{for(let i=0;i<2;i++)window.timbreNativeEvent('audio',{type:'ended',state:{paused:true}});}finally{console.error=errors;}
  assert.deepEqual(seen,['once','always','always']);
 });
+test('Android pages and typed search replace a refused client version together',async()=>{
+ const {window,calls,reply}=bridge();const settle=()=>new Promise(r=>setImmediate(r));
+ const first=window.musical.prepareSearch();reply(calls[0],{status:200,body:'"INNERTUBE_CLIENT_VERSION":"old"'});await first;
+ const page=window.musical.albumPage('MPREb_first01').catch(error=>error);await settle();
+ assert.match(calls.at(-1).args[1].body,/"old"/);reply(calls.at(-1),{status:400,body:''});await settle();
+ reply(calls.at(-1),{status:200,body:'"INNERTUBE_CLIENT_VERSION":"new"'});await settle();
+ assert.match(calls.at(-1).args[1].body,/"new"/);reply(calls.at(-1),{status:200,body:'{}'});await page;
+});

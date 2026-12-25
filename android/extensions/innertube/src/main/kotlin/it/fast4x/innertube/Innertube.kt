@@ -30,6 +30,7 @@ import it.fast4x.innertube.models.Runs
 import it.fast4x.innertube.models.Thumbnail
 import it.fast4x.innertube.utils.InnertubeLogger
 import it.fast4x.innertube.utils.ProxyPreferences
+import it.fast4x.innertube.utils.dropDeadConnections
 import it.fast4x.innertube.utils.YoutubePreferences
 import it.fast4x.innertube.utils.getProxy
 import it.fast4x.innertube.utils.parseCookieString
@@ -78,8 +79,7 @@ object Innertube {
                 protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
                 // Retry on connection failure (like Metrolist)
                 retryOnConnectionFailure(true)
-                // Connection pool for better performance (like Metrolist)
-                connectionPool(okhttp3.ConnectionPool(10, 5, java.util.concurrent.TimeUnit.MINUTES))
+                dropDeadConnections()
                 // HTTP cache to reduce redundant network calls (like Metrolist)
                 cache(okhttp3.Cache(File(System.getProperty("java.io.tmpdir"), "n_zik_http_cache"), 50L * 1024L * 1024L))
                 // OkHttp-level timeouts (like Metrolist)

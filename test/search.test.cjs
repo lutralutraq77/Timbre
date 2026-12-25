@@ -175,3 +175,47 @@ test("an artist's best-match card names its songs and yields real artists and al
   assert.deepEqual(search.collections('the band'), { artists: [{ id: ARTIST, name: 'The Band', artwork: 'https://lh3.googleusercontent.com/band' }], albums: [{ id: 'MPREb_first01', title: 'First', artist: 'The Band', artistId: ARTIST, year: '1999', artwork: 'https://lh3.googleusercontent.com/cover' }] });
   assert.equal(calls, 1); assert.deepEqual(search.collections('unknown'), { artists: [], albums: [] });
 });
+test('search still works when the start page has no client version', async () => {
+  let pages = 0, version;
+  const search = new MusicSearch(async (_url, options) => {
+    if (!options.body) { pages++; return new Response('<title>Before you continue</title>'); }
+    version = JSON.parse(options.body).context.client.clientVersion; return Response.json(response);
+  });
+  assert.equal((await search.request('search', 'song')).length, 1);
+  const [, year, month, day] = /^1\.(\d{4})(\d{2})(\d{2})\.\d{2}\.\d{2}$/.exec(version), age = Date.now() - Date.parse(`${year}-${month}-${day}`);
+  assert.ok(age > 0 && age < 9 * 24 * 60 * 60 * 1000);
+  await search.request('search', 'another song'); assert.equal(pages, 1);
+  search.fallbackUntil = 0; await search.request('search', 'third song'); assert.equal(pages, 2);
+});
+test('a search that loses its connection is tried once more, then explains itself', async () => {
+  let calls = 0; const flaky = fixture(async () => { if (++calls === 1) throw new TypeError('fetch failed'); return Response.json(response); });
+  assert.equal((await flaky.request('search', 'song')).length, 1); assert.equal(calls, 2);
+  calls = 0; const offline = fixture(async () => { calls++; throw new TypeError('fetch failed'); });
+  await assert.rejects(offline.request('search', 'song'), /Check your connection/); assert.equal(calls, 2);
+});
+test('a search cancelled by typing is not sent again', async () => {
+  let calls = 0; const search = fixture((_url, options) => { calls++; return new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason))); });
+  const job = search.request('search', 'song'), rejection = assert.rejects(job, /abort/i);
+  await new Promise(resolve => setImmediate(resolve)); search.cancel(); await rejection; assert.equal(calls, 1);
+});
+test('a client version that is no longer accepted is replaced within the same search', async () => {
+  const versions = [], search = new MusicSearch(async (_url, options) => {
+    if (!options.body) return new Response('"INNERTUBE_CLIENT_VERSION":"new"');
+    versions.push(JSON.parse(options.body).context.client.clientVersion); return versions.at(-1) === 'new' ? Response.json(response) : new Response('', { status: 400 });
+  });
+  search.context = { client: { clientName: 'WEB_REMIX', clientVersion: 'old' } };
+  assert.equal((await search.request('search', 'song')).length, 1); assert.deepEqual(versions, ['old', 'new']);
+  const refused = fixture(async () => new Response('', { status: 400 })); refused.client = async () => ({ client: {} });
+  await assert.rejects(refused.request('search', 'song'), /temporarily unavailable/);
+});
+test('an answer cut off halfway is fetched again, and an unreadable one is explained', async () => {
+  let calls = 0; const cut = fixture(async () => ++calls === 1 ? new Response(new ReadableStream({ start: c => c.error(new TypeError('terminated')) })) : Response.json(response));
+  assert.equal((await cut.request('search', 'song')).length, 1); assert.equal(calls, 2);
+  await assert.rejects(fixture(async () => new Response('<html>')).request('search', 'song'), /temporarily unavailable/);
+});
+test('an unreachable service is reported within fifteen seconds', async t => {
+  const limits = []; let now = 0; t.mock.method(Date, 'now', () => now);
+  t.mock.method(AbortSignal, 'timeout', ms => { limits.push(ms); return new AbortController().signal; });
+  const search = fixture(async () => { now += limits.at(-1); throw new DOMException('', 'TimeoutError'); });
+  await assert.rejects(search.request('search', 'song'), /Check your connection/); assert.deepEqual(limits, [8000, 7000]);
+});

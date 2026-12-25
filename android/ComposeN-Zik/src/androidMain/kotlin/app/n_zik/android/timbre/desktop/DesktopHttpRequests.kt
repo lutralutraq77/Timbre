@@ -1,5 +1,13 @@
 package app.n_zik.android.timbre.desktop
 
+import it.fast4x.innertube.utils.dropDeadConnections
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+/** Used for search and Last.fm, and with a longer [pingSeconds] for downloads. */
+internal fun desktopHttpClient(pingSeconds: Long = 5): OkHttpClient = OkHttpClient.Builder().dropDeadConnections(pingSeconds)
+    .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
+
 /** Only bridge HTTP requests are cancelled; playback and downloads use separate calls. */
 internal class DesktopHttpRequests {
     private val active = mutableMapOf<String, () -> Unit>()

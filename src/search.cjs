@@ -107,8 +107,13 @@ function parseSuggestions(data) {
     (item.navigationEndpoint?.searchEndpoint?.query || (item.suggestion?.runs || []).map(run => run.text || '').join('')).slice(0, 300)).filter(Boolean);
   return { terms: [...new Set(terms)].slice(0, 7), songs: parseSongs(data).slice(0, 3) };
 }
+// Google also accepts versions well over a year old, so a recent date is enough when its page gives none.
+function fallbackContext() {
+  const day = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10).replaceAll('-', '');
+  return { client: { clientName: 'WEB_REMIX', clientVersion: `1.${day}.01.00`, hl: 'en', gl: 'GB' } };
+}
 class MusicSearch {
-  constructor(fetch) { this.fetch = fetch; this.context = null; this.contextJob = null; this.cache = new Map(); this.active = new Map();this.artistJobs=new Map(); this.found=new Map(); }
+  constructor(fetch) { this.fetch = fetch; this.context = null; this.contextJob = null; this.fallbackUntil = 0; this.cache = new Map(); this.active = new Map();this.artistJobs=new Map(); this.found=new Map(); }
   async client() {
     if (this.context) return this.context;
     if (!this.contextJob) this.contextJob = (async () => {
@@ -122,12 +127,42 @@ class MusicSearch {
     })().finally(() => { this.contextJob = null; });
     return this.contextJob;
   }
+  // The start page can be a consent or "unusual traffic" notice without a client version. Requests
+  // still work then, so one missing version must not stop every search.
+  async session() {
+    if (!this.context && this.fallbackUntil > Date.now()) return fallbackContext();
+    try { return await this.client(); }
+    catch { this.fallbackUntil = Date.now() + 10 * 60 * 1000; return fallbackContext(); }
+  }
+  forgetSession() { this.context = null; this.fallbackUntil = 0; }
+  // Tries once more after a lost connection or a client version that is no longer accepted.
+  // The second try gets the time that is left, so an unreachable service is reported within seconds.
+  async send(endpoint, body, timeout, signal) {
+    const deadline = Date.now() + timeout + 7000;
+    for (let retry = false; ; retry = true) {
+      const context = await this.session(); signal?.throwIfAborted();
+      const limit = AbortSignal.timeout(Math.max(1, Math.min(timeout, deadline - Date.now())));
+      let response, text;
+      try {
+        response = await this.fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA, Origin: 'https://music.youtube.com' },
+          body: JSON.stringify({ context, ...body }), signal: signal ? AbortSignal.any([signal, limit]) : limit
+        });
+        text = await response.text();
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        if (retry) throw new Error('YouTube Music could not be reached. Check your connection and try again.');
+        continue;
+      }
+      if (response.status === 400) { this.forgetSession(); if (!retry) continue; }
+      if (!response.ok) return null;
+      try { return JSON.parse(text); } catch { return null; }
+    }
+  }
   async post(endpoint, body) {
-    const context = await this.client();
-    const response = await this.fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
-      body: JSON.stringify({ context, ...body }), signal: AbortSignal.timeout(10000) });
-    if (!response.ok) { if (response.status === 400) this.context = null; throw new Error('YouTube Music artist details are unavailable.'); }
-    return response.json();
+    const data = await this.send(endpoint, body, 10000);
+    if (!data) throw new Error('YouTube Music artist details are unavailable.');
+    return data;
   }
   // Shares one request between callers and keeps the answer for half an hour. Failures are not kept.
   async page(key, load) {
@@ -209,17 +244,11 @@ class MusicSearch {
     const controller = new AbortController();
     const operation = { key, controller };
     operation.job = (async () => {
-      const context = await this.client(); controller.signal.throwIfAborted();
       // Include music videos/covers as well as released songs in a single ranked search.
       const body = kind === 'suggest' ? { input: query } : kind === 'artists' ? { query, params: ARTISTS_ONLY } : { query };
       const endpoint = kind === 'suggest' ? 'music/get_search_suggestions' : 'search';
-      const response = await this.fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA, Origin: 'https://music.youtube.com' },
-        body: JSON.stringify({ context, ...body }), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)])
-      });
-      if (!response.ok) { if (response.status === 400) this.context = null; throw new Error('Music search is temporarily unavailable. Please retry.'); }
-      const data = await response.json(); controller.signal.throwIfAborted();
-      if (data.error) throw new Error('Music search is temporarily unavailable. Please retry.');
+      const data = await this.send(endpoint, body, 8000, controller.signal); controller.signal.throwIfAborted();
+      if (!data || data.error) throw new Error('Music search is temporarily unavailable. Please retry.');
       const value = kind === 'suggest' ? parseSuggestions(data) : kind === 'artists' ? parseArtists(data) : parseSongs(data);
       if (kind === 'search') this.found.set(query.toLocaleLowerCase('en'), parseCollections(data));
       while (this.found.size > 40) this.found.delete(this.found.keys().next().value);
