@@ -1,0 +1,15 @@
+name: test-quality
+# Checks that a pull request does not weaken the tests.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+jobs:
+  test-guard:
+    # A person adds the "tests-approved" label when a flagged test change is genuinely right
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'tests-approved')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: bash scripts/test-guard.sh "origin/${{ github.base_ref }}"
