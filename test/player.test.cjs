@@ -491,7 +491,10 @@ test('a song that fails again before it has loaded still goes on where it stoppe
  audio.play=async()=>{audio.paused=false;};
  for(const tries of [1,2]){await fail(audio);assert.equal(player.recoveryAttempts,tries);assert.equal(audio.currentTime,0);}
  audio.dispatchEvent(new Event('loadedmetadata'));assert.equal(audio.currentTime,42);
- audio.currentTime=60;await fail(audio);audio.dispatchEvent(new Event('loadedmetadata'));assert.equal(audio.currentTime,60);
+ // Back to the beginning, and it fails once more.
+ audio.currentTime=0;await fail(audio);audio.dispatchEvent(new Event('loadedmetadata'));assert.equal(audio.currentTime,0);
+ // Moved while it was not loading.
+ await player.playAt(0);audio.currentTime=42;await fail(audio);audio.currentTime=100;await fail(audio);audio.dispatchEvent(new Event('loadedmetadata'));assert.equal(audio.currentTime,100);
  // The next song starts at its own beginning, also if this one had not loaded yet.
  await player.playAt(0);audio.currentTime=42;await fail(audio);adopt(audio,'b',1);audio.currentTime=0;await fail(audio);
  assert.equal(player.current.id,'b');audio.dispatchEvent(new Event('loadedmetadata'));assert.equal(audio.currentTime,0);

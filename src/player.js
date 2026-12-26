@@ -188,9 +188,10 @@
     async recover(position = null) {
       if (this.loading || !this.intent || this.current?.kind !== 'youtube' || this.recoveryAttempts >= 3) return;
       const version = this.loadVersion;
-      // When the last try failed before the song had loaded, the player is at the start, not where the song stopped.
-      if (this.unrestored?.version === version) position = position ?? this.unrestored.position;
-      position = position ?? (Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0);
+      // When the last try failed before the song had loaded, the player is at the start, not where the song
+      // stopped. Unless the listener has moved it since.
+      const stopped = this.unrestored?.version === version ? this.unrestored.position : 0;
+      position = position ?? ((Number.isFinite(this.audio.currentTime) && this.audio.currentTime) || stopped);
       this.recoveryAttempts++; this.loading = true; this.syncHold(); this.audio.pause(); this.changed();
       this.report('Refreshing the audio stream…');
       // The wait itself fails when the connection stays away. Then a song that is already here can play instead.
