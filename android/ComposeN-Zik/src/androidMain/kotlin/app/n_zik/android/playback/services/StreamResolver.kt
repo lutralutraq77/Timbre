@@ -120,7 +120,7 @@ suspend fun prewarmPoToken() {
  * Next resolve will skip that client for this videoId for CLIENT_FAILURE_TTL_MS.
  */
 fun markClientFailed(clientName: String, videoId: String) {
-    clientFailedIds.getOrPut(clientName) { mutableMapOf() }[videoId] = System.currentTimeMillis()
+    clientFailedIds.getOrPut(clientName) { ConcurrentHashMap() }[videoId] = System.currentTimeMillis()
     Timber.tag(TAG).d("Marked $clientName failed for $videoId")
 }
 
@@ -176,6 +176,21 @@ fun getFailedClientNames(videoId: String): Set<String> {
                 add(clientName)
             }
         }
+    }
+}
+
+/**
+ * Runs [resolve] without the clients that recently failed for [videoId]. When the others cannot play the
+ * song, those are asked again: the address that failed may only have been out of date.
+ */
+internal suspend fun <T> withoutFailedClients(videoId: String, resolve: suspend (Set<String>) -> T): T {
+    val failed = getFailedClientNames(videoId)
+    return try {
+        resolve(failed)
+    } catch (e: StreamResolveException) {
+        if (failed.isEmpty() || !answeredByYouTube(e)) throw e
+        clientFailedIds.values.forEach { it.remove(videoId) }
+        resolve(emptySet())
     }
 }
 
@@ -624,6 +639,11 @@ internal fun refusedByYouTube(error: Throwable): Boolean = causes(error).any {
     it is StreamResolveException &&
         (it.reason == StreamResolveException.Reason.UNAVAILABLE || it.reason == StreamResolveException.Reason.AGE_RESTRICTED) &&
         it.diagnostics?.attempts.orEmpty().none { attempt -> attempt.outcome.startsWith("request:") }
+}
+
+/** YouTube was reached, but gave no address for the song. */
+internal fun answeredByYouTube(error: Throwable): Boolean = causes(error).any {
+    it is StreamResolveException && it.reason != StreamResolveException.Reason.NETWORK
 }
 
 /**
@@ -1181,6 +1201,21 @@ private fun DataSpec.processForDownload(
 internal suspend fun resolveDesktopStream(videoId: String): CachedStreamUrl {
     require(videoId.matches(Regex("[\\w-]{11}")))
     return streamUrlCache[videoId] ?: withinTime { resolveStreamUriInternal(videoId, AudioQualityFormat.High, false, false) }
+}
+
+/** With one of these answers an address will not work again, for instance after a change of network. */
+internal val REFUSED_ADDRESS = setOf(403, 410)
+
+/**
+ * The server refuses [url] for a song. As on the desktop, the next address then comes from another of
+ * YouTube's apps, because the same one would most likely hand out an address that is refused again.
+ * Not when the player has [begun] to read the song, because another app's address can lead to a different file.
+ */
+internal fun desktopStreamRefused(videoId: String, url: String, begun: Boolean = false) {
+    // It may have been replaced in the meantime.
+    val stream = streamUrlCache[videoId]?.takeIf { it.url == url } ?: return
+    if (!begun) markClientFailed(stream.clientName, videoId)
+    streamUrlCache.invalidate(videoId)
 }
 
 private const val DESKTOP_RESOLVE_MILLIS = 60_000L

@@ -86,21 +86,21 @@ object InnerTubeXPlayer {
                     allowSabr = false,
                     allowBoundedRange = allowBoundedRange,
                 )
-            val excludedClients = getFailedClientNames(videoId).also {
-                if (it.isNotEmpty()) {
-                    Timber.tag(TAG).d("playerResponseForPlayback: excluding failed clients for $videoId: $it")
-                }
-            }
-            Timber.tag(TAG).d("playerResponseForPlayback: calling InnerTubeX extractor for $videoId")
             val stream =
                 requireNotNull(
-                    bundle().extractor.extract(
-                        videoId = videoId,
-                        hints = hints,
-                        excludedClients = excludedClients,
-                        audioQuality = audioQuality,
-                        clientPlaybackNonce = generateClientPlaybackNonce(),
-                    ),
+                    withoutFailedClients(videoId) { excludedClients ->
+                        if (excludedClients.isNotEmpty()) {
+                            Timber.tag(TAG).d("playerResponseForPlayback: excluding failed clients for $videoId: $excludedClients")
+                        }
+                        Timber.tag(TAG).d("playerResponseForPlayback: calling InnerTubeX extractor for $videoId")
+                        bundle().extractor.extract(
+                            videoId = videoId,
+                            hints = hints,
+                            excludedClients = excludedClients,
+                            audioQuality = audioQuality,
+                            clientPlaybackNonce = generateClientPlaybackNonce(),
+                        )
+                    },
                 ) { "InnerTubeX returned no playable stream" }
             check(stream.sabrBootstrap == null) { "SABR is not supported by this playback engine" }
             Timber.tag(TAG).d("playerResponseForPlayback: success for $videoId (client=${stream.clientName})")

@@ -434,6 +434,13 @@ test('failed recommendations are asked for again while the song plays, and compl
  calls=0;const last=setup({warm:async()=>true,related:async()=>{calls++;throw Error('Offline');}});
  await last.player.playQueue(['a','b'].map(track));for(let i=0;i<60;i++)await tick();assert.equal(calls,6);
 });
+test('a next song that YouTube refuses is asked for once',async()=>{
+ const waits=[],warmed=[];const {player,audio}=setup({delay:async ms=>{waits.push(ms);},warm:async song=>{warmed.push(song.id);return null;}});
+ await player.playQueue(['a','b'].map(track));for(let i=0;i<20;i++)await tick();
+ assert.equal(await player.lookAhead(),true);assert.deepEqual(warmed,['b']);assert.deepEqual(waits,[]);
+ // It is not here either, so losing the current song still allows that one its full time.
+ audio.dispatchEvent(new Event('playing'));assert.equal(player.nextIsHere(),false);
+});
 test('looking ahead neither waits for recommendations nor forgets that the next song is here',async t=>{
  let now=0,answer=async()=>true;t.mock.method(Date,'now',()=>now);const warmed=[],never=()=>new Promise(()=>{});
  const {player,audio}=setup({warm:song=>{warmed.push(song.id);return answer();},related:never});

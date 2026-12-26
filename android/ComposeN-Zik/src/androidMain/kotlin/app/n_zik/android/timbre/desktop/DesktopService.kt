@@ -9,11 +9,11 @@ import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.webkit.WebViewAssetLoader
 import app.n_zik.android.R
 import app.n_zik.android.download.utils.MyDownloadHelper
 import app.n_zik.android.playback.services.createDataSourceFactory
+import app.n_zik.android.playback.services.desktopStreamRefused
 import app.n_zik.android.playback.services.streamUrlCache
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -27,6 +27,7 @@ class DesktopService : Service() {
     var activity: DesktopActivity? = null
     lateinit var web: DesktopWebView
     private lateinit var player: ExoPlayer
+    lateinit var songs: DesktopSongSource.Factory
     lateinit var storage: DesktopStorage
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tracks = ConcurrentHashMap<String, JSONObject>()
@@ -69,7 +70,8 @@ class DesktopService : Service() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean = true
         }
         web.addJavascriptInterface(Bridge(), "TimbreAndroid")
-        player = DesktopPlayer.create(this, DefaultMediaSourceFactory(DesktopSongSource.Factory(DefaultDataSource.Factory(this, MyDownloadHelper.createDataSourceFactory()), storage::cachedAudio)))
+        songs = DesktopSongSource.Factory(DefaultDataSource.Factory(this, MyDownloadHelper.createDataSourceFactory()), storage::cachedAudio)
+        player = DesktopPlayer.create(this, songs)
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
         mediaSession = android.media.session.MediaSession(this, "Timbre")
         mediaSession.setCallback(object : android.media.session.MediaSession.Callback() {
@@ -124,7 +126,9 @@ class DesktopService : Service() {
     }
     private fun failed(error: PlaybackException) {
         if (player.playWhenReady) handover.songStopped()
-        playbackError = DesktopPlayer.failure(error, storage.cachedAudio(player.currentMediaItem?.mediaId.orEmpty()) != null)
+        val id = player.currentMediaItem?.mediaId.orEmpty()
+        DesktopPlayer.refusedAddress(error)?.let { desktopStreamRefused(id, it) }
+        playbackError = DesktopPlayer.failure(error, storage.cachedAudio(id) != null)
         audio("error")
     }
     inner class Bridge {
@@ -265,7 +269,7 @@ class DesktopService : Service() {
         "cache-status" -> withContext(Dispatchers.IO) { storage.cacheStatus() }
         "cache-limit" -> withContext(Dispatchers.IO) { storage.cacheLimit(args.getInt(0)) }
         "cache-clear" -> withContext(Dispatchers.IO) { storage.clearCache() }
-        "cache-track", "warm" -> { val track=args.getJSONObject(0); track.optString("kind")!="youtube"||storage.warm(track) }
+        "cache-track", "warm" -> { val track=args.getJSONObject(0); if(track.optString("kind")!="youtube")true else storage.warm(track) }
         "connections-state" -> storage.connections.state()
         "lastfm-connect" -> storage.connections.connect(args.getString(0),args.getString(1))
         "lastfm-finish" -> storage.connections.finish()

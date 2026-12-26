@@ -9,7 +9,9 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import app.n_zik.android.timbre.desktop.DesktopSongSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -69,6 +71,23 @@ class DesktopSongSourceTest {
         broken = false
         song.open(song())
         assertEquals("file:///cache/abcdefghijk.audio", opened.last().uri.toString())
+    }
+
+    @Test
+    fun aSongHasBegunOnceItsStreamOpened() {
+        broken = true
+        assertThrows(IOException::class.java) { factory.createDataSource().open(song()) }
+        assertFalse("Nothing was read", factory.hasBegun("abcdefghijk"))
+        broken = false
+        factory.createDataSource().open(song())
+        assertTrue(factory.hasBegun("abcdefghijk"))
+        broken = true
+        assertThrows(IOException::class.java) { factory.createDataSource().open(song()) }
+        assertFalse("It is read from the start the next time", factory.hasBegun("abcdefghijk"))
+        broken = false
+        cached = File("/cache/abcdefghijk.audio")
+        factory.createDataSource().open(song())
+        assertFalse("A copy needs no address", factory.hasBegun("abcdefghijk"))
     }
 
     @Test

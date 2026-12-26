@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Plays an online song from the copy fetched ahead of time, if it has arrived by the time the
@@ -16,21 +17,25 @@ import java.io.File
  * song. Until then nothing has been read, so a stream that does not open still gives way to a copy.
  */
 @UnstableApi
-class DesktopSongSource(private val upstream: DataSource, private val cached: (String) -> File?) : DataSource by upstream {
+class DesktopSongSource(private val upstream: DataSource, private val begun: MutableSet<String>, private val cached: (String) -> File?) : DataSource by upstream {
     private var decided = false
     private var copy: Uri? = null
 
     override fun open(dataSpec: DataSpec): Long {
         val id = dataSpec.uri.takeIf { it.host == "www.youtube.com" }?.getQueryParameter("v")
             ?: return upstream.open(dataSpec)
-        if (!decided) copy = cached(id)?.let(Uri::fromFile)
-        return upstream.open(copy?.let(dataSpec::withUri) ?: dataSpec).also { decided = true }
+        if (!decided) { copy = cached(id)?.let(Uri::fromFile); begun -= id }
+        return upstream.open(copy?.let(dataSpec::withUri) ?: dataSpec).also { decided = true; if (copy == null) begun += id }
     }
 
     // Kotlin's "by" leaves out Java default methods.
     override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
 
     class Factory(private val upstream: DataSource.Factory, private val cached: (String) -> File?) : DataSource.Factory {
-        override fun createDataSource() = DesktopSongSource(upstream.createDataSource(), cached)
+        private val begun = ConcurrentHashMap.newKeySet<String>()
+
+        /** Whether the player has read some of the stream of this song, which can be the next one too. */
+        fun hasBegun(id: String) = id in begun
+        override fun createDataSource() = DesktopSongSource(upstream.createDataSource(), begun, cached)
     }
 }

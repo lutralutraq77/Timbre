@@ -266,7 +266,7 @@
     }
     // Checks that the next song is here, and looks for new ones. False when either failed.
     async lookAhead() {
-      if (this.warmTarget) this.warmTarget.expires = 0;
+      if (this.warmTarget && !this.warmTarget.refused) this.warmTarget.expires = 0;
       const filled = this.fill(true);
       if (this.following() < 0) await filled;
       const here = await this.warmNext();
@@ -300,9 +300,10 @@
       const target = { track, expires: Date.now() + 5 * 60 * 1000, fetched: !!known?.fetched };
       this.warmTarget = target;
       this.warmTask = Promise.resolve().then(() => this.warm(track)).catch(() => false).then(ok => {
-        target.fetched = ok;
-        if (!ok && this.warmTarget === target) { this.warmTarget = null; void this.retryAhead(); }
-        return ok;
+        // Null means that YouTube refuses the song. It would give the same answer in a minute.
+        target.fetched = !!ok; target.refused = ok === null;
+        if (!ok && !target.refused && this.warmTarget === target) { this.warmTarget = null; void this.retryAhead(); }
+        return !!ok || target.refused;
       });
       return this.warmTask;
     }

@@ -2,9 +2,13 @@ package app.n_zik.android.timbre
 
 import android.app.Application
 import androidx.media3.common.PlaybackException
+import app.n_zik.android.playback.services.clearAllFailures
+import app.n_zik.android.playback.services.getFailedClientNames
+import app.n_zik.android.playback.services.markClientFailed
 import app.n_zik.android.playback.services.refusedByYouTube
 import app.n_zik.android.playback.services.resolveWithRetry
 import app.n_zik.android.playback.services.withinTime
+import app.n_zik.android.playback.services.withoutFailedClients
 import com.metrolist.innertubex.extraction.StreamAttemptDiagnostic
 import com.metrolist.innertubex.extraction.StreamDiagnostics
 import com.metrolist.innertubex.extraction.StreamResolveException
@@ -77,6 +81,30 @@ class StreamRetryTest {
         assertThrows(IOException::class.java) { firstTryFails(interrupted) }
         assertEquals(1, tries)
         assertEquals(emptyList<Exception>(), resets)
+    }
+
+    @Test
+    fun anAppWhoseAddressWasRefusedGetsAnotherChanceIfTheOthersCannotPlayTheSong() = runTest {
+        val leftOut = mutableListOf<Set<String>>()
+        suspend fun othersAnswer(reason: Reason) = runCatching {
+            withoutFailedClients("abcdefghijk") { leftOut += it; if (it.isEmpty()) "address" else throw StreamResolveException(reason, "This track is unavailable.") }
+        }
+        clearAllFailures()
+        markClientFailed("VISIONOS", "abcdefghijk")
+        assertTrue("A lost connection says nothing about the others", othersAnswer(Reason.NETWORK).isFailure)
+        assertEquals(listOf(setOf("VISIONOS")), leftOut)
+        leftOut.clear()
+        assertEquals("address", othersAnswer(Reason.UNAVAILABLE).getOrNull())
+        assertEquals(listOf(setOf("VISIONOS"), emptySet()), leftOut)
+        assertEquals(emptySet<String>(), getFailedClientNames("abcdefghijk"))
+    }
+
+    @Test
+    fun aSongThatNoAppMayPlayIsAskedForOnce() = runTest {
+        clearAllFailures()
+        val result = runCatching { withoutFailedClients("abcdefghijk") { tries++; throw refusal(Reason.UNAVAILABLE).cause!! } }
+        assertTrue(refusedByYouTube(result.exceptionOrNull()!!))
+        assertEquals(1, tries)
     }
 
     @Test

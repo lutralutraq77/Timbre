@@ -41,12 +41,18 @@ and the interface each tried again, which added up to eight tries for one song. 
   the player used to wait for the next song first. If that did not load, the ten minutes passed
   without an error.
 - When YouTube refuses a song, autoplay moves on at once (`refusedByYouTube`).
+- When the server refuses a song's address, the next one comes from another of YouTube's apps, as
+  on the desktop (`desktopStreamRefused`). Before, the same app was asked every time. If the others
+  cannot play the song, that app gets another chance (`withoutFailedClients`).
 - A song that receives nothing for 30 seconds counts as failed, or for 60 seconds while YouTube
   is still asked where it is (`DesktopSilence`). Autoplay then moves on if the next song is
   ready, and otherwise tries once more if there is time. A copy of the silent song that has
   arrived in the meantime is played instead.
 - If the next song or new recommendations cannot be fetched, that is tried again while the
   current song plays, five times over more than two minutes.
+- When YouTube has no address for the next song, the player itself no longer asks every five
+  seconds until its turn comes, but every 30 seconds, and only once if YouTube refuses the song
+  (`SongErrors`). An app that sends too many requests is shut out for a while.
 - Without a connection, autoplay goes on with a next song that is saved or already fetched after
   ten seconds. Otherwise it still waits up to ten minutes.
 - While a saved song plays, the player looks for the next one at least 30 seconds ahead. Before,

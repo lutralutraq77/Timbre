@@ -7,8 +7,10 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.media3.common.util.UnstableApi
+import app.n_zik.android.playback.services.REFUSED_ADDRESS
+import app.n_zik.android.playback.services.desktopStreamRefused
+import app.n_zik.android.playback.services.refusedByYouTube
 import app.n_zik.android.playback.services.resolveDesktopStream
-import app.n_zik.android.playback.services.streamUrlCache
 import app.n_zik.android.core.database.Database
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFprobeKit
@@ -47,6 +49,7 @@ class DesktopStorage(private val host: DesktopService) {
     private val exportCancelled=AtomicBoolean(false)
     @Volatile private var exportSession: Long? = null
     private val warming=ConcurrentHashMap<String,Job>()
+    private val refused=ConcurrentHashMap.newKeySet<String>()
     private val prefs=host.getSharedPreferences("desktop",0)
     val connections=DesktopConnections(host)
     private val httpClient=desktopHttpClient()
@@ -186,8 +189,7 @@ class DesktopStorage(private val host: DesktopService) {
                     currentCoroutineContext().ensureActive()
                     val request=Request.Builder().url(entry.url);entry.requestHeaders.forEach { (k,v)->request.header(k,v) };request.header("Range","bytes=$offset-${offset+262143}")
                     audioClient.newCall(request.build()).execute().use { response ->
-                        // An address that no longer works, such as after a change of network, would be refused every time.
-                        if((response.code==403||response.code==410)&&streamUrlCache[id]?.url==entry.url)streamUrlCache.invalidate(id)
+                        if(response.code in REFUSED_ADDRESS)desktopStreamRefused(id,entry.url,host.songs.hasBegun(id))
                         require(response.isSuccessful) { "Audio download failed (${response.code})" }
                         require(offset==0L||response.code==206) { "Server did not resume the download" }
                         total=response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: if(response.code==200)response.body?.contentLength() ?: -1 else -1
@@ -294,12 +296,12 @@ class DesktopStorage(private val host: DesktopService) {
     fun cacheLimit(mb: Int): JSONObject { prefs.edit().putInt("cacheMb",mb.coerceIn(128,4096)).apply();trimCache();return cacheStatus() }
     private fun trimCache() { val entries=cacheDir.listFiles()?.filter{it.extension=="audio"}?.sortedBy{it.lastModified()}.orEmpty();var size=entries.sumOf{it.length()};val limit=prefs.getInt("cacheMb",512)*1048576L;for(file in entries){if(size<=limit)break;size-=file.length();file.delete()} }
     fun clearCache(): JSONObject { warming.values.forEach{it.cancel()};cacheDir.listFiles()?.filter{it.extension=="audio"}?.forEach{it.delete()};return cacheStatus() }
-    /** The song being played and the one after it are fetched side by side, as on the desktop. */
-    suspend fun warm(track: JSONObject): Boolean { val id=track.optString("id");if(!id.matches(Regex("[\\w-]{11}")))return false
+    /** The song being played and the one after it are fetched side by side, as on the desktop. Null when YouTube refuses the song. */
+    suspend fun warm(track: JSONObject): Boolean? { val id=track.optString("id");if(!id.matches(Regex("[\\w-]{11}")))return false
         if(cachedAudio(id)!=null)return true
-        val job=warming[id] ?: run { if(warming.size>=2)return false
-            host.scope.launch(start=CoroutineStart.LAZY){try{fetchAudio(track,File(cacheDir,"$id.audio"),false);withContext(Dispatchers.IO){trimCache()}}catch(_:Exception){}}.also{warming[id]=it;it.invokeOnCompletion{warming.remove(id)}} }
-        job.join();return cachedAudio(id)!=null
+        val job=warming[id] ?: run { if(warming.size>=2)return false;refused.remove(id)
+            host.scope.launch(start=CoroutineStart.LAZY){try{fetchAudio(track,File(cacheDir,"$id.audio"),false);withContext(Dispatchers.IO){trimCache()}}catch(e:Exception){if(refusedByYouTube(e))refused.add(id)}}.also{warming[id]=it;it.invokeOnCompletion{warming.remove(id)}} }
+        job.join();return if(cachedAudio(id)!=null)true else if(id in refused)null else false
     }
     fun cachedAudio(id: String): File? = File(cacheDir,"$id.audio").takeIf { it.isFile }
     fun cancelExport() { exportCancelled.set(true);exportSession?.let { FFmpegKit.cancel(it) } }
