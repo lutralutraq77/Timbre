@@ -76,6 +76,11 @@ class StreamRetryTest {
     }
 
     @Test
+    fun aRefusalCountsWhenThePhoneCannotMakeAToken() {
+        assertTrue(refusedByYouTube(refusal(Reason.UNAVAILABLE, "playability:UNPLAYABLE", "request:PoTokenException")))
+    }
+
+    @Test
     fun aLoadThatThePlayerInterruptedIsLeftAtThat() {
         val interrupted = IOException("Stream resolution interrupted", CancellationException("Interrupted", InterruptedException()))
         assertThrows(IOException::class.java) { firstTryFails(interrupted) }
