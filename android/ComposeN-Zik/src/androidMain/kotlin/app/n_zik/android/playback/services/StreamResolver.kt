@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import org.jetbrains.annotations.NonBlocking
 import java.util.Collections
@@ -70,6 +71,8 @@ import android.database.sqlite.SQLiteConstraintException
 import okhttp3.Request
 import com.metrolist.innertubex.extraction.AudioQuality as InnerTubeXAudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
+import com.metrolist.innertubex.extraction.StreamResolveException
+import com.metrolist.innertubex.models.YouTubeClient
 
 private const val TAG = "StreamResolver"
 
@@ -118,7 +121,7 @@ suspend fun prewarmPoToken() {
  * Next resolve will skip that client for this videoId for CLIENT_FAILURE_TTL_MS.
  */
 fun markClientFailed(clientName: String, videoId: String) {
-    clientFailedIds.getOrPut(clientName) { mutableMapOf() }[videoId] = System.currentTimeMillis()
+    clientFailedIds.getOrPut(clientName) { ConcurrentHashMap() }[videoId] = System.currentTimeMillis()
     Timber.tag(TAG).d("Marked $clientName failed for $videoId")
 }
 
@@ -174,6 +177,21 @@ fun getFailedClientNames(videoId: String): Set<String> {
                 add(clientName)
             }
         }
+    }
+}
+
+/**
+ * Runs [resolve] without the clients that recently failed for [videoId]. When the others cannot play the
+ * song, those are asked again: the address that failed may only have been out of date.
+ */
+internal suspend fun <T> withoutFailedClients(videoId: String, resolve: suspend (Set<String>) -> T): T {
+    val failed = getFailedClientNames(videoId)
+    return try {
+        resolve(failed)
+    } catch (e: StreamResolveException) {
+        if (failed.isEmpty() || !answeredByYouTube(e)) throw e
+        clientFailedIds.values.forEach { it.remove(videoId) }
+        resolve(emptySet())
     }
 }
 
@@ -615,6 +633,43 @@ internal fun isInnerTubeSessionChangeCancellation(e: CancellationException): Boo
     e.message?.contains("InnerTube session changed", ignoreCase = true) == true
 
 /**
+ * YouTube's own answer that a song cannot be played here. Asking again gets the same answer, unless a
+ * request was lost on the way: they ask as different apps, and only some of those may play the song.
+ * With an age limit that is mostly the embedded player. It is asked last, or not at all if its page got lost.
+ */
+internal fun refusedByYouTube(error: Throwable): Boolean = causes(error).any {
+    if (it !is StreamResolveException) return@any false
+    val asked = it.diagnostics?.attempts.orEmpty()
+    val refused = when (it.reason) {
+        StreamResolveException.Reason.UNAVAILABLE -> true
+        StreamResolveException.Reason.AGE_RESTRICTED -> asked.lastOrNull()?.clientName == YouTubeClient.WEB_EMBEDDED_PLAYER.clientName
+        else -> false
+    }
+    refused && asked.none { attempt -> attempt.outcome.startsWith("request:") }
+}
+
+/** YouTube was reached, but gave no address for the song. */
+internal fun answeredByYouTube(error: Throwable): Boolean = causes(error).any {
+    it is StreamResolveException && it.reason != StreamResolveException.Reason.NETWORK
+}
+
+/**
+ * Runs [resolve], and once more after [startOver] if it failed. A second try helps with an expired
+ * address or a connection that went silent. It only costs time when YouTube refuses the song, and
+ * when the player has moved on and interrupted the load, it holds up the song that is wanted now.
+ */
+internal fun <T> resolveWithRetry(startOver: (Exception) -> Unit, resolve: () -> T): T =
+    try {
+        resolve()
+    } catch (e: Exception) {
+        if (refusedByYouTube(e) || causes(e).any { it is InterruptedException }) throw e
+        startOver(e)
+        resolve()
+    }
+
+private fun causes(error: Throwable) = generateSequence(error) { it.cause }.take(10)
+
+/**
  * Try to resolve stream via InnerTubeX (new pipeline).
  * Returns null if InnerTubeX fails, allowing fallback to legacy cipher pipeline.
  *
@@ -986,14 +1041,11 @@ fun MyDownloadHelper.createDataSourceFactory(): DataSource.Factory {
             return@Factory dataSpec.withResolvedStream(cachedStream).buildUpon().setKey(videoId).build()
         }
 
-        try {
-            resolveFresh()
-        } catch (e: Exception) {
+        resolveWithRetry(startOver = { e ->
             Timber.tag("StreamResolver").w(e, "Download resolve failed for $videoId, invalidating URL cache and retrying")
             streamUrlCache.invalidate(videoId)
             try { downloadCache.removeResource(videoId) } catch (_: Exception) {}
-            resolveFresh()
-        }
+        }) { resolveFresh() }
     }
 
     return CacheDataSource.Factory()
@@ -1155,5 +1207,26 @@ private fun DataSpec.processForDownload(
 @UnstableApi
 internal suspend fun resolveDesktopStream(videoId: String): CachedStreamUrl {
     require(videoId.matches(Regex("[\\w-]{11}")))
-    return streamUrlCache[videoId] ?: resolveStreamUriInternal(videoId, AudioQualityFormat.High, false, false)
+    return streamUrlCache[videoId] ?: withinTime { resolveStreamUriInternal(videoId, AudioQualityFormat.High, false, false) }
 }
+
+/** With one of these answers an address will not work again, for instance after a change of network. */
+internal val REFUSED_ADDRESS = setOf(403, 410)
+
+/**
+ * The server refuses [url] for a song. As on the desktop, the next address then comes from another of
+ * YouTube's apps, because the same one would most likely hand out an address that is refused again.
+ * Not when the player has [begun] to read the song, because another app's address can lead to a different file.
+ */
+internal fun desktopStreamRefused(videoId: String, url: String, begun: Boolean = false) {
+    // It may have been replaced in the meantime.
+    val stream = streamUrlCache[videoId]?.takeIf { it.url == url } ?: return
+    if (!begun) markClientFailed(stream.clientName, videoId)
+    streamUrlCache.invalidate(videoId)
+}
+
+private const val DESKTOP_RESOLVE_MILLIS = 60_000L
+
+/** Fetching ahead allows two songs at a time, so one that never gets an answer must give up its place. */
+internal suspend fun <T : Any> withinTime(limit: Long = DESKTOP_RESOLVE_MILLIS, block: suspend () -> T): T =
+    withTimeoutOrNull(limit) { block() } ?: throw IOException("YouTube did not answer in time")

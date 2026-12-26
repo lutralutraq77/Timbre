@@ -27,7 +27,8 @@ api.artistMetadata=track=>discovery.artist(track);
 api.searchCollections=async q=>search.collections(q);api.artistPage=ref=>discovery.artistPage(ref);api.artistSongs=id=>discovery.artistSongs(id);api.albumPage=id=>discovery.albumPage(id);
 api.devices=()=>call('audio-devices');
 // Waits on the Android side, where a hidden page's timers cannot stall it, and for a lost connection to return.
-api.recoveryDelay=ms=>call('recovery-delay',ms);
+// That second wait lasts minutes unless the caller sets its own limit.
+api.recoveryDelay=(ms,patience)=>call('recovery-delay',ms,patience);
 const {relatedSongs}=require('./related.cjs');
 api.related=track=>relatedSongs(track,{client:()=>search.session(),fetch:nativeFetch,search:q=>autoplaySearch.request('search',q),library:async()=>(await api.load()).library});
 

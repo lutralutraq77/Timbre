@@ -33,6 +33,38 @@ song ignored its fetched copy, so every song change depended on the network at t
 With the screen off that could stop autoplay. `DesktopSongSource` now picks the copy when
 the song starts.
 
+A song that does not arrive no longer keeps the lock screen on "buffering" for minutes. The
+player itself only gave up on silent audio after ten minutes. The stream resolver, the player
+and the interface each tried again, which added up to eight tries for one song. Now:
+
+- What is left of a song always plays (`SongLoadControl`). After a gap in its last two seconds,
+  the player used to wait for the next song first. If that did not load, the ten minutes passed
+  without an error.
+- When YouTube refuses a song, autoplay moves on at once (`refusedByYouTube`).
+- When the server refuses a song's address, the next one comes from another of YouTube's apps, as
+  on the desktop (`desktopStreamRefused`). Before, the same app was asked every time. If the others
+  cannot play the song, that app gets another chance (`withoutFailedClients`). A song that the
+  player has begun to read stays with its app, because another one can give a different file.
+- A song that receives nothing for 30 seconds counts as failed, or for 60 seconds while YouTube
+  is still asked where it is (`DesktopSilence`). Autoplay then moves on if the next song is
+  ready, and otherwise tries once more if there is time. A copy of the silent song that has
+  arrived in the meantime is played instead.
+- If the next song or new recommendations cannot be fetched, that is tried again while the
+  current song plays, five times over more than two minutes.
+- The copy of the next song stays when room is made for the current one. The oldest copies are
+  removed first, and that could be the one about to play (`DesktopStorage.warm`).
+- When YouTube has no address for the next song, the player itself no longer asks every five
+  seconds until its turn comes, but every 30 seconds, and only once if YouTube refuses the song
+  (`SongErrors`). An app that sends too many requests is shut out for a while.
+- A song that stopped halfway goes on where it stopped, also when the first new address fails too.
+  Before, the second try started it from the beginning.
+- Without a connection, autoplay goes on with a next song that is saved or already fetched after
+  ten seconds. Otherwise it still waits up to ten minutes.
+- While a saved song plays, the player looks for the next one at least 30 seconds ahead. Before,
+  that could be one second.
+- Next on the lock screen also works while a failed song is being tried again, and Play after a
+  song was given up.
+
 ## 1.0.1
 
 Music keeps going with the app in the background. Android WebView freezes a hidden page
