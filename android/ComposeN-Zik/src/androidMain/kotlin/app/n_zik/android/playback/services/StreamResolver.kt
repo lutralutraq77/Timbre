@@ -72,6 +72,7 @@ import okhttp3.Request
 import com.metrolist.innertubex.extraction.AudioQuality as InnerTubeXAudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.StreamResolveException
+import com.metrolist.innertubex.models.YouTubeClient
 
 private const val TAG = "StreamResolver"
 
@@ -634,11 +635,17 @@ internal fun isInnerTubeSessionChangeCancellation(e: CancellationException): Boo
 /**
  * YouTube's own answer that a song cannot be played here. Asking again gets the same answer, unless a
  * request was lost on the way: they ask as different apps, and only some of those may play the song.
+ * With an age limit that is mostly the embedded player. It is asked last, or not at all if its page got lost.
  */
 internal fun refusedByYouTube(error: Throwable): Boolean = causes(error).any {
-    it is StreamResolveException &&
-        (it.reason == StreamResolveException.Reason.UNAVAILABLE || it.reason == StreamResolveException.Reason.AGE_RESTRICTED) &&
-        it.diagnostics?.attempts.orEmpty().none { attempt -> attempt.outcome.startsWith("request:") }
+    if (it !is StreamResolveException) return@any false
+    val asked = it.diagnostics?.attempts.orEmpty()
+    val refused = when (it.reason) {
+        StreamResolveException.Reason.UNAVAILABLE -> true
+        StreamResolveException.Reason.AGE_RESTRICTED -> asked.lastOrNull()?.clientName == YouTubeClient.WEB_EMBEDDED_PLAYER.clientName
+        else -> false
+    }
+    refused && asked.none { attempt -> attempt.outcome.startsWith("request:") }
 }
 
 /** YouTube was reached, but gave no address for the song. */

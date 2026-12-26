@@ -402,6 +402,10 @@ test('a song that YouTube refuses is not asked for again',async()=>{
  assert.deepEqual(calls,['b']);assert.equal(chosen.player.current.id,'b');assert.equal(chosen.player.intent,false);assert.match(chosen.errors.at(-1),/could not play/);
  calls=[];const alone=make();alone.player.autoplay=false;alone.player.repeat='all';await alone.player.playQueue([track('b')]);alone.audio.dispatchEvent(new Event('playing'));await fail(alone.audio,{refused:true});
  assert.deepEqual(calls,['b']);assert.equal(alone.player.intent,false);
+ // Unless a copy of it has arrived, which plays without asking.
+ calls=[];const copied=make();copied.audio.setQueuePlan=()=>{};copied.player.autoplay=false;await copied.player.playQueue(['a','b','c'].map(track));
+ adopt(copied.audio,'b',1);await fail(copied.audio,{refused:true,fetched:true});
+ assert.equal(copied.player.current.id,'b');assert.equal(copied.audio.paused,false);
 });
 test('a next song that could not be fetched is tried again while the current one plays',async()=>{
  const waits=[],warmed=[];const {player,audio,errors}=setup({delay:async ms=>{waits.push(ms);},warm:async song=>{warmed.push(song.id);return warmed.length>=3;}});

@@ -37,9 +37,10 @@ class StreamRetryTest {
     /** The first try fails with [error], the way the resolver reports it. */
     private fun firstTryFails(error: Exception) = resolveWithRetry(startOver = { resets += it }) { if (++tries == 1) throw error else "address" }
 
-    /** What the extractor reports. Each of the [outcomes] is one app that it asked as. */
-    private fun refusal(reason: Reason, vararg outcomes: String = arrayOf("playability:UNPLAYABLE")): PlaybackException {
-        val asked = StreamDiagnostics(outcomes.map { StreamAttemptDiagnostic("WEB_REMIX", null, "", it) }, usedAuthenticatedWatchPage = false)
+    /** What the extractor reports. Each of the [outcomes] is one app that it asked as, and the embedded player comes last. */
+    private fun refusal(reason: Reason, vararg outcomes: String = arrayOf("playability:UNPLAYABLE"), embedded: Boolean = true): PlaybackException {
+        val apps = outcomes.map { StreamAttemptDiagnostic("WEB_REMIX", null, "", it) }
+        val asked = StreamDiagnostics(if (embedded) apps + StreamAttemptDiagnostic("WEB_EMBEDDED_PLAYER", null, "", "playability:UNPLAYABLE") else apps, usedAuthenticatedWatchPage = false)
         return PlaybackException("Stream resolution failed", StreamResolveException(reason, "This track is unavailable.", diagnostics = asked), PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
     }
 
@@ -76,6 +77,7 @@ class StreamRetryTest {
             assertFalse(refusedByYouTube(partly))
             assertEquals("address", firstTryFails(partly))
         }
+        assertFalse("The page of the embedded player got lost", refusedByYouTube(refusal(Reason.AGE_RESTRICTED, embedded = false)))
     }
 
     @Test

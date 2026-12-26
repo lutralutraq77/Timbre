@@ -51,6 +51,8 @@ and the interface each tried again, which added up to eight tries for one song. 
   arrived in the meantime is played instead.
 - If the next song or new recommendations cannot be fetched, that is tried again while the
   current song plays, five times over more than two minutes.
+- The copy of the next song stays when room is made for the current one. The oldest copies are
+  removed first, and that could be the one about to play (`DesktopStorage.warm`).
 - When YouTube has no address for the next song, the player itself no longer asks every five
   seconds until its turn comes, but every 30 seconds, and only once if YouTube refuses the song
   (`SongErrors`). An app that sends too many requests is shut out for a while.

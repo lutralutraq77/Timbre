@@ -118,4 +118,17 @@ class DesktopFetchAheadTest {
         assertTrue(streamUrlCache["abcdefghijk"] != null)
         assertFalse(File(temporary.root, "desktop-audio").list().orEmpty().any { it.endsWith(".part") })
     }
+
+    @Test
+    fun makingRoomForTheCurrentSongLeavesTheNextOneItsCopy() {
+        val folder = File(temporary.root, "desktop-audio").apply { mkdirs() }
+        val (next, other) = listOf("aaaaaaaaaaa", "bbbbbbbbbbb").mapIndexed { days, id ->
+            File(folder, "$id.audio").apply { writeBytes(ByteArray(600_000)); setLastModified(days * 86_400_000L) }
+        }
+        ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("desktop", 0).edit().putInt("cacheMb", 1).commit()
+        assertEquals(true, runBlocking { storage().warm(JSONObject().put("id", "aaaaaaaaaaa").put("kind", "youtube")) })
+        fetch("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-4/5\r\nContent-Length: 5\r\n\r\naudio")
+        assertFalse("The room is needed", other.isFile)
+        assertTrue(next.isFile)
+    }
 }

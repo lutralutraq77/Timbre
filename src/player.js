@@ -46,7 +46,7 @@
     // song to go on with, one that stays silent should not keep the listener waiting for minutes.
     get canRecover() {
       const { refused, fetched } = this.audio.error || {};
-      if (this.current?.kind !== 'youtube' || this.recoveryAttempts >= 3 || refused) return false;
+      if (this.current?.kind !== 'youtube' || this.recoveryAttempts >= 3 || (refused && !fetched)) return false;
       if (!this.canSkip || this.silentSince === null || fetched) return true;
       return Date.now() - this.silentSince < (this.nextIsHere() ? PATIENCE_WITH_NEXT : PATIENCE);
     }

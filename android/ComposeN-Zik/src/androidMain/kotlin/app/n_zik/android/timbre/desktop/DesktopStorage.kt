@@ -298,7 +298,8 @@ class DesktopStorage(private val host: DesktopService) {
     fun clearCache(): JSONObject { warming.values.forEach{it.cancel()};cacheDir.listFiles()?.filter{it.extension=="audio"}?.forEach{it.delete()};return cacheStatus() }
     /** The song being played and the one after it are fetched side by side, as on the desktop. Null when YouTube refuses the song. */
     suspend fun warm(track: JSONObject): Boolean? { val id=track.optString("id");if(!id.matches(Regex("[\\w-]{11}")))return false
-        if(cachedAudio(id)!=null)return true
+        // The oldest copies make room for new ones, which must not cost a song its copy just before it plays.
+        cachedAudio(id)?.let{it.setLastModified(System.currentTimeMillis());return true}
         val job=warming[id] ?: run { if(warming.size>=2)return false;refused.remove(id)
             host.scope.launch(start=CoroutineStart.LAZY){try{fetchAudio(track,File(cacheDir,"$id.audio"),false);withContext(Dispatchers.IO){trimCache()}}catch(e:Exception){if(refusedByYouTube(e))refused.add(id)}}.also{warming[id]=it;it.invokeOnCompletion{warming.remove(id)}} }
         job.join();return if(cachedAudio(id)!=null)true else if(id in refused)null else false
