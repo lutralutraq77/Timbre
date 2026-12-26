@@ -22,7 +22,15 @@ kotlin {
             kotlin.srcDir("../vendor/innertubex-0.6.0/src/desktopMain/kotlin")
             dependencies { implementation("io.ktor:ktor-client-okhttp:3.5.2") }
         }
+        // Holds ConnectionCheck, a plain program, so no test library is needed.
+        val desktopTest by getting
     }
+}
+// Takes about ten seconds. Kept out of installEngine, so a slow computer cannot fail the setup.
+val checkConnections by tasks.registering(JavaExec::class) {
+    val tests = kotlin.jvm("desktop").compilations["test"]
+    classpath(tests.output.allOutputs, tests.runtimeDependencyFiles)
+    mainClass = "ConnectionCheck"
 }
 tasks.register<Sync>("installEngine") {
     dependsOn("desktopJar")

@@ -10,6 +10,7 @@
     "start": "npm run build-ui && electron .",
     "test": "node --test test/*.test.cjs",
     "check": "node scripts/check.cjs",
+    "check-engine": "cd engine && ./gradlew checkConnections --no-daemon",
     "install-desktop": "node scripts/install-desktop.cjs",
     "prepare-release": "bash scripts/prepare-release.sh",
     "dist": "npm run build-ui && electron-builder --config electron-builder.cjs --linux AppImage --x64 --publish never",

@@ -2,6 +2,8 @@ package app.n_zik.android.core.network.client
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import it.fast4x.innertube.utils.AUDIO_PING_SECONDS
+import it.fast4x.innertube.utils.dropDeadConnections
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import timber.log.Timber
@@ -30,6 +32,7 @@ object NetworkClientFactory {
             val currentClient = client
             if (currentClient == null) {
                 val builder = OkHttpClient.Builder()
+                    .dropDeadConnections(AUDIO_PING_SECONDS)
                     .connectTimeout(connectTimeout, TimeUnit.SECONDS)
                     .readTimeout(readTimeout, TimeUnit.SECONDS)
                     .proxy(proxy)
@@ -52,6 +55,7 @@ object NetworkClientFactory {
 
     private fun buildDefaultClient(): OkHttpClient {
         return OkHttpClient.Builder()
+            .dropDeadConnections(AUDIO_PING_SECONDS)
             .connectTimeout(30L, TimeUnit.SECONDS)
             .readTimeout(30L, TimeUnit.SECONDS)
             .build()

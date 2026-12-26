@@ -18,7 +18,7 @@ const nativeFetch=async(url,options={})=>{
 };
 const search=new MusicSearch(nativeFetch),discovery=new MusicSearch(nativeFetch),autoplaySearch=new MusicSearch(nativeFetch);
 // Discovery and typed search share one client bootstrap, but retain separate cancellation.
-discovery.client=autoplaySearch.client=()=>search.client();
+for(const other of [discovery,autoplaySearch]){other.session=()=>search.session();other.forgetSession=()=>search.forgetSession();}
 const api={platform:'android',prepareSearch:()=>search.client(),savedStorage:tracks=>call('saved-storage',tracks),sleepTimer:options=>call('sleep-timer',options),onSleepTimer:subscribe('sleep-timer')};
 for(const [name,method]of Object.entries({quit:'quit',updateStatus:'update-status',checkUpdates:'check-updates',cacheStatus:'cache-status',cacheLimit:'cache-limit',cacheClear:'cache-clear',cacheTrack:'cache-track',details:'file-details',reveal:'reveal-file',localTree:'local-tree',connections:'connections-state',lastfmConnect:'lastfm-connect',lastfmFinish:'lastfm-finish',lastfmDisconnect:'lastfm-disconnect',presence:'presence',exportLibrary:'export-library',cancelExport:'cancel-export',saveAudio:'save-audio',load:'load',save:'save',download:'download',deleteDownload:'delete-download',cancelDownload:'cancel-download',stream:'stream',warm:'warm',import:'import'}))api[name]=(...args)=>call(method,...args);
 api.search=q=>{let id;try{const u=new URL(q);if(['youtube.com','www.youtube.com','music.youtube.com','m.youtube.com'].includes(u.hostname))id=u.searchParams.get('v');else if(u.hostname==='youtu.be')id=u.pathname.slice(1);}catch{}return /^[\w-]{11}$/.test(id||'')?call('video-info',id).then(t=>[t]):search.request('search',q);};api.suggest=q=>search.request('suggest',q);api.discover=q=>discovery.request('search',q);api.cancelSearch=()=>search.cancel();
@@ -29,7 +29,7 @@ api.devices=()=>call('audio-devices');
 // Waits on the Android side, where a hidden page's timers cannot stall it, and for a lost connection to return.
 api.recoveryDelay=ms=>call('recovery-delay',ms);
 const {relatedSongs}=require('./related.cjs');
-api.related=track=>relatedSongs(track,{client:()=>discovery.client(),fetch:nativeFetch,search:q=>autoplaySearch.request('search',q),library:async()=>(await api.load()).library});
+api.related=track=>relatedSongs(track,{client:()=>search.session(),fetch:nativeFetch,search:q=>autoplaySearch.request('search',q),library:async()=>(await api.load()).library});
 
 for(const [name,event]of Object.entries({onUpdateStatus:'update-status',onDownloadProgress:'download-progress',onExportProgress:'export-progress'}))api[name]=subscribe(event);
 window.musical=api;

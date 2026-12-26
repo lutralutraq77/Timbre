@@ -18,6 +18,8 @@ const REPAIRS = {
 const FORMATS = { FLAC: { ext: 'flac', args: ['-c:a', 'flac', '-compression_level', '5'] }, 'MP3 320': { ext: 'mp3', args: ['-c:a', 'libmp3lame', '-b:a', '320k'] } };
 // Rebuilt peaks can pass full scale, so every repair ends in a limiter.
 const LIMITER = 'alimiter=level=disabled:limit=0.891';
+// Prints how far the audio is. FFmpeg 7 and 8 leave the time out of -progress when a song has a cover.
+const POSITION = 'ametadata=mode=add:key=timbre:value=1,ametadata=mode=print:key=timbre:file=-:direct=1';
 const PROBES = [11000, 13000, 14000, 15000, 16000, 17000, 18000];
 
 function ffmpeg(args, { signal, onLine, onData, stall = 180000 } = {}) {
@@ -66,8 +68,8 @@ async function repair(file, kind, format, { duration = 0, signal, progress = () 
   // Lossy audio holds nothing below 16 bits; storing more only wastes space.
   const depth = output.ext === 'flac' ? ['-sample_fmt', /\.(flac|wav)$/i.test(file) ? 's32' : 's16'] : [];
   try {
-    const { code, errors } = await ffmpeg(['-loglevel', 'error', '-y', '-filter_threads', '1', '-i', file, '-map', '0:a:0', '-map', '0:v:0?', '-c:v', 'copy', '-disposition:v', 'attached_pic', '-af', `${chain},${LIMITER}`, ...depth, ...output.args, '-progress', 'pipe:1', staged],
-      { signal, onLine: line => { const time = /^out_time_us=(\d+)/.exec(line); if (time && duration) progress(Math.min(0.99, time[1] / 1e6 / duration)); } });
+    const { code, errors } = await ffmpeg(['-loglevel', 'error', '-y', '-filter_threads', '1', '-i', file, '-map', '0:a:0', '-map', '0:v:0?', '-c:v', 'copy', '-disposition:v', 'attached_pic', '-af', `${chain},${LIMITER},${POSITION}`, ...depth, ...output.args, staged],
+      { signal, onLine: line => { const time = /pts_time:(\d+(?:\.\d+)?)/.exec(line); if (time && duration) progress(Math.min(0.99, time[1] / duration)); } });
     signal?.throwIfAborted();
     if (code !== 0 || !(await fsp.stat(staged).catch(() => null))?.size) { console.warn('Repair failed:', errors.slice(-500)); throw new Error('This song could not be repaired.'); }
     const target = await freeName(directory, stem, output.ext);

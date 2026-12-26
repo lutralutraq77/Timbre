@@ -6,7 +6,6 @@ import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.security.KeyStore
@@ -21,7 +20,7 @@ import androidx.media3.common.util.UnstableApi
 @UnstableApi
 class DesktopConnections(private val host: DesktopService) {
     private val prefs=host.getSharedPreferences("desktop-connections",0)
-    private val client=OkHttpClient.Builder().callTimeout(15,TimeUnit.SECONDS).build()
+    private val client=desktopHttpClient().newBuilder().callTimeout(15,TimeUnit.SECONDS).build()
     private var config=JSONObject()
     private var token: String?=null
     private var listening=""

@@ -12,11 +12,11 @@ import app.n_zik.android.core.database.Database
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFprobeKit
 import com.arthenica.ffmpegkit.ReturnCode
+import it.fast4x.innertube.utils.AUDIO_PING_SECONDS
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -25,7 +25,6 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -49,7 +48,8 @@ class DesktopStorage(private val host: DesktopService) {
     private val warming=ConcurrentHashMap<String,Job>()
     private val prefs=host.getSharedPreferences("desktop",0)
     val connections=DesktopConnections(host)
-    private val httpClient=OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS).callTimeout(60,TimeUnit.SECONDS).build()
+    private val httpClient=desktopHttpClient()
+    private val audioClient=desktopHttpClient(AUDIO_PING_SECONDS)
     init { runCatching { val saved=JSONObject(String(downloadFile.readFully()));saved.keys().forEach { downloads.put(it,saved.getJSONObject(it)) } };runCatching { val map=JSONObject(String(mapFile.readFully()));map.keys().forEach { files[it]=map.getString(it) } } }
     private fun atomic(file: AtomicFile,value: JSONObject) { val stream=file.startWrite();try { stream.write(value.toString().toByteArray());file.finishWrite(stream) }catch(e:Exception){file.failWrite(stream);throw e} }
     @Synchronized private fun register(id: String,file: File) { files[id]=file.absolutePath;atomic(mapFile,JSONObject(files.toMap())) }
@@ -185,7 +185,7 @@ class DesktopStorage(private val host: DesktopService) {
                 do {
                     currentCoroutineContext().ensureActive()
                     val request=Request.Builder().url(entry.url);entry.requestHeaders.forEach { (k,v)->request.header(k,v) };request.header("Range","bytes=$offset-${offset+262143}")
-                    httpClient.newCall(request.build()).execute().use { response ->
+                    audioClient.newCall(request.build()).execute().use { response ->
                         require(response.isSuccessful) { "Audio download failed (${response.code})" }
                         require(offset==0L||response.code==206) { "Server did not resume the download" }
                         total=response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: if(response.code==200)response.body?.contentLength() ?: -1 else -1

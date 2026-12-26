@@ -13,13 +13,29 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.*
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 private val codec = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
 private val outputLock = Any()
 private fun send(value: JsonObject) = synchronized(outputLock) { println(value.toString()); System.out.flush() }
 private fun JsonObject.string(key: String) = this[key]?.jsonPrimitive?.contentOrNull
+
+internal fun engineClient(configure: OkHttpClient.Builder.() -> Unit = {}) = HttpClient(OkHttp) {
+    expectSuccess = false
+    install(ContentNegotiation) { json(codec) }
+    install(HttpTimeout) { requestTimeoutMillis = 60000; connectTimeoutMillis = 30000; socketTimeoutMillis = 60000 }
+    engine { config {
+        retryOnConnectionFailure(true)
+        // A cancelled request leaves a silent HTTP/2 connection in use, so after sleep or a network change
+        // every song would fail until a restart. An unanswered ping closes that connection.
+        pingInterval(5, TimeUnit.SECONDS); connectionPool(ConnectionPool(5, 1, TimeUnit.MINUTES))
+        configure()
+    } }
+}
 
 // Host interfaces ported from N-Zik's InnerTubeXPlayer. Extraction/cipher/client
 // selection comes directly from the unchanged InnerTubeX v0.6.0 source sets.
@@ -40,12 +56,7 @@ fun main() = runBlocking {
         }
         override suspend fun invalidateAttestation() { send(buildJsonObject { put("type", "invalidateTokens") }) }
     }
-    val client = HttpClient(OkHttp) {
-        expectSuccess = false
-        install(ContentNegotiation) { json(codec) }
-        install(HttpTimeout) { requestTimeoutMillis = 60000; connectTimeoutMillis = 30000; socketTimeoutMillis = 60000 }
-        engine { config { retryOnConnectionFailure(true) } }
-    }
+    val client = engineClient()
     val innerTube = InnerTube(client)
     val repository = object : PlayerConfigRepository {
         override val enabled = true
