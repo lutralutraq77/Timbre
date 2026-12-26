@@ -10,7 +10,7 @@
       Object.assign(this, { audio, resolve, related, warm, changed, report, delay });
       this.changed = () => { this.syncHold(); this.syncNativeQueue(); changed(); };
       this.continued = false; this.skips = 0; this.silentSince = null; this.retryingAhead = null;
-      this.recoveryAttempts = 0; this.restorePosition = null; this.stopAtEnd = false; this.continueQueue = true; this.positions = {}; this.chapterEnding = -1;
+      this.recoveryAttempts = 0; this.restorePosition = null; this.unrestored = null; this.stopAtEnd = false; this.continueQueue = true; this.positions = {}; this.chapterEnding = -1;
       this.queue = []; this.index = -1; this.generation = 0; this.loadVersion = 0;
       this.autoplay = true; this.repeat = 'off'; this.shuffle = false;
       this.loading = false; this.filling = null; this.attempted = new Set();
@@ -162,8 +162,9 @@
             const duration = this.audio.duration;
             // A live stream cannot seek; asking it to would wait forever.
             if (duration !== Infinity) this.audio.currentTime = Number.isFinite(duration) ? Math.min(initialPosition, Math.max(0, duration - 0.05)) : initialPosition;
-            this.restorePosition = null;
+            this.restorePosition = null; this.unrestored = null;
           };
+          this.unrestored = { version, position: initialPosition };
           this.restorePosition = restore; this.audio.addEventListener('loadedmetadata', restore, { once: true });
         }
         this.audio.src = source;
@@ -187,6 +188,8 @@
     async recover(position = null) {
       if (this.loading || !this.intent || this.current?.kind !== 'youtube' || this.recoveryAttempts >= 3) return;
       const version = this.loadVersion;
+      // When the last try failed before the song had loaded, the player is at the start, not where the song stopped.
+      if (this.unrestored?.version === version) position = position ?? this.unrestored.position;
       position = position ?? (Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0);
       this.recoveryAttempts++; this.loading = true; this.syncHold(); this.audio.pause(); this.changed();
       this.report('Refreshing the audio stream…');

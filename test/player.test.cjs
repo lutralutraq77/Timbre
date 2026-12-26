@@ -485,3 +485,14 @@ test('a song that was given up can be started again, also from the lock screen',
  await player.playQueue([track('a')]);await fail(audio,{refused:true});assert.equal(player.intent,false);assert.equal(audio.paused,true);
  await player.toggle();assert.deepEqual(calls,[false,true]);assert.equal(player.intent,true);assert.equal(audio.paused,false);
 });
+test('a song that fails again before it has loaded still goes on where it stopped',async()=>{
+ const {player,audio}=setup();audio.setQueuePlan=()=>{};player.autoplay=false;await player.playQueue(['a','b'].map(track));audio.currentTime=42;
+ // Android reports a song that does not load later, when play has long returned.
+ audio.play=async()=>{audio.paused=false;};
+ for(const tries of [1,2]){await fail(audio);assert.equal(player.recoveryAttempts,tries);assert.equal(audio.currentTime,0);}
+ audio.dispatchEvent(new Event('loadedmetadata'));assert.equal(audio.currentTime,42);
+ audio.currentTime=60;await fail(audio);audio.dispatchEvent(new Event('loadedmetadata'));assert.equal(audio.currentTime,60);
+ // The next song starts at its own beginning, also if this one had not loaded yet.
+ await player.playAt(0);audio.currentTime=42;await fail(audio);adopt(audio,'b',1);audio.currentTime=0;await fail(audio);
+ assert.equal(player.current.id,'b');audio.dispatchEvent(new Event('loadedmetadata'));assert.equal(audio.currentTime,0);
+});

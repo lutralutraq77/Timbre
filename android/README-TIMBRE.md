@@ -56,6 +56,8 @@ and the interface each tried again, which added up to eight tries for one song. 
 - When YouTube has no address for the next song, the player itself no longer asks every five
   seconds until its turn comes, but every 30 seconds, and only once if YouTube refuses the song
   (`SongErrors`). An app that sends too many requests is shut out for a while.
+- A song that stopped halfway goes on where it stopped, also when the first new address fails too.
+  Before, the second try started it from the beginning.
 - Without a connection, autoplay goes on with a next song that is saved or already fetched after
   ten seconds. Otherwise it still waits up to ten minutes.
 - While a saved song plays, the player looks for the next one at least 30 seconds ahead. Before,
