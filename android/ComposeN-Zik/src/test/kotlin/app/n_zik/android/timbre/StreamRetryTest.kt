@@ -5,6 +5,8 @@ import androidx.media3.common.PlaybackException
 import app.n_zik.android.playback.services.refusedByYouTube
 import app.n_zik.android.playback.services.resolveWithRetry
 import app.n_zik.android.playback.services.withinTime
+import com.metrolist.innertubex.extraction.StreamAttemptDiagnostic
+import com.metrolist.innertubex.extraction.StreamDiagnostics
 import com.metrolist.innertubex.extraction.StreamResolveException
 import com.metrolist.innertubex.extraction.StreamResolveException.Reason
 import kotlinx.coroutines.CancellationException
@@ -31,8 +33,11 @@ class StreamRetryTest {
     /** The first try fails with [error], the way the resolver reports it. */
     private fun firstTryFails(error: Exception) = resolveWithRetry(startOver = { resets += it }) { if (++tries == 1) throw error else "address" }
 
-    private fun refusal(reason: Reason) =
-        PlaybackException("Stream resolution failed", StreamResolveException(reason, "This track is unavailable."), PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+    /** What the extractor reports. Each of the [outcomes] is one app that it asked as. */
+    private fun refusal(reason: Reason, vararg outcomes: String = arrayOf("playability:UNPLAYABLE")): PlaybackException {
+        val asked = StreamDiagnostics(outcomes.map { StreamAttemptDiagnostic("WEB_REMIX", null, "", it) }, usedAuthenticatedWatchPage = false)
+        return PlaybackException("Stream resolution failed", StreamResolveException(reason, "This track is unavailable.", diagnostics = asked), PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+    }
 
     @Test
     fun aSilentConnectionGetsASecondTryFromScratch() {
@@ -56,6 +61,14 @@ class StreamRetryTest {
     fun otherFailuresAreNotTakenForARefusal() {
         assertFalse(refusedByYouTube(refusal(Reason.NO_PLAYABLE_STREAM)))
         assertFalse(refusedByYouTube(SocketTimeoutException("timeout")))
+    }
+
+    @Test
+    fun aRefusalOnABadConnectionIsNotTheLastWord() {
+        // Another app might have been allowed to play the song, but its request got lost.
+        val partly = refusal(Reason.UNAVAILABLE, "playability:UNPLAYABLE", "request:PlayerRequestTimeoutException")
+        assertFalse(refusedByYouTube(partly))
+        assertEquals("address", firstTryFails(partly))
     }
 
     @Test

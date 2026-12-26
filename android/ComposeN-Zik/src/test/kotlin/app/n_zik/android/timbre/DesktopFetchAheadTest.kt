@@ -59,6 +59,12 @@ class DesktopFetchAheadTest {
     }
 
     @Test
+    fun aServerThatIsBusyDoesNotCostTheAddress() {
+        assertNull(fetch("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n").cachedAudio("abcdefghijk"))
+        assertTrue("The player may be reading from it", streamUrlCache["abcdefghijk"] != null)
+    }
+
+    @Test
     fun anAddressThatWorksIsKept() {
         val copy = fetch("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-4/5\r\nContent-Length: 5\r\n\r\naudio").cachedAudio("abcdefghijk")
         assertEquals("audio", copy?.readText())

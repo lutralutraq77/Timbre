@@ -616,10 +616,14 @@ private suspend fun resolveFormatUrl(
 internal fun isInnerTubeSessionChangeCancellation(e: CancellationException): Boolean =
     e.message?.contains("InnerTube session changed", ignoreCase = true) == true
 
-/** YouTube's own answer that a song cannot be played here. Asking again gets the same answer. */
+/**
+ * YouTube's own answer that a song cannot be played here. Asking again gets the same answer, unless a
+ * request was lost on the way: they ask as different apps, and only some of those may play the song.
+ */
 internal fun refusedByYouTube(error: Throwable): Boolean = causes(error).any {
     it is StreamResolveException &&
-        (it.reason == StreamResolveException.Reason.UNAVAILABLE || it.reason == StreamResolveException.Reason.AGE_RESTRICTED)
+        (it.reason == StreamResolveException.Reason.UNAVAILABLE || it.reason == StreamResolveException.Reason.AGE_RESTRICTED) &&
+        it.diagnostics?.attempts.orEmpty().none { attempt -> attempt.outcome.startsWith("request:") }
 }
 
 /**

@@ -32,6 +32,7 @@ class DesktopService : Service() {
     private val tracks = ConcurrentHashMap<String, JSONObject>()
     private lateinit var mediaSession: android.media.session.MediaSession
     private val sleepTimer = DesktopSleepTimer()
+    private val silence = DesktopSilence()
     private lateinit var handover: DesktopHandover
     private var lastSleepState = ""
     private var artwork: android.graphics.Bitmap? = null
@@ -106,13 +107,25 @@ class DesktopService : Service() {
                 if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) updateSleepTimer(true)
                 audio(if(value) "play" else "pause"); notification()
             }
-            override fun onPlayerError(error: PlaybackException) { if(player.playWhenReady)handover.songStopped();playbackError=DesktopPlayer.failure(error,storage.cachedAudio(player.currentMediaItem?.mediaId.orEmpty())!=null);audio("error") }
+            override fun onPlayerError(error: PlaybackException) = failed(error)
         })
         scope.launch {
             withContext(Dispatchers.IO) { MyDownloadHelper.getDownloadManager(this@DesktopService) }
             web.loadUrl("https://appassets.androidplatform.net/assets/timbre/index.html")
-            while (isActive) { delay(500); audio("timeupdate") }
+            while (isActive) {
+                delay(500)
+                if (silence.tooLong(SystemClock.elapsedRealtime(), player) { streamUrlCache[it] != null || storage.cachedAudio(it) != null }) {
+                    failed(PlaybackException("The song did not arrive", null, PlaybackException.ERROR_CODE_TIMEOUT))
+                    player.stop()
+                }
+                audio("timeupdate")
+            }
         }
+    }
+    private fun failed(error: PlaybackException) {
+        if (player.playWhenReady) handover.songStopped()
+        playbackError = DesktopPlayer.failure(error, storage.cachedAudio(player.currentMediaItem?.mediaId.orEmpty()) != null)
+        audio("error")
     }
     inner class Bridge {
         @JavascriptInterface fun request(raw: String) {

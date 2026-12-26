@@ -359,9 +359,11 @@ test('a song the listener chose keeps its three tries, however long they take',a
 });
 test('a silent last song gives way to new recommendations, or to the first song when the queue repeats',async t=>{
  let now=0;t.mock.method(Date,'now',()=>now);
- const stall=async({player,audio})=>{audio.dispatchEvent(new Event('playing'));audio.dispatchEvent(new Event('waiting'));for(let i=0;i<2;i++){now+=30000;await fail(audio);}await tick();assert.equal(audio.paused,false);return player.current.id;};
+ const stall=async({player,audio},meanwhile=()=>{})=>{audio.dispatchEvent(new Event('playing'));audio.dispatchEvent(new Event('waiting'));for(let i=0;i<2;i++){now+=30000;await fail(audio);}meanwhile();await tick();assert.equal(audio.paused,false);return player.current.id;};
  const more=setup({related:async()=>[track('b')]});await more.player.playQueue([track('a')]);more.player.queue.length=1;more.player.attempted.clear();assert.equal(await stall(more),'b');
+ const pending=deferred(),late=setup({related:()=>pending.promise});await late.player.playQueue([track('a')]);assert.equal(await stall(late,()=>pending.resolve([track('b')])),'b');
  const wrap=setup();wrap.player.autoplay=false;wrap.player.repeat='all';await wrap.player.playQueue(['a','b'].map(track),1);assert.equal(await stall(wrap),'a');
+ const round=setup();round.player.autoplay=false;round.player.repeat='all';round.player.shuffle=true;await round.player.playQueue(['a','b'].map(track),1);round.player.visited.add('a');assert.equal(await stall(round),'a');
 });
 test('a stalled song keeps its three tries when there is nothing to go on with',async t=>{
  let now=0;t.mock.method(Date,'now',()=>now);
@@ -371,6 +373,8 @@ test('a stalled song keeps its three tries when there is nothing to go on with',
   assert.equal(calls,4);assert.equal(player.current.id,tracks[0].id);assert.equal(player.intent,false);assert.equal(audio.paused,true);assert.match(errors.at(-1),/could not play/);};
  const pair=['a','b'].map(track);
  await stall([track('a')],()=>{});await stall(pair,player=>{player.repeat='one';});await stall(pair,player=>{player.stopAtEnd=true;});
+ // Repeating a single song is not going on with another one, and neither are recommendations that brought nothing new.
+ await stall([track('a')],player=>{player.repeat='all';});await stall([track('a')],player=>{player.repeat='all';player.shuffle=true;});await stall([track('a')],player=>{player.autoplay=true;});
  await stall(pair,player=>{player.continueQueue=false;});await stall([{...track('a'),book:true},track('b')],()=>{});
  // The fourth silent song in a row, because the connection is probably at fault.
  const {player,audio}=setup();audio.setQueuePlan=()=>{};player.autoplay=false;await player.playQueue(['a','b','c','d','e','f'].map(track));adopt(audio,'b',1);
@@ -396,6 +400,8 @@ test('a song that YouTube refuses is not asked for again',async()=>{
  assert.deepEqual(calls,['a','c']);assert.equal(auto.player.current.id,'c');assert.equal(auto.audio.paused,false);
  calls=[];const chosen=make();chosen.player.autoplay=false;await chosen.player.playQueue(['b','c'].map(track));await fail(chosen.audio,{refused:true});
  assert.deepEqual(calls,['b']);assert.equal(chosen.player.current.id,'b');assert.equal(chosen.player.intent,false);assert.match(chosen.errors.at(-1),/could not play/);
+ calls=[];const alone=make();alone.player.autoplay=false;alone.player.repeat='all';await alone.player.playQueue([track('b')]);alone.audio.dispatchEvent(new Event('playing'));await fail(alone.audio,{refused:true});
+ assert.deepEqual(calls,['b']);assert.equal(alone.player.intent,false);
 });
 test('a next song that could not be fetched is tried again while the current one plays',async()=>{
  const waits=[],warmed=[];const {player,audio,errors}=setup({delay:async ms=>{waits.push(ms);},warm:async song=>{warmed.push(song.id);return warmed.length>=3;}});
@@ -424,6 +430,25 @@ test('failed recommendations are asked for again while the song plays, and compl
  let calls=0;const warmed=[];const {player,errors}=setup({warm:async song=>{warmed.push(song.id);return true;},related:async()=>{if(++calls<4)throw Error('Offline');return [track('b')];}});
  await player.playQueue([track('a')]);for(let i=0;i<20;i++)await tick();
  assert.equal(calls,4);assert.deepEqual(player.queue.map(t=>t.id),['a','b']);assert.deepEqual(warmed,['b']);assert.deepEqual(errors,['Autoplay: Offline']);
+ // Not for ever, also when there is still a song in the queue.
+ calls=0;const last=setup({warm:async()=>true,related:async()=>{calls++;throw Error('Offline');}});
+ await last.player.playQueue(['a','b'].map(track));for(let i=0;i<60;i++)await tick();assert.equal(calls,6);
+});
+test('looking ahead neither waits for recommendations nor forgets that the next song is here',async t=>{
+ let now=0,answer=async()=>true;t.mock.method(Date,'now',()=>now);const warmed=[],never=()=>new Promise(()=>{});
+ const {player,audio}=setup({warm:song=>{warmed.push(song.id);return answer();},related:never});
+ await player.playQueue(['a','b'].map(track));audio.dispatchEvent(new Event('playing'));await tick();assert.deepEqual(warmed,['b']);
+ answer=never;void player.lookAhead();await tick();assert.deepEqual(warmed,['b','b']);
+ audio.dispatchEvent(new Event('waiting'));now+=30000;await fail(audio);assert.equal(player.current.id,'b');assert.equal(audio.paused,false);
+});
+test('a repeating queue goes on with its first song if that one is already here',async t=>{
+ let now=0;t.mock.method(Date,'now',()=>now);const patience=[],queue=[{...track('a'),kind:'local'},track('b')];
+ const make=async()=>{const s=setup({delay:async(ms,limit)=>{patience.push(limit);throw Error('No internet connection');}});s.player.autoplay=false;s.player.repeat='all';await s.player.playQueue(queue,1);s.audio.dispatchEvent(new Event('playing'));s.audio.dispatchEvent(new Event('waiting'));return s;};
+ const offline=await make();await fail(offline.audio);assert.deepEqual(patience.splice(0),[10000]);assert.equal(offline.player.current.id,'a');assert.equal(offline.audio.paused,false);
+ const silent=await make();now+=30000;await fail(silent.audio);assert.deepEqual(patience,[]);assert.equal(silent.player.current.id,'a');assert.equal(silent.audio.paused,false);
+ // An online one is fetched ahead, like any other next song.
+ const warmed=[],online=setup({warm:async song=>{warmed.push(song.id);return true;}});online.player.autoplay=false;online.player.repeat='all';
+ await online.player.playQueue(['a','b'].map(track),1);await tick();assert.deepEqual(warmed,['a']);
 });
 test('without a connection autoplay moves on to a song that is already here',async()=>{
  const patience=[];const start=async(next,arrives,{chosen=false,during=()=>{}}={})=>{

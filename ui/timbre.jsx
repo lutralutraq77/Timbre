@@ -99,7 +99,7 @@ class Timbre extends Reference{
   if(this.state.sleepChapter&&!this.player.intent&&audio.paused&&t&&elapsed>=t.duration-.3)this.setState({sleepChapter:false});
   if(this.state.elapsed!==elapsed||this.state.playing!==!audio.paused)this.setState({elapsed,playing:!audio.paused});
   void api.presence({track:t,playing:!audio.paused&&!this.player.buffering,elapsed,duration:this.player.duration,hideBooks:this.state.discordHideBooks}).catch(()=>{});
-  if(!audio.paused&&t?.duration-elapsed<45&&Date.now()-(this.lastWarm||0)>10000){this.lastWarm=Date.now();this.player.warmTarget=null;void this.player.lookAhead();}
+  if(!audio.paused&&t?.duration-elapsed<45&&Date.now()-(this.lastWarm||0)>10000){this.lastWarm=Date.now();void this.player.lookAhead();}
  }
  pause(){this.player.intent=false;audio.pause();this.player.changed();}
  async play(id){const D=this.D;const t=D.all.get(id)||this.known?.get(id);if(!t)return;let list;if(t.bi!=null)list=D.books[t.bi].chapters;else if(this.state.view==='playlist')list=(this.state.pls.find(p=>p.id===this.state.plId)?.ids||[]).map(id=>D.all.get(id)||this.known?.get(id)).filter(Boolean);else list=D.albums[t.ai]?.tracks||[t];if(!list.some(x=>x.id===id))list=[t];this.known?.set(t.id,t);this.lastCounted=null;await this.player.playQueue(list,list.findIndex(x=>x.id===id));}

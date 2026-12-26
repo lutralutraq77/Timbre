@@ -34,20 +34,25 @@ With the screen off that could stop autoplay. `DesktopSongSource` now picks the 
 the song starts.
 
 A song that does not arrive no longer keeps the lock screen on "buffering" for minutes. The
-stream resolver, the player and the interface each tried again, which added up to eight tries
-for one song, and the player itself only gave up on silent audio after ten minutes. Now:
+player itself only gave up on silent audio after ten minutes. The stream resolver, the player
+and the interface each tried again, which added up to eight tries for one song. Now:
 
+- What is left of a song always plays (`SongLoadControl`). After a gap in its last two seconds,
+  the player used to wait for the next song first. If that did not load, the ten minutes passed
+  without an error.
 - When YouTube refuses a song, autoplay moves on at once (`refusedByYouTube`).
-- The player reports a song that receives nothing for 30 seconds (`DesktopPlayer`). Autoplay
-  then moves on if the next song is ready, and otherwise tries once more. A copy of the silent
-  song that has arrived in the meantime is played instead.
+- A song that receives nothing for 30 seconds counts as failed, or for 60 seconds while YouTube
+  is still asked where it is (`DesktopSilence`). Autoplay then moves on if the next song is
+  ready, and otherwise tries once more if there is time. A copy of the silent song that has
+  arrived in the meantime is played instead.
 - If the next song or new recommendations cannot be fetched, that is tried again while the
   current song plays, five times over more than two minutes.
 - Without a connection, autoplay goes on with a next song that is saved or already fetched after
   ten seconds. Otherwise it still waits up to ten minutes.
 - While a saved song plays, the player looks for the next one at least 30 seconds ahead. Before,
   that could be one second.
-- Next on the lock screen also works while a failed song is being tried again.
+- Next on the lock screen also works while a failed song is being tried again, and Play after a
+  song was given up.
 
 ## 1.0.1
 

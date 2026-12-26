@@ -61,8 +61,11 @@
     // Autoplay moves past a song that cannot play. A song the listener just chose stops with an
     // explanation instead, and so does a run of failures, which means the connection is at fault.
     get canSkip() {
-      if (!this.continued || this.skips >= 3 || this.repeat === 'one' || this.current?.book || this.stopAtEnd || !this.continueQueue) return false;
-      return this.autoplay || this.repeat === 'all' || this.nextIndex() >= 0;
+      if (!this.current || !this.continued || this.skips >= 3 || this.repeat === 'one' || this.current.book || this.stopAtEnd || !this.continueQueue) return false;
+      if (this.following() >= 0) return true;
+      // Nothing is chosen yet, but a shuffled queue can start over, or recommendations can still come.
+      if (this.repeat === 'all') return this.shuffle && this.queue.length > 1;
+      return this.autoplay && (!!this.filling || !this.attempted.has(this.current.id));
     }
     async skipUnplayable(message) {
       if (!this.canSkip) { this.giveUp(message); return; }
@@ -251,13 +254,24 @@
       this.planned = chosen ? { from: this.current, track: chosen.track } : null;
       return chosen?.index ?? -1;
     }
+    // The next song, also when repeat takes the queue back to its start.
+    following() {
+      const next = this.nextIndex();
+      return next < 0 && this.repeat === 'all' && !this.shuffle && this.index > 0 ? 0 : next;
+    }
     // Whether the next song can play without a connection.
     nextIsHere() {
-      const next = this.queue[this.nextIndex()];
+      const next = this.queue[this.following()];
       return !!next && (next.kind === 'local' || (this.warmTarget?.track === next && !!this.warmTarget.fetched));
     }
-    // Finds the next song if there is none yet, and fetches it. False when it is not here afterwards.
-    async lookAhead() { await this.fill(true); return this.warmNext(); }
+    // Checks that the next song is here, and looks for new ones. False when either failed.
+    async lookAhead() {
+      if (this.warmTarget) this.warmTarget.expires = 0;
+      const filled = this.fill(true);
+      if (this.following() < 0) await filled;
+      const here = await this.warmNext();
+      return await filled !== false && here;
+    }
     // That can fail while a phone sleeps, and there is time to try again until the current song ends.
     async retryAhead() {
       const version = this.loadVersion;
@@ -279,12 +293,11 @@
     }
     warmNext() {
       if (!this.warm || !this.current || this.repeat === 'one') return Promise.resolve(false);
-      let index = this.nextIndex();
-      if (index < 0 && this.repeat === 'all' && !this.shuffle) index = 0;
-      const track = this.queue[index];
+      const track = this.queue[this.following()];
       if (!track || track.id === this.current.id) return Promise.resolve(false);
-      if (this.warmTarget?.track === track && this.warmTarget.expires > Date.now()) return this.warmTask;
-      const target = { track, expires: Date.now() + 5 * 60 * 1000 };
+      const known = this.warmTarget?.track === track ? this.warmTarget : null;
+      if (known?.expires > Date.now()) return this.warmTask;
+      const target = { track, expires: Date.now() + 5 * 60 * 1000, fetched: !!known?.fetched };
       this.warmTarget = target;
       this.warmTask = Promise.resolve().then(() => this.warm(track)).catch(() => false).then(ok => {
         target.fetched = ok;
@@ -358,6 +371,7 @@
             if (!quiet) this.report(`Autoplay: ${error.message}`);
             void this.retryAhead();
           }
+          return false;
         } finally {
           if (generation === this.generation) { this.filling = null; this.changed(); void this.warmNext(); }
         }
