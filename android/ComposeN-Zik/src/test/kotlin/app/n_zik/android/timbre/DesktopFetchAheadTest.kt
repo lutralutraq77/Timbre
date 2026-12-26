@@ -62,7 +62,7 @@ class DesktopFetchAheadTest {
         every { host.filesDir } returns temporary.root
         every { host.cacheDir } returns temporary.root
         every { host.scope } returns CoroutineScope(Dispatchers.Default)
-        every { host.songs.hasBegun("abcdefghijk") } returns begun
+        every { host.hasBegun("abcdefghijk") } returns begun
         every { host.getSharedPreferences(any(), any()) } returns ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("desktop", 0)
         return DesktopStorage(host)
     }

@@ -92,7 +92,7 @@ class DesktopSongSourceTest {
 
     @Test
     fun onlyTheSongThatPlaysAndTheNextOneCountAsBegun() {
-        fun begun() = listOf("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc").filter(factory::hasBegun)
+        fun begun() = listOf("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc").filter { factory.hasBegun(it) }
         val playing = factory.createDataSource()
         playing.open(song(id = "aaaaaaaaaaa"))
         factory.createDataSource().open(song(id = "bbbbbbbbbbb"))
@@ -100,6 +100,7 @@ class DesktopSongSourceTest {
         assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), begun())
         factory.createDataSource().open(song(id = "ccccccccccc"))
         assertEquals(listOf("bbbbbbbbbbb", "ccccccccccc"), begun())
+        assertTrue("The song after it was replaced in the queue", factory.hasBegun("aaaaaaaaaaa", playing = "aaaaaaaaaaa"))
     }
 
     @Test

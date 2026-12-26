@@ -39,11 +39,11 @@ class DesktopSongSource(private val upstream: DataSource, private val begun: Deq
     override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
 
     class Factory(private val upstream: DataSource.Factory, private val cached: (String) -> File?) : DataSource.Factory {
-        /** The last two, for the player only reads the song that plays and the next one. */
+        /** The last two, because the player only reads the song that plays and the next one. */
         private val begun = ConcurrentLinkedDeque<String>()
 
-        /** Whether the player has read some of the stream of this song. */
-        fun hasBegun(id: String) = id in begun
+        /** Whether the player has read some of the stream of this song. The one that is [playing] counts even if the queue changed. */
+        fun hasBegun(id: String, playing: String? = null) = id == playing || id in begun
         override fun createDataSource() = DesktopSongSource(upstream.createDataSource(), begun, cached)
     }
 }

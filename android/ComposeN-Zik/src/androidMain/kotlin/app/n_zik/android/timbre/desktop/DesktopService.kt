@@ -27,7 +27,7 @@ class DesktopService : Service() {
     var activity: DesktopActivity? = null
     lateinit var web: DesktopWebView
     private lateinit var player: ExoPlayer
-    lateinit var songs: DesktopSongSource.Factory
+    private lateinit var songs: DesktopSongSource.Factory
     lateinit var storage: DesktopStorage
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tracks = ConcurrentHashMap<String, JSONObject>()
@@ -124,6 +124,7 @@ class DesktopService : Service() {
             }
         }
     }
+    fun hasBegun(id: String) = songs.hasBegun(id, playing = current?.optString("id"))
     private fun failed(error: PlaybackException) {
         if (player.playWhenReady) handover.songStopped()
         val id = player.currentMediaItem?.mediaId.orEmpty()
