@@ -91,6 +91,18 @@ class DesktopSongSourceTest {
     }
 
     @Test
+    fun onlyTheSongThatPlaysAndTheNextOneCountAsBegun() {
+        fun begun() = listOf("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc").filter(factory::hasBegun)
+        val playing = factory.createDataSource()
+        playing.open(song(id = "aaaaaaaaaaa"))
+        factory.createDataSource().open(song(id = "bbbbbbbbbbb"))
+        playing.open(song(id = "aaaaaaaaaaa", position = 500))
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), begun())
+        factory.createDataSource().open(song(id = "ccccccccccc"))
+        assertEquals(listOf("bbbbbbbbbbb", "ccccccccccc"), begun())
+    }
+
+    @Test
     fun otherSongsAndLocalFilesAreLeftAlone() {
         cached = File("/cache/abcdefghijk.audio")
         factory.createDataSource().open(song(id = "zzzzzzzzzzz"))

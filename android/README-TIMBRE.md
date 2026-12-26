@@ -43,7 +43,8 @@ and the interface each tried again, which added up to eight tries for one song. 
 - When YouTube refuses a song, autoplay moves on at once (`refusedByYouTube`).
 - When the server refuses a song's address, the next one comes from another of YouTube's apps, as
   on the desktop (`desktopStreamRefused`). Before, the same app was asked every time. If the others
-  cannot play the song, that app gets another chance (`withoutFailedClients`).
+  cannot play the song, that app gets another chance (`withoutFailedClients`). A song that the
+  player has begun to read stays with its app, because another one can give a different file.
 - A song that receives nothing for 30 seconds counts as failed, or for 60 seconds while YouTube
   is still asked where it is (`DesktopSilence`). Autoplay then moves on if the next song is
   ready, and otherwise tries once more if there is time. A copy of the silent song that has
