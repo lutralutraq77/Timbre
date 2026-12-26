@@ -108,8 +108,7 @@ class DesktopStorage(private val host: DesktopService) {
             return Uri.fromFile(File(location).also { require(it.exists()) { "Import this local file again." } })
         }
         require(id.matches(Regex("[\\w-]{11}")))
-        val cached=File(cacheDir,"$id.audio")
-        return if(cached.exists())Uri.fromFile(cached) else Uri.parse("https://www.youtube.com/watch?v=$id")
+        return cachedAudio(id)?.let(Uri::fromFile) ?: Uri.parse("https://www.youtube.com/watch?v=$id")
     }
     fun cover(track: JSONObject): String {
         val id=track.optString("id");val location=files[id] ?: return ""
@@ -292,9 +291,14 @@ class DesktopStorage(private val host: DesktopService) {
     fun cacheLimit(mb: Int): JSONObject { prefs.edit().putInt("cacheMb",mb.coerceIn(128,4096)).apply();trimCache();return cacheStatus() }
     private fun trimCache() { val entries=cacheDir.listFiles()?.filter{it.extension=="audio"}?.sortedBy{it.lastModified()}.orEmpty();var size=entries.sumOf{it.length()};val limit=prefs.getInt("cacheMb",512)*1048576L;for(file in entries){if(size<=limit)break;size-=file.length();file.delete()} }
     fun clearCache(): JSONObject { warming.values.forEach{it.cancel()};cacheDir.listFiles()?.filter{it.extension=="audio"}?.forEach{it.delete()};return cacheStatus() }
-    fun warm(track: JSONObject) { val id=track.optString("id");if(!id.matches(Regex("[\\w-]{11}"))||warming.isNotEmpty()||File(cacheDir,"$id.audio").exists())return
-        val job=host.scope.launch(start=CoroutineStart.LAZY){try{fetchAudio(track,File(cacheDir,"$id.audio"),false);withContext(Dispatchers.IO){trimCache()}}catch(_:Exception){}finally{warming.remove(id)}};warming[id]=job;job.start()
+    /** The song being played and the one after it are fetched side by side, as on the desktop. */
+    suspend fun warm(track: JSONObject): Boolean { val id=track.optString("id");if(!id.matches(Regex("[\\w-]{11}")))return false
+        if(cachedAudio(id)!=null)return true
+        val job=warming[id] ?: run { if(warming.size>=2)return false
+            host.scope.launch(start=CoroutineStart.LAZY){try{fetchAudio(track,File(cacheDir,"$id.audio"),false);withContext(Dispatchers.IO){trimCache()}}catch(_:Exception){}}.also{warming[id]=it;it.invokeOnCompletion{warming.remove(id)}} }
+        job.join();return cachedAudio(id)!=null
     }
+    fun cachedAudio(id: String): File? = File(cacheDir,"$id.audio").takeIf { it.isFile }
     fun cancelExport() { exportCancelled.set(true);exportSession?.let { FFmpegKit.cancel(it) } }
     private suspend fun exportSource(track: JSONObject,format: String): File {
         require(format in listOf("Original","MP3 320","Opus 128"));check(!exportCancelled.get()) { "Export cancelled" }

@@ -69,7 +69,7 @@ class DesktopService : Service() {
         }
         web.addJavascriptInterface(Bridge(), "TimbreAndroid")
         player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, MyDownloadHelper.createDataSourceFactory())))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DesktopSongSource.Factory(DefaultDataSource.Factory(this, MyDownloadHelper.createDataSourceFactory()), storage::cachedAudio)))
             .build()
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
         mediaSession = android.media.session.MediaSession(this, "Timbre")
@@ -255,7 +255,7 @@ class DesktopService : Service() {
         "cache-status" -> withContext(Dispatchers.IO) { storage.cacheStatus() }
         "cache-limit" -> withContext(Dispatchers.IO) { storage.cacheLimit(args.getInt(0)) }
         "cache-clear" -> withContext(Dispatchers.IO) { storage.clearCache() }
-        "cache-track", "warm" -> { val track=args.getJSONObject(0); if(track.optString("kind")=="youtube")storage.warm(track);true }
+        "cache-track", "warm" -> { val track=args.getJSONObject(0); track.optString("kind")!="youtube"||storage.warm(track) }
         "connections-state" -> storage.connections.state()
         "lastfm-connect" -> storage.connections.connect(args.getString(0),args.getString(1))
         "lastfm-finish" -> storage.connections.finish()

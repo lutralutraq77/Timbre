@@ -25,6 +25,14 @@ local desktop IPC cannot operate on Android; its settings and bridge actions are
 The shared interface does not imply identical personalized recommendations or
 automatic PC-library synchronization. Experimental metadata sync remains separate.
 
+## Unreleased
+
+The next online song is fetched while the current one plays, as on the desktop. Before,
+Android skipped that fetch whenever the current song was still being saved, and a queued
+song ignored its fetched copy, so every song change depended on the network at that moment.
+With the screen off that could stop autoplay. `DesktopSongSource` now picks the copy when
+the song starts.
+
 ## 1.0.1
 
 Music keeps going with the app in the background. Android WebView freezes a hidden page
