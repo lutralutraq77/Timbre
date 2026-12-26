@@ -9,11 +9,13 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import app.n_zik.android.timbre.desktop.DesktopSongSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
 @OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -22,12 +24,13 @@ class DesktopSongSourceTest {
     private val opened = mutableListOf<DataSpec>()
     private val upstream = object : DataSource {
         override fun addTransferListener(listener: TransferListener) {}
-        override fun open(dataSpec: DataSpec): Long { opened += dataSpec; return 1 }
+        override fun open(dataSpec: DataSpec): Long { opened += dataSpec; if (broken) throw IOException("No answer"); return 1 }
         override fun getUri(): Uri? = opened.lastOrNull()?.uri
         override fun close() {}
         override fun read(buffer: ByteArray, offset: Int, length: Int) = -1
     }
     private var cached: File? = null
+    private var broken = false
     private val factory = DesktopSongSource.Factory({ upstream }) { id -> cached.takeIf { id == "abcdefghijk" } }
     private fun song(position: Long = 0, id: String = "abcdefghijk") =
         DataSpec.Builder().setUri("https://www.youtube.com/watch?v=$id").setPosition(position).build()
@@ -54,6 +57,18 @@ class DesktopSongSourceTest {
         copy.open(song(position = 500))
         assertEquals("file", opened.last().uri.scheme)
         assertEquals(500, opened.last().position)
+    }
+
+    @Test
+    fun aStreamThatNeverOpenedGivesWayToTheCopy() {
+        val song = factory.createDataSource()
+        broken = true
+        repeat(2) { assertThrows(IOException::class.java) { song.open(song()) } }
+        assertEquals("www.youtube.com", opened.last().uri.host)
+        cached = File("/cache/abcdefghijk.audio")
+        broken = false
+        song.open(song())
+        assertEquals("file:///cache/abcdefghijk.audio", opened.last().uri.toString())
     }
 
     @Test

@@ -109,6 +109,7 @@ test('Android is told once when playback is held between songs, and waits native
  audio.setHold(true);audio.setHold(true);audio.setHold(false);
  assert.deepEqual(calls.map(c=>[c.method,c.args[0]]),[['audio-hold',true],['audio-hold',false]]);
  const wait=window.musical.recoveryDelay(1000);assert.equal(calls.at(-1).method,'recovery-delay');reply(calls.at(-1),null);await wait;
+ const brief=window.musical.recoveryDelay(1000,10000);assert.deepEqual([...calls.at(-1).args],[1000,10000]);reply(calls.at(-1),null);await brief;
 });
 
 test('player events do not depend on EventTarget, which a frozen background page skips',()=>{

@@ -11,8 +11,9 @@ import java.io.File
  * song starts. The queue is handed to the player long before that, so its addresses cannot tell.
  * With the screen off this matters most: the network may be slow or gone when the song changes.
  *
- * ExoPlayer uses one source for a whole song and may open it many times. The first open decides,
- * because the copy and the stream can be different formats, and mixing them would break the song.
+ * ExoPlayer uses one source for a whole song and may open it many times. The first open that works
+ * decides, because the copy and the stream can be different formats, and mixing them would break the
+ * song. Until then nothing has been read, so a stream that does not open still gives way to a copy.
  */
 @UnstableApi
 class DesktopSongSource(private val upstream: DataSource, private val cached: (String) -> File?) : DataSource by upstream {
@@ -22,8 +23,8 @@ class DesktopSongSource(private val upstream: DataSource, private val cached: (S
     override fun open(dataSpec: DataSpec): Long {
         val id = dataSpec.uri.takeIf { it.host == "www.youtube.com" }?.getQueryParameter("v")
             ?: return upstream.open(dataSpec)
-        if (!decided) { copy = cached(id)?.let(Uri::fromFile); decided = true }
-        return upstream.open(copy?.let(dataSpec::withUri) ?: dataSpec)
+        if (!decided) copy = cached(id)?.let(Uri::fromFile)
+        return upstream.open(copy?.let(dataSpec::withUri) ?: dataSpec).also { decided = true }
     }
 
     // Kotlin's "by" leaves out Java default methods.

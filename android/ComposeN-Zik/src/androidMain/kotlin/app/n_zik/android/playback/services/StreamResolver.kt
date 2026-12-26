@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import org.jetbrains.annotations.NonBlocking
 import java.util.Collections
@@ -70,6 +71,7 @@ import android.database.sqlite.SQLiteConstraintException
 import okhttp3.Request
 import com.metrolist.innertubex.extraction.AudioQuality as InnerTubeXAudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
+import com.metrolist.innertubex.extraction.StreamResolveException
 
 private const val TAG = "StreamResolver"
 
@@ -614,6 +616,28 @@ private suspend fun resolveFormatUrl(
 internal fun isInnerTubeSessionChangeCancellation(e: CancellationException): Boolean =
     e.message?.contains("InnerTube session changed", ignoreCase = true) == true
 
+/** YouTube's own answer that a song cannot be played here. Asking again gets the same answer. */
+internal fun refusedByYouTube(error: Throwable): Boolean = causes(error).any {
+    it is StreamResolveException &&
+        (it.reason == StreamResolveException.Reason.UNAVAILABLE || it.reason == StreamResolveException.Reason.AGE_RESTRICTED)
+}
+
+/**
+ * Runs [resolve], and once more after [startOver] if it failed. A second try helps with an expired
+ * address or a connection that went silent. It only costs time when YouTube refuses the song, and
+ * when the player has moved on and interrupted the load, it holds up the song that is wanted now.
+ */
+internal fun <T> resolveWithRetry(startOver: (Exception) -> Unit, resolve: () -> T): T =
+    try {
+        resolve()
+    } catch (e: Exception) {
+        if (refusedByYouTube(e) || causes(e).any { it is InterruptedException }) throw e
+        startOver(e)
+        resolve()
+    }
+
+private fun causes(error: Throwable) = generateSequence(error) { it.cause }.take(10)
+
 /**
  * Try to resolve stream via InnerTubeX (new pipeline).
  * Returns null if InnerTubeX fails, allowing fallback to legacy cipher pipeline.
@@ -986,14 +1010,11 @@ fun MyDownloadHelper.createDataSourceFactory(): DataSource.Factory {
             return@Factory dataSpec.withResolvedStream(cachedStream).buildUpon().setKey(videoId).build()
         }
 
-        try {
-            resolveFresh()
-        } catch (e: Exception) {
+        resolveWithRetry(startOver = { e ->
             Timber.tag("StreamResolver").w(e, "Download resolve failed for $videoId, invalidating URL cache and retrying")
             streamUrlCache.invalidate(videoId)
             try { downloadCache.removeResource(videoId) } catch (_: Exception) {}
-            resolveFresh()
-        }
+        }) { resolveFresh() }
     }
 
     return CacheDataSource.Factory()
@@ -1155,5 +1176,11 @@ private fun DataSpec.processForDownload(
 @UnstableApi
 internal suspend fun resolveDesktopStream(videoId: String): CachedStreamUrl {
     require(videoId.matches(Regex("[\\w-]{11}")))
-    return streamUrlCache[videoId] ?: resolveStreamUriInternal(videoId, AudioQualityFormat.High, false, false)
+    return streamUrlCache[videoId] ?: withinTime { resolveStreamUriInternal(videoId, AudioQualityFormat.High, false, false) }
 }
+
+private const val DESKTOP_RESOLVE_MILLIS = 60_000L
+
+/** Fetching ahead allows two songs at a time, so one that never gets an answer must give up its place. */
+internal suspend fun <T : Any> withinTime(limit: Long = DESKTOP_RESOLVE_MILLIS, block: suspend () -> T): T =
+    withTimeoutOrNull(limit) { block() } ?: throw IOException("YouTube did not answer in time")

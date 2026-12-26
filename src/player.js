@@ -1,10 +1,15 @@
 /* Musical playback state machine. GPL-3.0-only. */
 (function (root) {
+  // How long autoplay tries to get sound from a song before it moves on, and how long when the song
+  // after it is already here.
+  const PATIENCE = 40000, PATIENCE_WITH_NEXT = 10000;
+  // Waits before another try when the next song, or recommendations for it, could not be fetched.
+  const AHEAD_WAITS = [5000, 10000, 20000, 40000, 60000];
   class Player {
     constructor({ audio, resolve, related, warm = null, changed = () => {}, report = () => {}, delay = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
       Object.assign(this, { audio, resolve, related, warm, changed, report, delay });
       this.changed = () => { this.syncHold(); this.syncNativeQueue(); changed(); };
-      this.continued = false; this.skips = 0;
+      this.continued = false; this.skips = 0; this.silentSince = null; this.retryingAhead = null;
       this.recoveryAttempts = 0; this.restorePosition = null; this.stopAtEnd = false; this.continueQueue = true; this.positions = {}; this.chapterEnding = -1;
       this.queue = []; this.index = -1; this.generation = 0; this.loadVersion = 0;
       this.autoplay = true; this.repeat = 'off'; this.shuffle = false;
@@ -20,10 +25,14 @@
       });
       audio.addEventListener('loadedmetadata', () => this.changed());
       audio.addEventListener('durationchange', () => this.changed());
-      audio.addEventListener('play', () => this.changed());
+      audio.addEventListener('play', () => {
+        // Resumed after a pause in the middle of a silence, which starts counting again.
+        if (this.silentSince !== null && !this.loading) this.silentSince = Date.now();
+        this.changed();
+      });
       audio.addEventListener('pause', () => this.changed());
-      audio.addEventListener('waiting', () => { this.buffering = true; this.changed(); });
-      audio.addEventListener('playing', () => { this.buffering = false; this.continued = true; this.skips = 0; this.changed(); });
+      audio.addEventListener('waiting', () => { this.buffering = true; this.silentSince = this.silentSince ?? Date.now(); this.changed(); });
+      audio.addEventListener('playing', () => { this.buffering = false; this.continued = true; this.skips = 0; this.silentSince = null; this.changed(); });
       audio.addEventListener('error', () => {
         if (!this.loading && audio.error) this.playbackFailed();
       });
@@ -32,19 +41,31 @@
     // Between two songs nothing is playing, and Android may stop an app that looks idle.
     // The hold tells it that playback is about to continue.
     syncHold() { this.audio.setHold?.(this.intent && (this.loading || this.waitingAtEnd)); }
+    // Another try helps after a lost connection or an expired address, and works for sure when a copy of
+    // the song was fetched meanwhile. It does not help when YouTube refuses the song, and with another
+    // song to go on with, one that stays silent should not keep the listener waiting for minutes.
+    get canRecover() {
+      const { refused, fetched } = this.audio.error || {};
+      if (this.current?.kind !== 'youtube' || this.recoveryAttempts >= 3 || refused) return false;
+      if (!this.canSkip || this.silentSince === null || fetched) return true;
+      return Date.now() - this.silentSince < (this.nextIsHere() ? PATIENCE_WITH_NEXT : PATIENCE);
+    }
     playbackFailed() {
       const message = 'This track could not play. Try Retry, or choose another song.';
       if (!this.intent) this.giveUp(message);
-      else if (this.current?.kind === 'youtube' && this.recoveryAttempts < 3) void this.recover();
+      else if (this.canRecover) void this.recover();
       else void this.skipUnplayable(message);
     }
-    giveUp(message) { this.intent = false; this.loading = false; this.waitingAtEnd = false; this.report(message); this.changed(); }
+    // The pause matters on Android: its lock screen only starts a player that is not already meant to play.
+    giveUp(message) { this.intent = false; this.loading = false; this.waitingAtEnd = false; this.audio.pause(); this.report(message); this.changed(); }
     // Autoplay moves past a song that cannot play. A song the listener just chose stops with an
     // explanation instead, and so does a run of failures, which means the connection is at fault.
+    get canSkip() {
+      if (!this.continued || this.skips >= 3 || this.repeat === 'one' || this.current?.book || this.stopAtEnd || !this.continueQueue) return false;
+      return this.autoplay || this.repeat === 'all' || this.nextIndex() >= 0;
+    }
     async skipUnplayable(message) {
-      if (!this.continued || this.skips >= 3 || this.repeat === 'one' || this.current?.book || this.stopAtEnd || !this.continueQueue) {
-        this.giveUp(message); return;
-      }
+      if (!this.canSkip) { this.giveUp(message); return; }
       this.skips++;
       this.report(`Skipped ${this.current.title || 'a song'}: it could not play.`);
       await this.next(true);
@@ -90,6 +111,7 @@
         ? transition.index : this.queue.findIndex(track => track.id === transition.id);
       if (index < 0) return;
       this.loadVersion++; this.index = index; this.recoveryAttempts = 0; this.continued = true;
+      this.silentSince = this.buffering ? Date.now() : null;
       this.loading = false; this.waitingAtEnd = false; this.buffering = false;
       this.intent = !this.audio.paused; this.visited.add(this.current.id);
       this.planned = this.queue[transition.nextIndex]
@@ -117,7 +139,7 @@
     async playAt(index, refresh = false, recoveryPosition = null, continued = false) {
       if (!this.queue[index]) return;
       const version = ++this.loadVersion;
-      if (recoveryPosition === null) { this.recoveryAttempts = 0; this.continued = continued; if (!continued) this.skips = 0; }
+      if (recoveryPosition === null) { this.recoveryAttempts = 0; this.silentSince = Date.now(); this.continued = continued; if (!continued) this.skips = 0; }
       if (this.restorePosition) this.audio.removeEventListener('loadedmetadata', this.restorePosition);
       this.restorePosition = null;
       let recoverAfterLoad = false, failure = null;
@@ -147,7 +169,7 @@
         if (recoveryPosition !== null && this.intent) this.report('');
       } catch (error) {
         if (version === this.loadVersion) {
-          recoverAfterLoad = this.intent && this.current?.kind === 'youtube' && this.audio.error && this.recoveryAttempts < 3;
+          recoverAfterLoad = this.intent && this.audio.error && this.canRecover;
           if (!recoverAfterLoad) { if (this.intent && this.continued) failure = error; else { this.intent = false; this.report(error.message); } }
         }
       } finally {
@@ -165,10 +187,17 @@
       position = position ?? (Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0);
       this.recoveryAttempts++; this.loading = true; this.syncHold(); this.audio.pause(); this.changed();
       this.report('Refreshing the audio stream…');
-      // The wait itself fails when the connection stays away.
-      try { await this.delay(1000); }
-      catch (error) { if (version === this.loadVersion) this.giveUp(error.message); return; }
+      // The wait itself fails when the connection stays away. Then a song that is already here can play instead.
+      const detour = this.canSkip && this.nextIsHere(), started = Date.now();
+      try { await this.delay(1000, detour ? PATIENCE_WITH_NEXT : undefined); }
+      catch (error) {
+        if (version !== this.loadVersion) return;
+        if (detour && this.intent) await this.skipUnplayable(error.message); else this.giveUp(error.message);
+        return;
+      }
       if (version !== this.loadVersion) return;
+      // Time without a connection does not count against the song.
+      this.silentSince = (this.silentSince ?? started) + Date.now() - started;
       if (!this.intent) { this.loading = false; this.changed(); return; }
       await this.playAt(this.index, true, position);
     }
@@ -222,6 +251,27 @@
       this.planned = chosen ? { from: this.current, track: chosen.track } : null;
       return chosen?.index ?? -1;
     }
+    // Whether the next song can play without a connection.
+    nextIsHere() {
+      const next = this.queue[this.nextIndex()];
+      return !!next && (next.kind === 'local' || (this.warmTarget?.track === next && !!this.warmTarget.fetched));
+    }
+    // Finds the next song if there is none yet, and fetches it. False when it is not here afterwards.
+    async lookAhead() { await this.fill(true); return this.warmNext(); }
+    // That can fail while a phone sleeps, and there is time to try again until the current song ends.
+    async retryAhead() {
+      const version = this.loadVersion;
+      if (this.retryingAhead === version) return;
+      this.retryingAhead = version;
+      try {
+        for (const wait of AHEAD_WAITS) {
+          await this.delay(wait);
+          if (version !== this.loadVersion || !this.intent || await this.lookAhead()) return;
+        }
+      } catch {
+        // No connection for minutes. The interface looks again shortly before the song ends.
+      } finally { if (this.retryingAhead === version) this.retryingAhead = null; }
+    }
     warmCurrent() {
       const track = this.current;
       if (!this.warm || !track) return Promise.resolve(false);
@@ -237,7 +287,8 @@
       const target = { track, expires: Date.now() + 5 * 60 * 1000 };
       this.warmTarget = target;
       this.warmTask = Promise.resolve().then(() => this.warm(track)).catch(() => false).then(ok => {
-        if (!ok && this.warmTarget === target) this.warmTarget = null;
+        target.fetched = ok;
+        if (!ok && this.warmTarget === target) { this.warmTarget = null; void this.retryAhead(); }
         return ok;
       });
       return this.warmTask;
@@ -279,7 +330,7 @@
       if (this.audio.duration !== Infinity && this.audio.currentTime - (this.current?.startTime || 0) > 3) { this.audio.currentTime = this.current?.startTime || 0; return; }
       if (this.index > 0) await this.playAt(this.index - 1);
     }
-    async fill() {
+    async fill(quiet = false) {
       if (!this.autoplay || this.repeat !== 'off' || !this.current || this.current.book) return;
       if (this.filling) return this.filling;
       const remaining = this.shuffle
@@ -304,7 +355,8 @@
         } catch (error) {
           if (generation === this.generation) {
             this.attempted.delete(seed.id);
-            this.report(`Autoplay: ${error.message}`);
+            if (!quiet) this.report(`Autoplay: ${error.message}`);
+            void this.retryAhead();
           }
         } finally {
           if (generation === this.generation) { this.filling = null; this.changed(); void this.warmNext(); }

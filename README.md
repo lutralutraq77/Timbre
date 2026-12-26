@@ -43,7 +43,7 @@ Musical replaces that flow with a tested player state machine:
 
 YouTube playback is resolved by the original InnerTubeX engine, including its client selection, cipher management, remote player configuration, media probing and fallback strategy. N-Zik's original token-generation HTML runs in a hidden sandboxed Electron window with networking disabled; the host performs its bounded attestation requests. The former yt-dlp stream extractor is no longer used for playback or downloads.
 
-Stream failures trigger up to three recovery attempts, with a one-second delay, fresh extraction and restoration of the song position. Failed client profiles are avoided for five minutes; a changed cipher configuration clears those failures. Pausing, stopping or choosing another song cancels recovery. The engine's bounded-range requirements are honored during streaming, seeking and downloads.
+Stream failures trigger up to three recovery attempts, with a one-second delay, fresh extraction and restoration of the song position. A song that autoplay reached, or that stalled halfway, is not tried again after 40 seconds without sound, or 10 seconds when the next song is ready; the next song plays instead. Failed client profiles are avoided for five minutes; a changed cipher configuration clears those failures. Pausing, stopping or choosing another song cancels recovery. The engine's bounded-range requirements are honored during streaming, seeking and downloads.
 
 If no new recommendations are available, Musical stops and tells you. Retry reloads the current song and retries autoplay. A playback failure is shown explicitly; it does not silently cycle through the entire queue.
 
@@ -55,7 +55,7 @@ The measured first-song extraction fell from 2,207 ms to 317 ms after preparatio
 
 Musical now resolves the next queued song and prebuffers its first 1 MiB while the current song plays. Shuffle reserves its next choice so the song it preloads is the song it plays. Search warms the first result; hovering or keyboard-focusing another song for 250 ms prepares that selection too. Overlapping requests share one extraction. Near the end of long tracks, Musical refreshes aged preloads.
 
-The start buffer is held only in memory, with up to six cached tracks and two background buffer requests at once. Cached bytes play immediately while the rest continues streaming. The original engine selects the audio format and quality. Retry requests a fresh stream URL. Background preload failures fall back to ordinary loading.
+The start buffer is held only in memory, with up to six cached tracks and two background buffer requests at once. Cached bytes play immediately while the rest continues streaming. The original engine selects the audio format and quality. Retry requests a fresh stream URL. Background preload failures are tried again while the current song plays, and otherwise fall back to ordinary loading.
 
 In the first live InnerTubeX verification on this laptop, a cold online start took 3,947 ms and an automatically prebuffered transition took 21 ms. These are individual measurements, not a guarantee for every song or connection. First-time tracks can still need a few seconds if they were not prepared ahead of time.
 
