@@ -189,7 +189,7 @@ class DesktopStorage(private val host: DesktopService) {
                     currentCoroutineContext().ensureActive()
                     val request=Request.Builder().url(entry.url);entry.requestHeaders.forEach { (k,v)->request.header(k,v) };request.header("Range","bytes=$offset-${offset+262143}")
                     audioClient.newCall(request.build()).execute().use { response ->
-                        if(response.code in REFUSED_ADDRESS)desktopStreamRefused(id,entry.url,host.hasBegun(id))
+                        if(response.code in REFUSED_ADDRESS)desktopStreamRefused(id,entry.url,host.songs.hasBegun(id))
                         require(response.isSuccessful) { "Audio download failed (${response.code})" }
                         require(offset==0L||response.code==206) { "Server did not resume the download" }
                         total=response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: if(response.code==200)response.body?.contentLength() ?: -1 else -1

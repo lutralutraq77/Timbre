@@ -33,7 +33,8 @@ class DesktopSongSourceTest {
     }
     private var cached: File? = null
     private var broken = false
-    private val factory = DesktopSongSource.Factory({ upstream }) { id -> cached.takeIf { id == "abcdefghijk" } }
+    private var playing: String? = null
+    private val factory = DesktopSongSource.Factory({ upstream }, { playing }) { id -> cached.takeIf { id == "abcdefghijk" } }
     private fun song(position: Long = 0, id: String = "abcdefghijk") =
         DataSpec.Builder().setUri("https://www.youtube.com/watch?v=$id").setPosition(position).build()
 
@@ -92,15 +93,18 @@ class DesktopSongSourceTest {
 
     @Test
     fun onlyTheSongThatPlaysAndTheNextOneCountAsBegun() {
-        fun begun() = listOf("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc").filter { factory.hasBegun(it) }
-        val playing = factory.createDataSource()
-        playing.open(song(id = "aaaaaaaaaaa"))
+        fun begun() = listOf("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd").filter(factory::hasBegun)
+        val first = factory.createDataSource()
+        playing = "aaaaaaaaaaa"
+        first.open(song(id = "aaaaaaaaaaa"))
         factory.createDataSource().open(song(id = "bbbbbbbbbbb"))
-        playing.open(song(id = "aaaaaaaaaaa", position = 500))
+        first.open(song(id = "aaaaaaaaaaa", position = 500))
         assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), begun())
+        playing = "bbbbbbbbbbb"
         factory.createDataSource().open(song(id = "ccccccccccc"))
         assertEquals(listOf("bbbbbbbbbbb", "ccccccccccc"), begun())
-        assertTrue("The song after it was replaced in the queue", factory.hasBegun("aaaaaaaaaaa", playing = "aaaaaaaaaaa"))
+        factory.createDataSource().open(song(id = "ddddddddddd"))
+        assertEquals("The next song was replaced in the queue", listOf("bbbbbbbbbbb", "ddddddddddd"), begun())
     }
 
     @Test

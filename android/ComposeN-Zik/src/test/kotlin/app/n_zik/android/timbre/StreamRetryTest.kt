@@ -69,15 +69,13 @@ class StreamRetryTest {
 
     @Test
     fun aRefusalOnABadConnectionIsNotTheLastWord() {
-        // Another app might have been allowed to play the song, but its request got lost.
-        val partly = refusal(Reason.UNAVAILABLE, "playability:UNPLAYABLE", "request:PlayerRequestTimeoutException")
-        assertFalse(refusedByYouTube(partly))
-        assertEquals("address", firstTryFails(partly))
-    }
-
-    @Test
-    fun aRefusalCountsWhenThePhoneCannotMakeAToken() {
-        assertTrue(refusedByYouTube(refusal(Reason.UNAVAILABLE, "playability:UNPLAYABLE", "request:PoTokenException")))
+        // Another app might have been allowed to play the song, but its request got lost, or the token for it.
+        for (lost in listOf("request:PlayerRequestTimeoutException", "request:PoTokenException")) {
+            tries = 0
+            val partly = refusal(Reason.UNAVAILABLE, "playability:UNPLAYABLE", lost)
+            assertFalse(refusedByYouTube(partly))
+            assertEquals("address", firstTryFails(partly))
+        }
     }
 
     @Test

@@ -20,7 +20,6 @@ import app.kreate.android.me.knighthat.utils.Toaster
 import app.n_zik.android.core.network.client.NetworkClientFactory
 import app.n_zik.android.core.network.client.Store
 
-import app.n_zik.android.core.security.potoken.PoTokenException
 import app.n_zik.android.core.security.potoken.PoTokenGenerator
 import it.fast4x.innertube.Innertube
 import it.fast4x.innertube.models.PlayerResponse
@@ -632,18 +631,14 @@ private suspend fun resolveFormatUrl(
 internal fun isInnerTubeSessionChangeCancellation(e: CancellationException): Boolean =
     e.message?.contains("InnerTube session changed", ignoreCase = true) == true
 
-/** What the extractor notes for an app that needs a token which this phone could not make. */
-private val NO_TOKEN = "request:${PoTokenException::class.simpleName}"
-
 /**
  * YouTube's own answer that a song cannot be played here. Asking again gets the same answer, unless a
  * request was lost on the way: they ask as different apps, and only some of those may play the song.
- * A token that this phone could not make is not a lost request.
  */
 internal fun refusedByYouTube(error: Throwable): Boolean = causes(error).any {
     it is StreamResolveException &&
         (it.reason == StreamResolveException.Reason.UNAVAILABLE || it.reason == StreamResolveException.Reason.AGE_RESTRICTED) &&
-        it.diagnostics?.attempts.orEmpty().none { attempt -> attempt.outcome.startsWith("request:") && attempt.outcome != NO_TOKEN }
+        it.diagnostics?.attempts.orEmpty().none { attempt -> attempt.outcome.startsWith("request:") }
 }
 
 /** YouTube was reached, but gave no address for the song. */

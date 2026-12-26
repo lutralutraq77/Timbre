@@ -27,7 +27,7 @@ class DesktopService : Service() {
     var activity: DesktopActivity? = null
     lateinit var web: DesktopWebView
     private lateinit var player: ExoPlayer
-    private lateinit var songs: DesktopSongSource.Factory
+    lateinit var songs: DesktopSongSource.Factory
     lateinit var storage: DesktopStorage
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val tracks = ConcurrentHashMap<String, JSONObject>()
@@ -70,7 +70,7 @@ class DesktopService : Service() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean = true
         }
         web.addJavascriptInterface(Bridge(), "TimbreAndroid")
-        songs = DesktopSongSource.Factory(DefaultDataSource.Factory(this, MyDownloadHelper.createDataSourceFactory()), storage::cachedAudio)
+        songs = DesktopSongSource.Factory(DefaultDataSource.Factory(this, MyDownloadHelper.createDataSourceFactory()), { current?.optString("id") }, storage::cachedAudio)
         player = DesktopPlayer.create(this, songs)
         player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
         mediaSession = android.media.session.MediaSession(this, "Timbre")
@@ -124,7 +124,6 @@ class DesktopService : Service() {
             }
         }
     }
-    fun hasBegun(id: String) = songs.hasBegun(id, playing = current?.optString("id"))
     private fun failed(error: PlaybackException) {
         if (player.playWhenReady) handover.songStopped()
         val id = player.currentMediaItem?.mediaId.orEmpty()
