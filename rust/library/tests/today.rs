@@ -39,6 +39,7 @@ fn one_strange_entry_costs_no_other_and_stays_in_its_place() {
     assert_eq!(serde_json::to_value(&today.saved).unwrap()["library"][1], json!({"id": 7, "title": "Strange"}));
     assert_eq!(today.differences, Vec::<String>::new());
     assert!(today.to_string().ends_with("could not be read: 2, would change: 0"), "{today}");
+    assert_eq!(today.problems(), ["not read: id: number, title: text"; 2], "says what is wrong, not whose song it is");
 }
 
 #[test]

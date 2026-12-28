@@ -87,3 +87,19 @@ pub extern "system" fn Java_test_timbre_Core_note(mut env: JNIEnv, _: JClass, li
 pub extern "system" fn Java_test_timbre_Core_report(env: JNIEnv, _: JClass) -> jstring {
     env.new_string(app().log.text()).unwrap().into_raw()
 }
+
+/// Opens an unpacked copy of today's library and logs how much was understood, in numbers only.
+#[no_mangle]
+pub extern "system" fn Java_test_timbre_Core_openLibrary(mut env: JNIEnv, _: JClass, folder: JString) {
+    let (folder, started) = (text(&mut env, &folder), std::time::Instant::now());
+    let log = &app().log;
+    match timbre_library::open(std::path::Path::new(&folder)) {
+        Ok(today) => {
+            log.add(format!("TEST 4: opened in {} ms", started.elapsed().as_millis()));
+            for line in today.to_string().lines().map(String::from).chain(today.problems()) {
+                log.add(format!("TEST 4: {line}"));
+            }
+        }
+        Err(error) => log.add(format!("TEST 4: NOT OPENED: {error}")),
+    }
+}

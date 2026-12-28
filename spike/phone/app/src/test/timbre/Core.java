@@ -25,6 +25,7 @@ final class Core {
     static native void play(String list);
     static native void pause(boolean paused);
     static native void next();
+    static native void openLibrary(String folder);
     static native void stop();
     static native String status();
     static native void note(String line);

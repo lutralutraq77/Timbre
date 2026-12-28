@@ -3,6 +3,7 @@ package test.timbre;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Debug;
@@ -15,8 +16,11 @@ import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public final class Main extends Activity {
     private final Handler clock = new Handler(Looper.getMainLooper());
@@ -35,6 +39,8 @@ public final class Main extends Activity {
         button(page, "Next song", Core::next);
         button(page, "Stop playing", () -> startService(new Intent(this, Playback.class).setAction("stop")));
         button(page, "3. Look at the screens written in Rust", () -> startActivity(new Intent(this, Screens.class)));
+        button(page, "4. Open a copy of my library", () -> startActivityForResult(
+            new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 4));
         button(page, "Share the results", () -> startActivity(Intent.createChooser(
             new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, results()), "Share the results")));
         now = new TextView(this);
@@ -51,8 +57,31 @@ public final class Main extends Activity {
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
         if (getIntent().getBooleanExtra("play", false))
             startForegroundService(new Intent(this, Playback.class).setAction("play").putExtra("list", songs()));
+        if (getIntent().getData() != null) openLibrary(getIntent().getData());
         if (getIntent().getBooleanExtra("screens", false)) startActivity(new Intent(this, Screens.class));
         if (getIntent().getBooleanExtra("engine", false)) Core.testEngine(songs());
+    }
+
+    @SuppressWarnings("deprecation") @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 4 && result == RESULT_OK && data != null && data.getData() != null) openLibrary(data.getData());
+    }
+
+    /** Unpacks the three lists that today's Timbre saved, has Rust read them, and throws them away again. */
+    private void openLibrary(Uri copy) {
+        File folder = new File(getCacheDir(), "library");
+        File[] lists = {new File(folder, "library.json"), new File(folder, "files.json"), new File(folder, "downloads.json")};
+        folder.mkdirs();
+        for (File list : lists) list.delete();
+        try (ZipInputStream zip = new ZipInputStream(getContentResolver().openInputStream(copy))) {
+            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; )
+                for (File list : lists) if (list.getName().equals(entry.getName())) try (FileOutputStream out = new FileOutputStream(list)) {
+                    byte[] piece = new byte[8192];
+                    for (int n; (n = zip.read(piece)) > 0; ) out.write(piece, 0, n);
+                }
+            Core.openLibrary(folder.getPath());
+        } catch (java.io.IOException | RuntimeException e) { Core.note("TEST 4: NOT OPENED: " + e); }
+        for (File list : lists) list.delete();
     }
 
     @Override protected void onResume() { super.onResume(); show(); }

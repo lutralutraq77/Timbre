@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 playback-engine = { path = "../../../../Music-Galaxy/engine" }
+timbre-library = { path = "../../../rust/library" }
 # Only to switch on the bindings for Android, which rquickjs doesn't bring along
 rquickjs = { version = "0.9", features = ["bindgen"] }
 symphonia = { version = "0.6.1", features = ["aac", "isomp4", "mkv"] }

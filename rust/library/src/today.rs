@@ -81,9 +81,40 @@ impl Opened {
         lists.map(|list| list.unreadable.len()).sum()
     }
 
+    /// Why something was not understood, without what is in it: safe to share. At most ten of each.
+    pub fn problems(&self) -> Vec<String> {
+        let saved = &self.saved;
+        let lists = [&saved.library, &saved.favourites, &saved.queue].into_iter().chain(saved.playlists.iter().map(|list| &list.tracks));
+        let unread = lists.flat_map(|list| &list.unreadable).map(|(_, value)| format!("not read: {}", shape(value)));
+        let changed = self.differences.iter().map(|place| {
+            // Further down stand ids, except the names of a song's fields, which follow its number
+            let parts: Vec<&str> = place.split(" › ").collect();
+            let field = parts.len() > 3 && parts[parts.len() - 2].parse::<usize>().is_ok();
+            let start = parts[..parts.len().min(3)].join(" › ");
+            if field { format!("would change: {start} … {}", parts[parts.len() - 1]) } else { format!("would change: {start}") }
+        });
+        unread.take(10).chain(changed.take(10)).collect()
+    }
+
     /// Local songs in the library whose place isn't known
     pub fn without_file(&self) -> usize {
         self.saved.library.songs.iter().filter(|song| song.kind == crate::Kind::Local && !self.files.contains_key(&song.id)).count()
+    }
+}
+
+/// The shape of an entry without what is in it: "id: number, title: text"
+fn shape(value: &Value) -> String {
+    let kind = |value: &Value| match value {
+        Value::Null => "nothing",
+        Value::Bool(_) => "yes or no",
+        Value::Number(_) => "number",
+        Value::String(_) => "text",
+        Value::Array(_) => "list",
+        Value::Object(_) => "group",
+    };
+    match value {
+        Value::Object(fields) => fields.iter().map(|(name, value)| format!("{name}: {}", kind(value))).collect::<Vec<_>>().join(", "),
+        value => kind(value).into(),
     }
 }
 
