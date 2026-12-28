@@ -16,3 +16,4 @@
 - YouTube sends a live stream as small MP4 files. Decoded one by one they would click at every joint; given to one decoder as one long file that can't be jumped in, they join without a gap (`Broadcast` in `rust/core/src/load.rs`). (2026-12)
 - `scripts/test-guard.sh` takes any `fit(` in changed code for a focused test. Give a Rust function another name. (2026-12)
 - To drive the Linux app in the cloud: `Xvfb` with `xdotool`, inside `dbus-run-session`. A program that was started before keeps running under another number when only its session is ended, so take the newest `timbre` process, or the wrong window answers. (2026-12)
+- `cpal` leaves the buffer to PulseAudio by default, which takes two seconds: Pause, Next and the volume then come two seconds late. `piece()` in `rust/core/src/output.rs` sets it. To measure, record the monitor of a `module-null-sink` with `parec` and note when it goes quiet. (2026-12)

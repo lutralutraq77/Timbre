@@ -26,3 +26,5 @@
 - 28 December 2026, Claude's choice: the Rust app has its own library folder and copies today's library into it at the first start, so the old app goes on working. If that fails, it tries again at the next start.
 - 28 December 2026, Claude's choice: an audiobook has no "Load Cover from File" any more, because its cover loads by itself.
 - 28 December 2026: a review of the Linux app found 13 faults, now fixed. The larger ones: a name typed without its ending could replace a file unasked; books in a folder inside a folder of music became songs; and writing tags could damage the pictures in some MP3 files.
+- 28 December 2026: the Linux app in Rust is released as version 2.0.0, built by GitHub (`release.yml`). The user's choice. An installed Electron app that can update itself gets it as its next update.
+- 28 December 2026: the user found Pause and Next slow on Linux. PulseAudio and PipeWire took two seconds of sound at once, which went on playing. Now they get a tenth of a second.

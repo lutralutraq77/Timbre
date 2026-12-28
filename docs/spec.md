@@ -175,6 +175,6 @@ It does what today's Linux app does, with the same words and the same screens as
 - L4. A file is only replaced by a finished one that was read back, and never without the user having chosen that name. What is half written goes away when Timbre ends.
 - L5. A folder of music can hold a folder of audiobooks: the nearest one counts.
 - L6. Long work runs one at a time, shows how far it is, and can be cancelled.
-- L7. The desktop's media panel plays, pauses, goes on and back, jumps, and changes shuffle, repeat and volume.
+- L7. The desktop's media panel plays, pauses, goes on and back, jumps, and changes shuffle, repeat and volume. Whatever is pressed is heard within about a tenth of a second.
 - L8. An update is fetched from the release marked latest, checked against its sum, and put in place on Quit.
 - L9. Without FFmpeg, only what needs it says so. Without WebKitGTK the app says what to install.
