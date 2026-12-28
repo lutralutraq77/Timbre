@@ -158,6 +158,54 @@ fn a_song_with_chapters_stays_one_song() {
     assert_eq!(songs(&info, &About { book: true, ..about }).len(), 3);
 }
 
+/// An MP3 file with an ID3 tag of version 2.3, made of these frames
+fn tagged(folder: &Folder, file: &str, frames: &[(&str, &str)]) -> PathBuf {
+    let path = folder.make(&format!("{TONE} -map_metadata -1 -id3v2_version 0 {file}"));
+    let frames: Vec<u8> = frames.iter().flat_map(|(name, text)| [name.as_bytes(), &(text.len() as u32 + 1).to_be_bytes(), &[0, 0, 0], text.as_bytes()].concat()).collect();
+    let size = [21, 14, 7, 0].map(|shift| (frames.len() >> shift) as u8 & 127);
+    fs::write(&path, [b"ID3\x03\0\0", &size[..], &frames, &fs::read(&path).unwrap()].concat()).unwrap();
+    path
+}
+
+#[test]
+fn old_tags_do_not_cut_off_the_new_ones() {
+    let folder = Folder::new("old");
+    let long = "Concerto-for-Two-Violins-in-D-minor,-BWV-1043-日本";
+    let info = same_as_today(&folder.make(&format!("{TONE} -metadata title={long} -metadata album=Début -write_id3v1 1 both.mp3")), 0.06);
+    assert_eq!(info.title, long);
+    // Only old tags: title, artist, album and year, in 128 bytes at the end
+    let path = tagged(&folder, "old.mp3", &[]);
+    let old = [&b"TAGShort"[..], &[0; 85], b"1993", &[0; 31]].concat();
+    fs::write(&path, [fs::read(&path).unwrap(), old].concat()).unwrap();
+    let info = same_as_today(&path, 0.06);
+    assert_eq!((info.title.as_str(), info.year), ("Short", 1993));
+}
+
+#[test]
+fn a_day_is_no_year_and_numbers_from_itunes_are_no_description() {
+    let folder = Folder::new("itunes");
+    let path = tagged(&folder, "itunes.mp3", &[("TDAT", "0507"), ("COMM", "engiTunNORM\0 00000A2B 00000B1C"), ("TYER", "1993")]);
+    let info = ours(&path);
+    assert_eq!((info.year, info.description.as_str()), (1993, ""));
+}
+
+#[test]
+fn pictures_of_chapters_are_no_titles() {
+    let folder = Folder::new("pictures");
+    fs::write(folder.0.join("book.txt"), BOOK).unwrap();
+    let path = folder.make(&format!("{TONE} -i book.txt -map_metadata 1 -c:a aac -f mp4 book.m4b"));
+    let mut bytes = fs::read(&path).unwrap();
+    let mut change = |from: &[u8], to: &[u8]| {
+        let at = bytes.windows(from.len()).position(|part| part == from).unwrap();
+        bytes[at..at + to.len()].copy_from_slice(to);
+    };
+    // Without the second list, and with a track that says it holds pictures
+    change(b"chpl", b"none");
+    change(b"hdlr\0\0\0\0\0\0\0\0text", b"hdlr\0\0\0\0\0\0\0\0vide");
+    fs::write(&path, bytes).unwrap();
+    assert_eq!(ours(&path).chapters, []);
+}
+
 #[test]
 fn a_file_without_tags_gets_its_own_name() {
     let folder = Folder::new("bare");

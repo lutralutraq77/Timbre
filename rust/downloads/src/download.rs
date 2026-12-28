@@ -40,14 +40,24 @@ impl Downloads {
         check_id(id)?;
         let _working = Working::begin(&self.working, id)?;
         let partial = Partial::beside(&self.folder.join(format!("download-{id}")));
+        let read = || {
+            let ending = if is_webm(partial.path()) { "webm" } else { "m4a" };
+            let name = format!("download-{id}.{ending}");
+            let file = File::open(partial.path()).map_err(|e| format!("Could not save downloaded audio: {e}"))?;
+            Ok::<_, String>((timbre_files::read(file, &name)?, name))
+        };
         let copied = cache.get(id).is_some_and(|cached| fs::copy(cached, partial.path()).is_ok_and(|size| size > 0));
-        if !copied {
-            fetch(online, id, &partial, u64::MAX, progress).await?;
-        }
-        let ending = if is_webm(partial.path()) { "webm" } else { "m4a" };
-        let name = format!("download-{id}.{ending}");
-        let file = File::open(partial.path()).map_err(|e| format!("Could not save downloaded audio: {e}"))?;
-        let info = timbre_files::read(file, &name)?;
+        let cached = if copied { read().ok() } else { None };
+        let (info, name) = match cached {
+            Some(found) => found,
+            None => {
+                if copied {
+                    cache.remove(id);
+                }
+                fetch(online, id, &partial, u64::MAX, progress).await?;
+                read()?
+            }
+        };
 
         let local = timbre_files::new_id().map_err(|e| e.to_string())?;
         let about = About { id: &local, file_name: &name, artwork: &song.artwork, added, book: false };

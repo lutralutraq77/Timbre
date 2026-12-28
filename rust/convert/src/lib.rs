@@ -6,6 +6,7 @@ mod mp3;
 mod opus;
 mod resample;
 mod sound;
+mod surround;
 mod zip;
 
 pub use export::{convert, file_name, Format, Library, CANCELLED};
