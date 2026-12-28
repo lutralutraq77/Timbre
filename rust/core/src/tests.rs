@@ -301,6 +301,26 @@ fn the_library_is_kept_with_what_the_screens_do_not_know() {
 }
 
 #[test]
+fn a_download_is_found_again_and_can_be_deleted() {
+    let home = folder("downloads");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    let file = tone(&home.join("audio"), "download-dQw4w9WgXcQ.webm", 1.0, 3277);
+    let song = Song { id: "local:1".into(), kind: Kind::Local, title: "Saved".into(), downloaded: true, source_id: "dQw4w9WgXcQ".into(), ..Song::default() };
+    core.store.add_download(song, file.clone());
+    core.tell("download", r#"{"id":"dQw4w9WgXcQ"}"#).unwrap();
+    let state = core.tell("state", "null").unwrap();
+    assert_eq!((&state["library"], &state["messages"], &state["jobs"]), (&json!(1), &json!(["Already downloaded"]), &json!([])));
+    core.save();
+    let again = Core::with(&home, &home, RATE).unwrap();
+    assert_eq!(again.store.path("local:1"), Some(file.clone()));
+    again.tell("enqueue", r#"{"id":"local:1","kind":"local"}"#).unwrap();
+    again.tell("deleteDownload", r#""local:1""#).unwrap();
+    assert!(!file.exists() && again.player.queue().1.is_empty());
+    assert_eq!(again.tell("library", "null").unwrap()["library"], json!([]));
+    assert!(again.tell("deleteDownload", r#""local:1""#).is_err());
+}
+
+#[test]
 fn the_screens_get_the_queue_only_when_it_changed() {
     let home = folder("state");
     let core = Core::with(&home, &home, RATE).unwrap();

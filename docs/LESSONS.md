@@ -8,3 +8,4 @@
 - symphonia 0.6.1 leaves out more than it says: WebM files with chapters don't open, WAV tags and WebM titles are lost, M4A files don't jump any more once they were read to the end, and after a jump the time of Opus and Vorbis sound is off. `rust/files/src/left_out.rs` and `rust/convert/src/sound.rs` correct this, so open files with `timbre_files::Source` or `timbre_convert::Sound`, not with symphonia itself. (2026-12)
 - FFmpeg writes a chapter that starts at x.5 s one second late into Opus files. In tests, use times such as 4.25 s. (2026-12)
 - LAME: end with `FlushGap`. `FlushNoGap` loses the last piece of the song and only prints "strange error flushing buffer". (2026-12)
+- `rust/ui/build.sh` leaves the old screens in the folder when `wasm-bindgen` isn't on the PATH, and `rust/android/build.sh` then packs those. Look at the time of `timbre-ui_bg.wasm`, or don't hide the script's output. (2026-12)

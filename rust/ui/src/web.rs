@@ -1,5 +1,8 @@
 //! The few things the screens ask from the web view itself
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 pub fn window() -> web_sys::Window {
@@ -41,4 +44,60 @@ pub fn height() -> f64 {
 pub fn address_number(name: &str) -> Option<usize> {
     let search = window().location().search().ok()?;
     search.trim_start_matches('?').split('&').find_map(|part| part.strip_prefix(name)?.strip_prefix('=')?.parse().ok())
+}
+
+// The core of the app, which Android puts on the page as `TimbreCore`. Its answers begin with "=", or with "!" and what went wrong.
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = TimbreCore, js_name = tell)]
+    fn core_tell(name: &str, about: &str) -> String;
+    #[wasm_bindgen(js_namespace = TimbreCore, js_name = ask)]
+    fn core_ask(number: u32, name: &str, about: &str);
+}
+
+thread_local! {
+    static HAS_CORE: bool = js_sys::Reflect::has(&window(), &JsValue::from_str("TimbreCore")).unwrap_or(false);
+    static QUESTIONS: RefCell<(u32, HashMap<u32, js_sys::Function>)> = RefCell::default();
+}
+
+/// Without it, in a browser, the screens show made-up music
+pub fn has_core() -> bool {
+    HAS_CORE.with(|has| *has)
+}
+
+fn answer(text: String) -> Result<String, String> {
+    match text.strip_prefix('=') {
+        Some(good) => Ok(good.into()),
+        None => Err(text.trim_start_matches('!').into()),
+    }
+}
+
+/// For what the core answers at once
+pub fn tell(name: &str, about: &str) -> Result<String, String> {
+    answer(core_tell(name, about))
+}
+
+/// For what takes a while. The core answers through `timbreAnswer(number, text)`.
+pub async fn ask(name: &str, about: &str) -> Result<String, String> {
+    let done = js_sys::Promise::new(&mut |resolve, _| {
+        let number = QUESTIONS.with_borrow_mut(|questions| {
+            questions.0 += 1;
+            questions.1.insert(questions.0, resolve);
+            questions.0
+        });
+        core_ask(number, name, about);
+    });
+    let text = wasm_bindgen_futures::JsFuture::from(done).await.ok().and_then(|text| text.as_string());
+    answer(text.unwrap_or("!Timbre did not answer.".into()))
+}
+
+pub fn listen_for_answers() {
+    let hear = Closure::<dyn Fn(u32, JsValue)>::new(|number: u32, text: JsValue| {
+        if let Some(resolve) = QUESTIONS.with_borrow_mut(|questions| questions.1.remove(&number)) {
+            let _ = resolve.call1(&JsValue::NULL, &text);
+        }
+    });
+    let _ = js_sys::Reflect::set(&window(), &JsValue::from_str("timbreAnswer"), hear.as_ref());
+    hear.forget();
 }

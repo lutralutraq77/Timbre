@@ -2282,8 +2282,27 @@ dependencies = [
  "serde_json",
  "symphonia",
  "symphonia-adapter-libopus",
+ "timbre-downloads",
+ "timbre-files",
  "timbre-library",
  "tokio",
+]
+
+[[package]]
+name = "timbre-downloads"
+version = "0.1.0"
+dependencies = [
+ "timbre-files",
+ "timbre-library",
+]
+
+[[package]]
+name = "timbre-files"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "symphonia",
+ "timbre-library",
 ]
 
 [[package]]

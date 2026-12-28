@@ -1,12 +1,14 @@
 //! What is open, what plays, and what the buttons do
 
 use crate::data::{self, AlbumPage, AlbumRef, ArtistPage, ArtistRef, Book, Found, Library, Playlist, Song, SongRef};
-use crate::queue::{Queue, Repeat};
 use crate::web;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
+use timbre_library::Repeat;
+
+pub type Queue = timbre_library::Queue<SongRef>;
 
 pub const WINDOW: usize = 400;
 
@@ -118,6 +120,10 @@ pub struct App {
     pub loading: Signal<bool>,
     pub elapsed: Signal<u32>,
     loads: Signal<u32>,
+    /// The version of the core's queue that is shown
+    seen: Signal<Option<u64>>,
+    /// The version of the core's library that is shown
+    library_seen: Signal<u64>,
     pub sleep: Signal<Sleep>,
     pub volume: Signal<u32>,
 
@@ -194,8 +200,10 @@ impl App {
             loading: Signal::default(),
             elapsed: Signal::default(),
             loads: Signal::default(),
+            seen: Signal::default(),
+            library_seen: Signal::default(),
             sleep: Signal::default(),
-            volume: Signal::new(70),
+            volume: Signal::new(saved.volume),
             mood: Signal::new("All"),
             feed: Signal::default(),
             feed_for: Signal::default(),
@@ -216,11 +224,11 @@ impl App {
             jobs: Signal::default(),
             importing: Signal::default(),
             imports: Signal::default(),
-            paper: Signal::default(),
-            css: Signal::default(),
+            paper: Signal::new(saved.paper),
+            css: Signal::new(saved.css),
             output: Signal::default(),
             cache: Signal::new(data::cache()),
-            cache_limit: Signal::new(512),
+            cache_limit: Signal::new(saved.cache_limit),
             hold: Signal::default(),
             holds: Signal::default(),
             ignore_taps_until: Signal::default(),
@@ -246,6 +254,12 @@ impl App {
     /// For what only the finished app can do
     pub fn not_yet(self, what: &str) {
         self.say(format!("{what} isn't built yet"));
+    }
+
+    pub fn quit(self) {
+        if !self.tell("quit", ()) {
+            self.not_yet("Quit");
+        }
     }
 
     // Finding your way
@@ -405,7 +419,100 @@ impl App {
 
     // Playing
 
+    /// In the app, the core plays and keeps the queue, and this shows what it does. True if it was told.
+    fn tell(self, name: &str, about: impl serde::Serialize) -> bool {
+        if !web::has_core() {
+            return false;
+        }
+        if let Err(error) = data::tell(name, about) {
+            self.say(error);
+        }
+        self.look();
+        true
+    }
+
+    /// Looks at what the core does. Four times a second, and after each button.
+    pub fn look(mut self) {
+        if !web::has_core() {
+            return;
+        }
+        let Some(state) = data::state(*self.seen.peek()) else { return };
+        fn set<T: PartialEq + 'static>(mut signal: Signal<T>, value: T) {
+            if *signal.peek() != value {
+                signal.set(value);
+            }
+        }
+        if let Some(queue) = state.queue {
+            let mut new = Queue::new(queue.songs);
+            new.at = queue.at.min(new.songs.len().saturating_sub(1));
+            (new.shuffle, new.repeat, new.autoplay) = (queue.shuffle, queue.repeat, queue.autoplay);
+            self.queue.set(new);
+            self.seen.set(Some(state.version));
+        }
+        // Search results don't always say how long a song is. Once it plays, that is known.
+        let seconds = state.duration.round() as u32;
+        if self.current().is_some_and(|song| seconds > 0 && song.seconds != seconds) {
+            let mut queue = self.queue.write();
+            let at = queue.at;
+            Rc::make_mut(&mut queue.songs[at]).seconds = seconds;
+        }
+        set(self.playing, state.playing);
+        set(self.loading, state.loading);
+        set(self.elapsed, state.elapsed as u32);
+        set(self.sleep, match state.sleep {
+            data::Sleeping::Off => Sleep::Off,
+            data::Sleeping::In { left, minutes } => Sleep::In(left.ceil() as u32, minutes),
+            data::Sleeping::AtEnd => Sleep::AtEnd,
+        });
+        if let Some(song) = self.current() {
+            let plays = state.plays as u32;
+            if plays > 0 && self.plays.peek().get(&song.id) != Some(&plays) {
+                self.plays.write().insert(song.id.clone(), plays);
+            }
+            let elapsed = state.elapsed as u32;
+            if song.book && state.playing && self.positions.peek().get(&song.id) != Some(&elapsed) {
+                self.positions.write().insert(song.id.clone(), elapsed);
+            }
+        }
+        set(self.jobs, state.jobs.into_iter().map(|job| (job.song.id.clone(), (job.song, job.label))).collect());
+        if *self.library_seen.peek() != state.library {
+            self.library_seen.set(state.library);
+            let saved = data::load();
+            set(self.songs, saved.songs);
+            set(self.favourites, saved.favourites);
+            set(self.playlists, saved.playlists);
+        }
+        for message in state.messages {
+            self.say(message);
+        }
+    }
+
+    /// Hands the core what the user changed. Call once, in the outermost component.
+    pub fn remember_changes(self) {
+        fn on_change<T: PartialEq + Clone + serde::Serialize + 'static>(part: &'static str, now: impl Fn() -> T + 'static) {
+            let mut before = use_hook(|| CopyValue::new(None::<T>));
+            use_effect(move || {
+                let now = now();
+                let changed = before.peek().as_ref().is_some_and(|before| *before != now);
+                if changed {
+                    data::save(part, &now);
+                }
+                before.set(Some(now));
+            });
+        }
+        on_change("favourites", move || (self.favourites)());
+        on_change("playlists", move || (self.playlists)());
+        on_change("searchHistory", move || (self.history)());
+        on_change("volume", move || (self.volume)() as f64 / 100.0);
+        on_change("theme", move || if (self.paper)() { "Paper" } else { "Dark" });
+        on_change("cssLive", move || (self.css)());
+        on_change("cacheMb", move || (self.cache_limit)());
+    }
+
     pub fn play(mut self, songs: Vec<SongRef>, at: usize) {
+        if !songs.is_empty() && self.tell("play", serde_json::json!({ "songs": songs, "at": at })) {
+            return;
+        }
         if !songs.is_empty() {
             self.queue.write().play(songs, at);
             self.begin();
@@ -413,7 +520,9 @@ impl App {
     }
 
     pub fn shuffle(mut self, songs: Vec<SongRef>) {
-        self.queue.write().shuffle = true;
+        if !self.tell("choose", serde_json::json!({ "shuffle": true })) {
+            self.queue.write().shuffle = true;
+        }
         let at = web::random(songs.len());
         self.play(songs, at);
     }
@@ -433,6 +542,9 @@ impl App {
     }
 
     pub fn play_at(mut self, index: usize) {
+        if self.tell("playAt", index) {
+            return;
+        }
         self.queue.write().go_to(index);
         self.begin();
     }
@@ -467,13 +579,18 @@ impl App {
 
     pub fn toggle(mut self) {
         if self.current().is_some() {
-            self.playing.toggle();
+            if !self.tell("toggle", ()) {
+                self.playing.toggle();
+            }
         } else if let Some(song) = self.library.peek().songs.first() {
             self.play_with_its_album(song);
         }
     }
 
     pub fn next(mut self) {
+        if self.tell("next", ()) {
+            return;
+        }
         let next = self.queue.write().following(web::random);
         match next {
             Some(next) => self.play_at(next),
@@ -482,6 +599,9 @@ impl App {
     }
 
     pub fn previous(self) {
+        if self.tell("previous", ()) {
+            return;
+        }
         let at = self.queue.peek().at;
         if *self.elapsed.peek() > 3 {
             self.seek(0);
@@ -491,26 +611,59 @@ impl App {
     }
 
     pub fn seek(mut self, seconds: u32) {
-        self.elapsed.set(seconds);
+        if !self.tell("seek", seconds) {
+            self.elapsed.set(seconds);
+        }
     }
 
     pub fn play_next(mut self, song: &SongRef) {
-        self.queue.write().play_next(song.clone());
+        if !self.tell("playNext", song) {
+            self.queue.write().play_next(song.clone());
+        }
         self.say(format!("{} will play next", song.title));
     }
 
     pub fn enqueue(mut self, song: &SongRef) {
-        self.queue.write().add(song.clone());
+        if !self.tell("enqueue", song) {
+            self.queue.write().add(song.clone());
+        }
         self.say(format!("Added {} to queue", song.title));
     }
 
     pub fn cycle_repeat(mut self) {
-        let mut queue = self.queue.write();
-        queue.repeat = match queue.repeat {
+        let repeat = match self.queue.peek().repeat {
             Repeat::Off => Repeat::All,
             Repeat::All => Repeat::One,
             Repeat::One => Repeat::Off,
         };
+        if !self.tell("choose", serde_json::json!({ "repeat": repeat })) {
+            self.queue.write().repeat = repeat;
+        }
+    }
+
+    pub fn toggle_shuffle(mut self) {
+        let shuffle = !self.queue.peek().shuffle;
+        if !self.tell("choose", serde_json::json!({ "shuffle": shuffle })) {
+            self.queue.write().shuffle = shuffle;
+        }
+    }
+
+    pub fn toggle_autoplay(mut self) {
+        let autoplay = !self.queue.peek().autoplay;
+        if !self.tell("choose", serde_json::json!({ "autoplay": autoplay })) {
+            self.queue.write().autoplay = autoplay;
+        }
+    }
+
+    pub fn remove_at(mut self, index: usize) {
+        if !self.tell("remove", index) {
+            self.queue.write().remove(index);
+        }
+    }
+
+    pub fn set_volume(mut self, volume: u32) {
+        self.volume.set(volume);
+        self.tell("volume", volume as f64 / 100.0);
     }
 
     /// Once a second
@@ -551,7 +704,14 @@ impl App {
     }
 
     pub fn set_sleep(mut self, sleep: Sleep) {
-        self.sleep.set(sleep);
+        let told = match sleep {
+            Sleep::Off => serde_json::json!({ "kind": "off" }),
+            Sleep::In(left, minutes) => serde_json::json!({ "kind": "in", "left": left, "minutes": minutes }),
+            Sleep::AtEnd => serde_json::json!({ "kind": "atEnd" }),
+        };
+        if !self.tell("sleep", told) {
+            self.sleep.set(sleep);
+        }
         self.popover.set(None);
         self.say(match sleep {
             Sleep::Off => "Sleep timer off".into(),
@@ -797,6 +957,9 @@ impl App {
     // Songs coming in and going out
 
     pub fn download(mut self, song: &SongRef) {
+        if song.online && self.tell("download", song) {
+            return;
+        }
         if !song.online {
             return self.not_yet("Saving a copy of a file");
         }
@@ -826,10 +989,21 @@ impl App {
     }
 
     pub fn cancel_download(mut self, id: &str) {
+        if self.tell("cancelDownload", id) {
+            return;
+        }
         self.jobs.write().remove(id);
     }
 
     pub fn delete_download(mut self, song: &Song) {
+        if web::has_core() {
+            self.dialog.set(None);
+            match data::tell("deleteDownload", &song.id) {
+                Ok(()) => self.say("Download deleted"),
+                Err(error) => self.say(error),
+            }
+            return self.look();
+        }
         let was_current = self.queue.write().forget(&song.id);
         if was_current {
             self.playing.set(false);
@@ -846,6 +1020,9 @@ impl App {
 
     pub fn import(mut self, books: bool) {
         self.close_menus();
+        if web::has_core() {
+            return self.not_yet("Importing");
+        }
         self.importing.set(true);
         self.imports += 1;
         let turn = *self.imports.peek();

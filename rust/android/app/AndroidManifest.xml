@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.lutralutraq77.timbre.rust" android:versionCode="1" android:versionName="0.1">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <application android:label="Timbre Rust" android:icon="@drawable/app_icon" android:allowBackup="false" android:extractNativeLibs="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+    <activity android:name="timbre.Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|uiMode|keyboard|keyboardHidden|navigation">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+      <intent-filter android:label="Use as library">
+        <action android:name="android.intent.action.VIEW"/><action android:name="android.intent.action.SEND"/>
+        <category android:name="android.intent.category.DEFAULT"/><data android:mimeType="application/zip"/>
+      </intent-filter>
+      <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+    </activity>
+    <service android:name="timbre.Playback" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+  </application>
+</manifest>

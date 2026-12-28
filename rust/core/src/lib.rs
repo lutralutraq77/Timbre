@@ -3,6 +3,7 @@
 //! take a while because it goes to YouTube Music.
 
 mod decode;
+mod downloading;
 mod load;
 pub mod music;
 mod output;
@@ -11,6 +12,7 @@ mod store;
 
 pub use player::{Player, Sleep, Status};
 
+use downloading::Downloading;
 use load::{Load, Trouble};
 use music::Music;
 use output::Output;
@@ -23,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Instant;
 use store::{Changes, Store};
+use timbre_downloads::{Cache, Downloads, USUAL_MB};
 use timbre_library::{ArtistRef, Kind, Repeat, Song};
 
 type Result<T> = std::result::Result<T, String>;
@@ -33,6 +36,9 @@ pub struct Core {
     music: Arc<Music>,
     store: Arc<Store>,
     out: Arc<Output>,
+    downloading: Arc<Downloading>,
+    /// Where the app keeps downloaded and imported songs
+    audio: PathBuf,
     pub player: Arc<Player>,
     log: Arc<Log>,
 }
@@ -126,7 +132,10 @@ impl Core {
         let around = Surroundings { runtime: runtime.handle().clone(), engine: engine.clone(), music: music.clone(), store: store.clone(), log: log.clone(), folder: scratch.join("playing"), player: link.clone() };
         let player = Player::new(Box::new(around), out.clone());
         let _ = link.set(Arc::downgrade(&player));
-        let core = Core { runtime, engine, music, store, out, player, log };
+        let audio = folder.join("audio");
+        let (downloads, cache) = (Downloads::open(&audio)?, Cache::open(scratch.join("desktop-audio"), USUAL_MB)?);
+        let downloading = Downloading::new(downloads, cache, engine.clone(), store.clone());
+        let core = Core { runtime, engine, music, store, out, downloading, audio, player, log };
         core.restore();
         Ok(core)
     }
@@ -195,6 +204,13 @@ impl Core {
             }
             "volume" => player.set_volume(read(about)?),
             "sleep" => player.sleep(read(about)?),
+            "download" => self.downloading.begin(self.runtime.handle(), read(about)?),
+            "cancelDownload" => self.downloading.cancel(&read::<String>(about)?),
+            "deleteDownload" => {
+                let id: String = read(about)?;
+                player.forget(&id);
+                self.store.delete_download(&id, &self.audio)?;
+            }
             "save" => self.store.save(read::<Changes>(about)?),
             _ => return Err(format!("Timbre doesn't know \"{name}\".")),
         }
@@ -211,6 +227,11 @@ impl Core {
             let (version, songs, at) = self.player.queue();
             state["version"] = version.into();
             state["queue"] = json!({ "songs": songs.iter().map(|song| &**song).collect::<Vec<_>>(), "at": at, "shuffle": shuffle, "repeat": repeat, "autoplay": autoplay });
+        }
+        state["library"] = self.store.version().into();
+        state["jobs"] = json!(self.downloading.all());
+        if let Some(messages) = state["messages"].as_array_mut() {
+            messages.extend(self.downloading.messages().into_iter().map(Value::from));
         }
         if let Some(song) = &status.song {
             state["plays"] = self.store.plays(&song.id).into();

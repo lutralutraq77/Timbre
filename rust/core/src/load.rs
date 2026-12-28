@@ -98,12 +98,7 @@ impl Load {
             Ok::<_, std::io::Error>(file)
         };
         let load = Load::new(make().map_err(|e| Trouble { text: format!("There is no room to load this song ({e})."), refused: true })?);
-        let wanted = playback_engine::Song {
-            video_id: song.id.clone(),
-            title: song.title.clone(),
-            artist: song.artist.clone(),
-            duration_ms: (song.duration > 0.0).then_some((song.duration * 1000.0) as u32),
-        };
+        let wanted = crate::downloading::wanted(song);
         let mine = load.clone();
         runtime.spawn(async move {
             if let Err(trouble) = mine.fetch(&engine, &wanted).await {
@@ -157,8 +152,7 @@ impl Load {
     /// Without a connection it pays to wait a little. Any other trouble goes to the player.
     async fn wait_for_connection(&self, error: Error, waits: &mut std::slice::Iter<'_, u64>) -> Result<(), Trouble> {
         let refused = matches!(error, Error::Unavailable(_) | Error::AgeRestricted(_) | Error::InvalidId);
-        // Only the first part is for people, the routes tried come after it
-        let text = error.to_string().split(';').next().unwrap_or_default().to_string();
+        let text = crate::downloading::for_people(&error);
         match waits.next() {
             Some(seconds) if matches!(error, Error::Offline(_)) && !self.dropped.load(SeqCst) => {
                 tokio::time::sleep(Duration::from_secs(*seconds)).await;

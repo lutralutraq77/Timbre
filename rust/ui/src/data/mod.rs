@@ -1,18 +1,27 @@
-//! What the screens show. They get everything through the functions here, which return made-up data
-//! until the Rust core takes their place.
+//! What the screens show. They get everything through the functions here: from the core in the app,
+//! and made-up data in a browser, for looking at the screens on their own.
 
+mod core;
 mod library;
 mod sample;
 
+pub use core::Sleep as Sleeping;
 pub use library::{Artist, Book, Library};
-pub use sample::*;
+pub use timbre_library::{AlbumRef, ArtistRef};
 
+use crate::web;
+use serde::{Deserialize, Serialize};
 use std::rc::Rc;
+
+pub type Found = timbre_library::Found<SongRef>;
+pub type ArtistPage = timbre_library::ArtistPage<SongRef>;
+pub type AlbumPage = timbre_library::AlbumPage<SongRef>;
 
 pub type SongRef = Rc<Song>;
 
 /// A song or a chapter of an audiobook. Text that isn't known is empty.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "timbre_library::Song", into = "timbre_library::Song")]
 pub struct Song {
     pub id: String,
     pub title: String,
@@ -49,54 +58,22 @@ impl Song {
     }
 }
 
+impl timbre_library::Queued for Song {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn source_id(&self) -> &str {
+        &self.source_id
+    }
+    fn book(&self) -> bool {
+        self.book
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Playlist {
     pub id: String,
     pub name: String,
-    pub songs: Vec<SongRef>,
-}
-
-/// An album or artist found online: enough to show a card and to open its page
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct AlbumRef {
-    pub id: String,
-    pub title: String,
-    pub artist: String,
-    pub artist_id: String,
-    pub year: String,
-    pub artwork: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ArtistRef {
-    pub id: String,
-    pub name: String,
-    pub artwork: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Found {
-    pub songs: Vec<SongRef>,
-    pub artists: Vec<ArtistRef>,
-    pub albums: Vec<AlbumRef>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ArtistPage {
-    pub name: String,
-    pub listeners: String,
-    pub description: String,
-    pub artwork: String,
-    pub songs: Vec<SongRef>,
-    pub more_songs: bool,
-    pub albums: Vec<AlbumRef>,
-    pub singles: Vec<AlbumRef>,
-    pub similar: Vec<ArtistRef>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct AlbumPage {
-    pub album: AlbumRef,
     pub songs: Vec<SongRef>,
 }
 
@@ -107,6 +84,56 @@ pub struct Saved {
     pub playlists: Vec<Playlist>,
     pub queue: Vec<SongRef>,
     pub history: Vec<String>,
+    /// Seconds into a chapter
     pub positions: Vec<(String, u32)>,
     pub plays: Vec<(String, u32)>,
+    pub volume: u32,
+    pub paper: bool,
+    pub css: String,
+    pub cache_limit: u32,
+}
+
+/// Asks the core, or the made-up data where there is no core
+macro_rules! from {
+    ($($(#[$doc:meta])* $name:ident($($part:ident: $kind:ty),*) -> $answer:ty;)*) => {
+        $($(#[$doc])* pub async fn $name($($part: $kind),*) -> $answer {
+            if web::has_core() { core::$name($($part),*).await } else { sample::$name($($part),*).await }
+        })*
+    };
+}
+
+from! {
+    search(query: String) -> Result<Found, String>;
+    suggest(query: String) -> Vec<String>;
+    /// Songs for a mood, or "All"
+    discover(mood: String) -> Result<Vec<SongRef>, String>;
+    related(song: SongRef) -> Vec<SongRef>;
+    artist_page(artist: ArtistRef) -> Result<ArtistPage, String>;
+    /// All songs in the list that an artist's page named
+    artist_songs(list: String) -> Vec<SongRef>;
+    album_page(album: AlbumRef) -> Result<AlbumPage, String>;
+}
+
+pub use core::{save, state, tell};
+pub use sample::{download, import};
+
+pub fn load() -> Saved {
+    if web::has_core() { core::load() } else { sample::load() }
+}
+
+pub fn file_of(song: &Song) -> String {
+    if web::has_core() { "On this device".into() } else { sample::file_of(song) }
+}
+
+pub fn sound_outputs() -> Vec<String> {
+    if web::has_core() { Vec::new() } else { sample::sound_outputs() }
+}
+
+/// Bytes and number of songs kept for playing offline
+pub fn cache() -> (u64, u32) {
+    if web::has_core() { (0, 0) } else { sample::cache() }
+}
+
+pub fn update_status() -> String {
+    if web::has_core() { "This is a test version".into() } else { sample::update_status() }
 }

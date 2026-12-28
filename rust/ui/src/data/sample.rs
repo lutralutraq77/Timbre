@@ -117,6 +117,10 @@ pub fn load() -> Saved {
         history: ["harbour lights", "teal room", "ida verne"].map(String::from).to_vec(),
         positions: vec![("t101".into(), 1500), ("t102".into(), 900)],
         plays: [("t1", 14), ("t8", 9), ("t11", 6), ("t3", 4)].map(|(id, n)| (id.into(), n)).to_vec(),
+        volume: 70,
+        paper: false,
+        css: String::new(),
+        cache_limit: 512,
         songs: if count == 0 { songs } else { songs.iter().cloned().chain(books()).collect() },
     }
 }
@@ -193,7 +197,7 @@ pub async fn artist_page(artist: ArtistRef) -> Result<ArtistPage, String> {
         description: format!("{name} writes small, unhurried songs and records them at home. The first tapes were passed between friends, and later releases kept the same sound: close voices, old keyboards, and the odd passing train. Most songs begin as short sketches and are finished in one evening, often with the windows open. Concerts are rare, quiet and usually sold out within the day."),
         artwork: String::new(),
         songs: online().into_iter().filter(|s| s.artist == *name).collect(),
-        more_songs: true,
+        more_songs: format!("VL{name}"),
         albums: albums_of(name),
         singles: vec![AlbumRef { id: format!("S-{name}"), title: "Demo Tape".into(), artist: name.clone(), artist_id: format!("A-{name}"), year: "2024".into(), artwork: String::new() }],
         similar: names.iter().filter(|n| *n != name).take(4).map(|n| artist_ref(n)).collect(),
@@ -201,7 +205,7 @@ pub async fn artist_page(artist: ArtistRef) -> Result<ArtistPage, String> {
     })
 }
 
-pub async fn artist_songs(_name: String) -> Vec<SongRef> {
+pub async fn artist_songs(_list: String) -> Vec<SongRef> {
     sleep(300).await;
     online().into_iter().take(12).collect()
 }

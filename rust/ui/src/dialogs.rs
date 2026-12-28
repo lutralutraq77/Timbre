@@ -76,7 +76,7 @@ pub fn MainMenu() -> Element {
     let books = use_callback(move |()| app.import(true));
     let export = use_callback(move |()| app.dialog.set(Some(Dialog::Export)));
     let preferences = use_callback(move |()| app.go(crate::state::Place::Settings));
-    let quit = use_callback(move |()| app.not_yet("Quit"));
+    let quit = use_callback(move |()| app.quit());
     rsx! {
         div { class: "popover-anchor", "data-menu": "1", onclick: |e| e.stop_propagation(),
             button { class: "btn flat icon", title: "Main menu", "aria-label": "Main menu", "aria-haspopup": "menu", "aria-expanded": "{open}", onclick: move |_| app.toggle_popover(Popover::Main), Icon { name: "list" } }

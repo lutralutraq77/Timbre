@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use timbre_library::{open, Kind, Opened, Playing, Playlist, Saved, Song, Songs};
@@ -15,6 +15,8 @@ pub struct Store {
     folder: PathBuf,
     library: Mutex<Opened>,
     unsaved: AtomicBool,
+    /// Goes up when songs came or went, so the screens read the library again
+    version: AtomicU64,
     writing: Mutex<()>,
 }
 
@@ -52,7 +54,7 @@ impl Store {
     pub fn open(folder: &Path) -> Result<Store, String> {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         let library = if folder.join("library.json").exists() || folder.join("library.json.bak").exists() { open(folder)? } else { empty() };
-        Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), writing: Mutex::default() })
+        Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), version: AtomicU64::new(0), writing: Mutex::default() })
     }
 
     fn library(&self) -> MutexGuard<'_, Opened> {
@@ -84,6 +86,43 @@ impl Store {
         // Every chapter of an audiobook is in the same file
         let library = self.library();
         library.path(id).or_else(|| library.path(id.split_once(":chapter:")?.0))
+    }
+
+    pub fn version(&self) -> u64 {
+        self.version.load(SeqCst)
+    }
+
+    pub fn is_downloaded(&self, id: &str) -> bool {
+        self.library().saved.library.songs.iter().any(|song| song.downloaded && song.source_id == id)
+    }
+
+    pub fn add_download(&self, song: Song, path: PathBuf) {
+        let library = &mut *self.library();
+        library.files.insert(song.id.clone(), path.to_string_lossy().into_owned());
+        library.downloads.insert(song.source_id.clone(), song.clone());
+        library.saved.library.songs.push(song);
+        self.lists_changed(library);
+    }
+
+    /// Removes a download's file and takes it out of every list
+    pub fn delete_download(&self, id: &str, audio: &Path) -> Result<(), String> {
+        let library = &mut *self.library();
+        let song = library.saved.library.songs.iter().find(|song| song.id == id).cloned().ok_or("This song is not in the library any more.")?;
+        timbre_downloads::delete(&song, &library.files, audio)?;
+        timbre_downloads::forget(&mut library.saved, id);
+        library.files.remove(id);
+        library.downloads.remove(&song.source_id);
+        self.lists_changed(library);
+        Ok(())
+    }
+
+    /// Where the files are is worth more than a moment: without it a song can't be found again
+    fn lists_changed(&self, library: &Opened) {
+        self.version.fetch_add(1, SeqCst);
+        self.changed();
+        for (name, value) in [("files.json", json!(library.files)), ("downloads.json", json!(library.downloads))] {
+            let _ = put(&self.folder.join(name), value.to_string().as_bytes());
+        }
     }
 
     pub fn local_music(&self, but: &Song) -> Vec<Song> {
@@ -178,6 +217,7 @@ impl Store {
             put(&self.folder.join(name), value.to_string().as_bytes()).map_err(|e| e.to_string())?;
         }
         *self.library() = new;
+        self.version.fetch_add(1, SeqCst);
         Ok(report)
     }
 }

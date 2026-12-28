@@ -121,7 +121,7 @@ impl<S: Queued> Queue<S> {
     }
 }
 
-impl<T: std::ops::Deref<Target = crate::Song>> Queued for T {
+impl Queued for crate::Song {
     fn id(&self) -> &str {
         &self.id
     }
@@ -130,6 +130,19 @@ impl<T: std::ops::Deref<Target = crate::Song>> Queued for T {
     }
     fn book(&self) -> bool {
         self.book
+    }
+}
+
+/// Whatever holds a song can be queued
+impl<T: std::ops::Deref<Target: Queued>> Queued for T {
+    fn id(&self) -> &str {
+        (**self).id()
+    }
+    fn source_id(&self) -> &str {
+        (**self).source_id()
+    }
+    fn book(&self) -> bool {
+        (**self).book()
     }
 }
 
