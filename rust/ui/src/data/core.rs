@@ -71,6 +71,15 @@ pub struct State {
     /// What to say about the export that is under way
     pub export: Option<String>,
     pub lastfm: LastFm,
+    /// These four only on a computer, where the desktop can change it too
+    #[serde(default)]
+    pub volume: Option<f64>,
+    #[serde(default)]
+    pub task: Option<String>,
+    #[serde(default)]
+    pub discord: crate::care::Discord,
+    #[serde(default)]
+    pub update: crate::care::Update,
     /// Only when it changed
     pub queue: Option<Queued>,
 }
@@ -196,6 +205,8 @@ pub fn load() -> Saved {
         sure_faces: sure_faces(whole.choices.other.get("artistMetadata")),
         volume: (whole.settings.volume * 100.0).round() as u32,
         paper: whole.choices.theme == "Paper",
+        top_bar: whole.choices.other.get("navModel").is_some_and(|nav| nav == "Top bar"),
+        hide_books: whole.choices.other.get("discordHideBooks").is_none_or(|hide| hide != false),
         css: whole.choices.css_live,
         output: whole.choices.output_id,
         cache_limit: whole.choices.cache_mb as u32,

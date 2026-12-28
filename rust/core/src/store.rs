@@ -38,6 +38,10 @@ pub struct Changes {
     volume: Option<f64>,
     theme: Option<String>,
     css_live: Option<String>,
+    /// "Sidebar" or "Top bar", on a computer
+    nav_model: Option<String>,
+    /// On a computer: no titles of audiobooks for Discord
+    discord_hide_books: Option<bool>,
     cache_mb: Option<f64>,
     /// What is known about artists, by their name in the library. It adds to what was known.
     artist_metadata: Option<Map<String, Value>>,
@@ -150,6 +154,102 @@ impl Store {
         self.lists_changed(library);
     }
 
+    /// Adds songs, or puts them in place of those with the same id, wherever they are. What only the
+    /// library knows about a song stays. Gives the songs as they are now.
+    pub fn merge(&self, songs: &[Song], files: BTreeMap<String, String>) -> Vec<Song> {
+        let library = &mut *self.library();
+        library.files.extend(files);
+        let saved = &mut library.saved;
+        let mut merged = Vec::new();
+        let mut known: HashMap<String, usize> = saved.library.songs.iter().enumerate().map(|(at, song)| (song.id.clone(), at)).collect();
+        for song in songs {
+            let mut song = song.clone();
+            if let Some(at) = known.get(&song.id) {
+                let old = &mut saved.library.songs[*at];
+                (song.added, song.downloaded) = (old.added, old.downloaded);
+                for (new, old) in [(&mut song.source_id, &old.source_id), (&mut song.artist_id, &old.artist_id), (&mut song.source_artwork, &old.source_artwork)] {
+                    if new.is_empty() {
+                        *new = old.clone();
+                    }
+                }
+                // A song without a cover of its own can have one from YouTube
+                if song.artwork.is_empty() {
+                    song.artwork = song.source_artwork.clone();
+                }
+                for (name, value) in &old.other {
+                    song.other.entry(name.clone()).or_insert(value.clone());
+                }
+                *old = song.clone();
+            } else {
+                known.insert(song.id.clone(), saved.library.songs.len());
+                saved.library.songs.push(song.clone());
+            }
+            merged.push(song);
+        }
+        let new: HashMap<&str, &Song> = merged.iter().map(|song| (song.id.as_str(), song)).collect();
+        for list in saved.playlists.iter_mut().map(|list| &mut list.tracks).chain([&mut saved.favourites]) {
+            for song in &mut list.songs {
+                if let Some(new) = new.get(song.id.as_str()) {
+                    *song = (*new).clone();
+                }
+            }
+        }
+        for song in merged.iter().filter(|song| song.downloaded && !song.source_id.is_empty()) {
+            library.downloads.insert(song.source_id.clone(), song.clone());
+        }
+        self.lists_changed(library);
+        merged
+    }
+
+    /// The id that a file has in the library. The chapters of a book share it.
+    pub fn id_of(&self, path: &Path) -> Option<String> {
+        let library = self.library();
+        let (id, _) = library.files.iter().find(|(_, place)| Path::new(place) == path)?;
+        Some(id.split(":chapter:").next().unwrap_or(id).into())
+    }
+
+    /// The songs that come from the file with this id
+    pub fn ids_in(&self, id: &str) -> Vec<String> {
+        let library = self.library();
+        library.saved.library.songs.iter().map(|song| &song.id).filter(|known| known.split(":chapter:").next() == Some(id)).cloned().collect()
+    }
+
+    pub fn own_files(&self) -> Vec<(Song, PathBuf)> {
+        let library = self.library();
+        library.saved.library.songs.iter().filter(|song| song.kind == Kind::Local).filter_map(|song| Some((song.clone(), library.path(&song.id)?))).collect()
+    }
+
+    pub fn files_moved(&self, moved: &[(PathBuf, PathBuf)]) {
+        let library = &mut *self.library();
+        for place in library.files.values_mut() {
+            if let Some((_, to)) = moved.iter().find(|(from, _)| from == Path::new(place)) {
+                *place = to.to_string_lossy().into_owned();
+            }
+        }
+        self.lists_changed(library);
+    }
+
+    pub fn remove(&self, ids: &HashSet<String>, instead: Option<&str>) {
+        let library = &mut *self.library();
+        let saved = &mut library.saved;
+        let instead = saved.library.songs.iter().find(|song| Some(song.id.as_str()) == instead).cloned();
+        saved.library.songs.retain(|song| !ids.contains(&song.id));
+        for list in saved.playlists.iter_mut().map(|list| &mut list.tracks).chain([&mut saved.favourites]) {
+            let mut there = HashSet::new();
+            list.songs = std::mem::take(&mut list.songs).into_iter()
+                .filter_map(|song| if ids.contains(&song.id) { instead.clone() } else { Some(song) })
+                // The one that stays can be in the list already
+                .filter(|song| instead.as_ref().is_none_or(|instead| instead.id != song.id) || there.insert(song.id.clone())).collect();
+        }
+        library.files.retain(|id, _| !ids.contains(id));
+        library.downloads.retain(|_, song| !ids.contains(&song.id));
+        self.lists_changed(library);
+    }
+
+    pub fn choice(&self, name: &str) -> Value {
+        self.library().saved.choices.other.get(name).cloned().unwrap_or_default()
+    }
+
     pub fn output(&self) -> String {
         self.library().saved.choices.output_id.clone()
     }
@@ -250,6 +350,11 @@ impl Store {
         saved.settings.volume = changes.volume.unwrap_or(saved.settings.volume);
         choices.theme = changes.theme.unwrap_or(std::mem::take(&mut choices.theme));
         choices.css_live = changes.css_live.unwrap_or(std::mem::take(&mut choices.css_live));
+        for (name, value) in [("navModel", changes.nav_model.map(Value::from)), ("discordHideBooks", changes.discord_hide_books.map(Value::from))] {
+            if let Some(value) = value {
+                choices.other.insert(name.into(), value);
+            }
+        }
         choices.cache_mb = changes.cache_mb.unwrap_or(choices.cache_mb);
         if let Some(new) = changes.artist_metadata {
             let known = choices.other.entry("artistMetadata").or_insert_with(|| json!({}));

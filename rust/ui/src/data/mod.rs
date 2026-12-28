@@ -99,6 +99,10 @@ pub struct Saved {
     pub sure_faces: std::collections::HashSet<String>,
     pub volume: u32,
     pub paper: bool,
+    /// On a computer, instead of the sidebar
+    pub top_bar: bool,
+    /// On a computer: no titles of audiobooks for Discord
+    pub hide_books: bool,
     pub css: String,
     pub cache_limit: u32,
     /// The number of the chosen sound output, empty for the usual one

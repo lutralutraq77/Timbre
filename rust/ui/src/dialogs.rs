@@ -32,7 +32,8 @@ pub fn SongMenuPopup(menu: SongMenu) -> Element {
     });
     let each = |label: &'static str, icon: &'static str, act: fn(App, &SongRef)| (label, icon, song.clone(), act);
     let mut items = vec![];
-    if song.downloaded {
+    // On a computer, a download is a file of the user, in a folder of the user
+    if song.downloaded && !web::COMPUTER {
         items.push(each("Delete download…", "trash", |mut app, song| app.dialog.set(Some(Dialog::DeleteDownload(song.clone())))));
     }
     items.push(each("Play now", "play-fill", |app, song| app.play(vec![song.clone()], 0)));
@@ -40,11 +41,25 @@ pub fn SongMenuPopup(menu: SongMenu) -> Element {
     items.push(each("Play next", "skip-end", |app, song| app.play_next(song)));
     items.push(each("Enqueue", "plus-lg", |app, song| app.enqueue(song)));
     items.push(each("Add to playlist…", "music-note-list", |mut app, song| app.dialog.set(Some(Dialog::AddToPlaylist(song.clone())))));
+    if web::COMPUTER && !song.online && !song.book {
+        items.push(each("Edit tags…", "pencil", |mut app, song| app.dialog.set(Some(Dialog::Tags(song.clone())))));
+    }
     if song.online {
         items.push(each("Download", "download", |app, song| app.download(song)));
     }
     rsx! {
         div { "data-menu": "true", class: "track-context-menu", role: "menu", "aria-label": "Song actions: {song.title}", style: "left: {menu.x}px; top: {top}px;",
+            onkeydown: move |e| {
+                let step = match e.key() {
+                    Key::ArrowDown => web::Step::Down,
+                    Key::ArrowUp => web::Step::Up,
+                    Key::Home => web::Step::First,
+                    Key::End => web::Step::Last,
+                    _ => return,
+                };
+                e.prevent_default();
+                web::walk(".track-context-menu button", step);
+            },
             div { class: "track-menu-title", "{song.title}" }
             for (label , icon , song , act) in items {
                 button { key: "{label}", class: if label == "Play now" { "mobile-menu-play" }, role: "menuitem", disabled: label == "Download" && app.jobs.read().contains_key(&song.id),
@@ -78,6 +93,7 @@ pub fn MainMenu() -> Element {
     let export = use_callback(move |()| app.dialog.set(Some(Dialog::Export)));
     let copy = use_callback(move |()| app.copy_library());
     let preferences = use_callback(move |()| app.go(crate::state::Place::Settings));
+    let keys = use_callback(move |()| crate::computer::show_keys(app));
     let quit = use_callback(move |()| app.quit());
     rsx! {
         div { class: "popover-anchor", "data-menu": "1", onclick: |e| e.stop_propagation(),
@@ -89,9 +105,10 @@ pub fn MainMenu() -> Element {
                     {item("Import Audiobooks…", books)}
                     div { class: "menu-separator", role: "separator" }
                     {item("Export Library…", export)}
-                    {item("Save a Copy of the Library…", copy)}
+                    if !web::COMPUTER { {item("Save a Copy of the Library…", copy)} }
                     div { class: "menu-separator", role: "separator" }
                     {item("Preferences", preferences)}
+                    if web::COMPUTER { {item("Keyboard Shortcuts", keys)} }
                     {item("Quit Timbre", quit)}
                 }
             }
@@ -295,6 +312,7 @@ pub fn Questions() -> Element {
             }
         },
         Some(Dialog::LastFm) => rsx! { ConnectLastFm {} },
+        Some(dialog) if web::COMPUTER => rsx! { crate::care::CareDialog { dialog } },
         _ => rsx! {},
     }
 }

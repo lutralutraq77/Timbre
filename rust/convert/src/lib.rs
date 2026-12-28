@@ -11,5 +11,5 @@ mod surround;
 mod system;
 pub mod zip;
 
-pub use export::{convert, file_name, Format, Library, CANCELLED};
+pub use export::{convert, file_name, safe, Format, Library, CANCELLED};
 pub use sound::{Frame, Sound};

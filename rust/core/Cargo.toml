@@ -26,3 +26,7 @@ serde = { version = "1", features = ["derive"] }
 # YouTube's order matters: a best match comes before the rows below it
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+# Sound beside other apps, and outputs by their own names. PipeWire understands it too.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["pulseaudio"] }

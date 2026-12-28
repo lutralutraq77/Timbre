@@ -1,0 +1,19 @@
+[package]
+name = "timbre"
+version = "2.0.0"
+edition = "2021"
+description = "Timbre for Linux: a window around rust/ui and rust/core"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+timbre-core = { path = "../core" }
+timbre-files = { path = "../files" }
+gtk = { version = "0.19", features = ["v3_24"] }
+serde = "1"
+serde_json = "1"
+webkit2gtk = { version = "3.1", features = ["v2_40"] }
+
+[profile.release]
+strip = true
+lto = "thin"

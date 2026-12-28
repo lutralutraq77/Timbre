@@ -137,7 +137,7 @@ pub fn Files() -> Element {
                 }
                 button { class: "btn suggested", "data-touch": "1", onclick: move |_| app.import(true, false), "Add Folder…" }
             }
-            p { class: "dim-label body-text", "Music is copied into Timbre. Your files stay as they are." }
+            p { class: "dim-label body-text", if crate::web::COMPUTER { "Files stay where they are." } else { "Music is copied into Timbre. Your files stay as they are." } }
             if folders.is_empty() {
                 div { class: "status-page compact",
                     Icon { name: "folder2-open" }

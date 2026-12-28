@@ -14,6 +14,7 @@ Follows the user's nine-step **project build workflow** (the `project-build-work
 | 4. Spec outline | done: [spec.md](spec.md) |
 | 5. Check the spec against the front end | open: checked, nine questions wait for the user in [contradictions.md](contradictions.md) |
 | 6. Build one feature at a time | open |
+| 6b. The Linux app, all seven pieces in [STATUS.md](STATUS.md) | open: built and checked, waits for the user's try |
 | Final check | open |
 | 9. Learn and plan the next round | open |
 

@@ -1,20 +1,34 @@
-# Where the Android app in Rust stands
+# Where Timbre in Rust stands
 
-**0 of 10 done.** Finished means: lutralutra's phone runs the Rust app in place of today's, with their own library in it, and it does everything today's app does.
+## The Linux app
 
-A piece is done once it is checked and merged.
+**0 of 7 done: all are built, none is merged yet.** Finished means: the Rust app does everything today's Linux app does, looks the same, takes at most half its memory, and is released.
 
-## Pieces
+A piece is done once it is checked and merged. Each of these was tried in the real window, unless it says otherwise.
 
-1. The screens (`rust/ui`): in progress. All are there with made-up music; connected to the player, search and downloads in app 0.1; design approved on 28 December 2026. Left: merging
-2. Reading today's library (`rust/library`): in progress. Today's app 1.0.2 can save a copy, and app 0.1 opens it. lutralutra's own library opened in 0.3, though not all of it came across, which is fine with them. Left: merging
-3. Importing music and audiobooks (`rust/files`): in progress. Connected in app 0.2: files, folders and audiobooks. Left: a try on the phone, and merging
-4. Downloads and the offline cache (`rust/downloads`): in progress. Both connected in app 0.2, though the cloud can't fetch the sound itself. Left: a try on the phone, and merging
-5. Last.fm (`rust/lastfm`): in progress. Connected in app 0.2, the account encrypted as in today's app. Left: signing in for real, which the cloud can't, and merging
-6. Exact sound from files, and export as Original, MP3 320, Opus 128 or a ZIP (`rust/convert`): in progress. Export is connected in app 0.2. HE-AAC and surround AAC play since app 0.3, with Android's own decoder. Left: a try on the phone, and merging
-7. YouTube search and songs: in progress. Search, artists, albums and suggestions answer in app 0.1 (`rust/core`). Left: a try on the phone, and merging
-8. Player, queue, sleep timer, saved positions and choice of sound output: in progress. Queue, shuffle, repeat, autoplay, sleep timer, saved positions and the lock screen work in app 0.1 in an emulator (`rust/core`, `rust/android`). The choice of sound output is in app 0.2. Left: a try on the phone, and merging
-9. The whole app: pieces 1 to 8 connected, and the library saved: in progress. Version 1.0.0 has all of them, and 1.0.0-3 the nine answers in [contradictions.md](contradictions.md), live streams among them. Installing it over today's app works in the emulator with a made-up library. Left: what the phone shows, a live stream above all, and merging
-10. Tests on lutralutra's phone and the release: in progress. 1.0.0-4 is with lutralutra. Left: MAPHRA's picture, which isn't quite right yet but good enough for now, their word that the rest is good, and the release
+1. The window, music, and closing it without stopping the music: in progress. Left: lutralutra's try, and merging
+2. Today's library opens, and a copy of it is kept first: in progress. Left: lutralutra's own library, and merging
+3. Import, export and downloads, with files staying in their folders: in progress. Left: a download from YouTube, whose sound the cloud can't fetch, and merging
+4. Media keys, tray icon, keyboard shortcuts and mouse menus: in progress. Left: a try on a real desktop, and merging
+5. Song tags, duplicates, damaged files, repairs and watched folders: in progress. Left: merging
+6. Internet Archive, SoundCloud, tag matches and Discord: in progress. Only tried with made-up answers, as the cloud can't reach them. Left: a real try, and merging
+7. The AppImage, its updates, and the release: in progress. 8 MB instead of 395 MB. Left: merging, building it on GitHub (`release.yml` still builds the Electron app; changing it needs lutralutra's yes), and the release
+
+## The Android app
+
+**10 of 10 done.** All are merged, and version 1.0.0 is released. Finished means: lutralutra's phone runs the Rust app in place of today's, with their own library in it, and it does everything today's app does.
+
+### Pieces
+
+1. The screens (`rust/ui`): done
+2. Reading today's library (`rust/library`): done
+3. Importing music and audiobooks (`rust/files`): done
+4. Downloads and the offline cache (`rust/downloads`): done
+5. Last.fm (`rust/lastfm`): done. Signing in for real couldn't be tried in the cloud
+6. Exact sound from files, and export (`rust/convert`): done
+7. YouTube search and songs: done
+8. Player, queue, sleep timer, saved positions and choice of sound output: done
+9. The whole app: done
+10. Tests on lutralutra's phone and the release: done. Known fault: MAPHRA's picture isn't quite right, "good enough for now"
 
 Details of the workflow and the phone tests are in [progress.md](progress.md).

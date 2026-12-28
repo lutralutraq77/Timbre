@@ -1,6 +1,8 @@
 //! Timbre's screens. See ../README.md.
 
 mod books;
+mod care;
+mod computer;
 mod data;
 mod dialogs;
 mod find;
@@ -28,6 +30,9 @@ fn Timbre() -> Element {
         listen(app);
         app.look();
         app.load_home("All");
+        if web::COMPUTER && web::has_core() {
+            app.start_care();
+        }
         spawn(async move {
             loop {
                 if web::has_core() {
@@ -50,8 +55,10 @@ fn Timbre() -> Element {
     });
     let place = (app.place)();
     let narrow = app.narrow();
+    let top_bar = web::COMPUTER && !narrow && (app.top_bar)();
+    let tabs = if web::COMPUTER { matches!(place, Place::Home | Place::Downloads | Place::Playlists | Place::Albums | Place::Tracks) } else { place.is_music() };
     rsx! {
-        div { id: "shell", "data-theme": theme, "data-narrow": if narrow { "1" } else { "0" }, "data-nav": "side", "data-phone-header": "1",
+        div { id: "shell", "data-theme": theme, "data-narrow": if narrow { "1" } else { "0" }, "data-nav": if top_bar { "top" } else { "side" }, "data-phone-header": if web::COMPUTER { "0" } else { "1" },
             onclick: move |_| {
                 if app.is_tap() {
                     app.close_menus();
@@ -61,11 +68,11 @@ fn Timbre() -> Element {
             onpointerup: move |_| app.press_ended(),
             onpointercancel: move |_| app.press_ended(),
             div { class: "shell-body",
-                if !narrow { Sidebar {} }
+                if !narrow && !top_bar { Sidebar {} }
                 div { class: "content-column",
                     Header {}
                     div { class: "music-content",
-                        if place.is_music() { MusicTabs {} }
+                        if tabs { MusicTabs {} }
                         main { class: "view",
                             Jobs {}
                             match place {
@@ -73,6 +80,8 @@ fn Timbre() -> Element {
                                 Place::Downloads => rsx! { music::Downloads {} },
                                 Place::Playlists => rsx! { music::Playlists {} },
                                 Place::Artists => rsx! { music::Artists {} },
+                                Place::Albums => rsx! { music::Albums {} },
+                                Place::Tracks => rsx! { music::Tracks {} },
                                 Place::Artist(id) => rsx! { music::ArtistView { key: "{id}", id: "{id}" } },
                                 Place::Album(id) if id.starts_with("web:") => rsx! { music::OnlineAlbum { key: "{id}", id: "{id}" } },
                                 Place::Album(id) => rsx! { music::OwnAlbum { id } },
@@ -107,6 +116,9 @@ fn Timbre() -> Element {
 /// `timbreBack()`, which answers whether there was something to go back from
 fn listen(mut app: App) {
     web::listen_for_answers();
+    if web::COMPUTER {
+        computer::listen_for_keys(app);
+    }
     let runtime = dioxus::core::Runtime::current();
     let inside = move |work: &mut dyn FnMut()| {
         let _guard = dioxus::core::RuntimeGuard::new(runtime.clone());
@@ -160,6 +172,9 @@ fn Header() -> Element {
     let app: App = use_context();
     let place = (app.place)();
     let narrow = app.narrow();
+    if web::COMPUTER {
+        return rsx! { computer::Header {} };
+    }
     let searching = place == Place::Search;
     let brand = place.is_music_tab() || matches!(place, Place::Books | Place::Files);
     let title = match &place {
@@ -195,7 +210,7 @@ fn Header() -> Element {
 }
 
 #[component]
-fn SearchBox() -> Element {
+pub fn SearchBox() -> Element {
     let app: App = use_context();
     let query = app.query.read();
     rsx! {
@@ -204,12 +219,19 @@ fn SearchBox() -> Element {
             input {
                 value: "{query}", r#type: "search", placeholder: "Search or paste a link", spellcheck: "false", "enterkeyhint": "search", autocomplete: "off", id: "search",
                 "aria-label": "Search music", role: "searchbox",
+                onfocus: move |_| {
+                    if web::COMPUTER {
+                        app.go(Place::Search);
+                    }
+                },
                 oninput: move |e| app.type_query(e.value()),
                 onkeydown: move |e| {
                     if e.key() == Key::Enter && !e.is_composing() {
                         e.prevent_default();
                         let query = app.query.peek().clone();
                         app.search(&query);
+                    } else if web::COMPUTER && matches!(e.key(), Key::ArrowDown | Key::ArrowUp) && web::focus_one(".android-search-terms button, .android-search-play", e.key() == Key::ArrowUp) {
+                        e.prevent_default();
                     }
                 },
             }
@@ -246,7 +268,7 @@ fn MusicTabs() -> Element {
     rsx! {
         nav { class: "music-section-tabs", "aria-label": "Music sections",
             div { class: "toggle-group",
-                for (label , place) in [("Home", Place::Home), ("Downloads", Place::Downloads), ("Playlists", Place::Playlists), ("Artists", Place::Artists)] {
+                for (label , place) in [("Home", Place::Home), ("Downloads", Place::Downloads), ("Playlists", Place::Playlists), if web::COMPUTER { ("Tracks", Place::Tracks) } else { ("Artists", Place::Artists) }] {
                     button { key: "{label}", "aria-current": if place == selected { "page" }, "aria-pressed": "{place == selected}", onclick: move |_| app.go(place.clone()), "{label}" }
                 }
             }
@@ -261,6 +283,12 @@ fn Jobs() -> Element {
     rsx! {
         if (app.importing)() {
             div { class: "extra-bar", role: "status", span { "Reading audio metadata…" } }
+        }
+        if let Some(label) = (app.care.task)() {
+            div { class: "extra-bar", role: "status",
+                span { "{label}" }
+                button { onclick: move |_| app.cancel_task(), "Cancel" }
+            }
         }
         if let Some(label) = (app.exporting)() {
             div { class: "extra-bar", role: "status",
@@ -305,7 +333,7 @@ fn Sidebar() -> Element {
                 dialogs::MainMenu {}
             }
             nav { class: "sidebar-list",
-                button { class: "sidebar-row", "aria-current": current(matches!(place, Place::Home | Place::Downloads | Place::Playlists | Place::Album(_) | Place::Playlist(_))), onclick: move |_| app.go(Place::Home), Icon { name: "music-note-beamed" } span { "Music" } }
+                button { class: "sidebar-row", "aria-current": current(matches!(place, Place::Home | Place::Downloads | Place::Playlists | Place::Albums | Place::Tracks | Place::Album(_) | Place::Playlist(_))), onclick: move |_| app.go(Place::Home), Icon { name: "music-note-beamed" } span { "Music" } }
                 button { class: "sidebar-row", "aria-current": current(matches!(place, Place::Artists | Place::Artist(_))), onclick: move |_| app.go(Place::Artists), Icon { name: "mic" } span { "Artists" } }
                 button { class: "sidebar-row", "aria-current": current(matches!(place, Place::Books | Place::Book(_))), onclick: move |_| app.go(Place::Books), Icon { name: "headphones" } span { "Audiobooks" } }
                 button { class: "sidebar-row", "aria-current": current(place == Place::Files), onclick: move |_| app.go(Place::Files), Icon { name: "folder2-open" } span { "Local files" } }

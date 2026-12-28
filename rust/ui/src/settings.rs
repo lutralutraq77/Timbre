@@ -1,8 +1,10 @@
 //! Preferences
 
+use crate::care::{DiscordGroup, FoldersGroup, LibraryGroup};
 use crate::data;
 use crate::parts::*;
 use crate::state::App;
+use crate::web;
 use dioxus::prelude::*;
 
 #[component]
@@ -32,6 +34,12 @@ pub fn Settings() -> Element {
                     div { class: "row",
                         RowText { title: "Style" }
                         Choices { label: "Style", options: vec![("Dark", false), ("Paper", true)], chosen: (app.paper)(), on_choose: move |paper| app.paper.set(paper) }
+                    }
+                    if web::COMPUTER {
+                        div { class: "row",
+                            RowText { title: "Navigation", note: "Sidebar or top bar" }
+                            Choices { label: "Navigation", options: vec![("Sidebar", false), ("Top bar", true)], chosen: (app.top_bar)(), on_choose: move |top| app.top_bar.set(top) }
+                        }
                     }
                     div { class: "row stacked",
                         RowText { title: "Custom CSS", note: "Changes how Timbre looks on this device" }
@@ -78,6 +86,7 @@ pub fn Settings() -> Element {
                     }
                 }
             }
+            if web::COMPUTER { DiscordGroup {} }
             Group { id: "settings-storage", title: "Storage",
                 div { class: "boxed-list",
                     div { class: "row stacked",
@@ -110,15 +119,30 @@ pub fn Settings() -> Element {
                     }
                 }
             }
+            if web::COMPUTER {
+                FoldersGroup {}
+                LibraryGroup {}
+            }
             Group { id: "settings-updates", title: "Updates",
                 div { class: "boxed-list",
                     div { class: "row",
-                        RowText { title: "Automatic Updates", note: data::update_status() }
-                        button { class: "btn", onclick: move |_| app.check_for_updates(), "Check for Updates" }
+                        RowText { title: "Automatic Updates", note: if web::COMPUTER && web::has_core() { app.care.update.read().message.clone() } else { data::update_status() } }
+                        button { class: "btn", disabled: app.care.update.read().busy, onclick: move |_| app.check_for_updates(), "Check for Updates" }
                     }
                 }
             }
-            p { class: "dim-label body-text prefs-note", "Music keeps playing when you leave Timbre." }
+            if web::COMPUTER {
+                Group { id: "settings-keyboard", title: "Keyboard Shortcuts",
+                    div { class: "boxed-list",
+                        for (key , what) in crate::computer::KEYS {
+                            div { class: "row shortcut-row", key: "{key}", RowText { title: what } kbd { "{key}" } }
+                        }
+                    }
+                }
+            }
+            p { class: "dim-label body-text prefs-note",
+                if web::COMPUTER { "Music keeps playing when you close the window. To stop, choose Quit Timbre in the menu." } else { "Music keeps playing when you leave Timbre." }
+            }
         }
     }
 }

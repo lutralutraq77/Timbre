@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Timbre
+Comment=Music and audiobooks
+Exec=timbre
+Icon=io.github.lutralutraq77.timbre
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;audiobook;player;
+StartupWMClass=io.github.lutralutraq77.timbre

@@ -389,11 +389,12 @@ fn the_library_is_kept_with_what_the_screens_do_not_know() {
     let after = whole(&core);
     let different: Vec<&String> = before.as_object().unwrap().keys().filter(|key| before[*key] != after[*key]).collect();
     assert!(different.is_empty(), "lost on the way: {different:?}");
-    core.tell("save", r#"{"theme":"Paper","searchHistory":["new"]}"#).unwrap();
+    core.tell("save", r#"{"theme":"Paper","searchHistory":["new"],"navModel":"Top bar","discordHideBooks":false}"#).unwrap();
     core.save();
     let again = Core::with(&home, &home, RATE).unwrap();
     let after = whole(&again);
     assert_eq!((&after["choices"]["theme"], &after["searchHistory"], &after["library"]), (&json!("Paper"), &json!(["new"]), &before["library"]));
+    assert_eq!((&after["choices"]["navModel"], &after["choices"]["discordHideBooks"]), (&json!("Top bar"), &json!(false)));
     assert_eq!(again.player.queue().1.len(), core.player.queue().1.len());
 }
 
@@ -718,4 +719,88 @@ fn where_the_files_are_is_written_later_when_it_fails_at_first() {
     core.save();
     let written: Value = serde_json::from_slice(&std::fs::read(home.join("files.json")).unwrap()).unwrap();
     assert_eq!(written["own"], "/song");
+}
+
+#[test]
+fn files_stay_in_their_folders_and_keep_their_place_in_lists() {
+    let home = folder("own-files");
+    std::fs::create_dir_all(home.join("music")).unwrap();
+    let core = Core::with(&home.join("library"), &home.join("scratch"), RATE).unwrap();
+    let paths = ["One.wav", "Two.wav", "letter.txt"].map(|name| tone(&home.join("music"), name, 1.0, 3277));
+    let mut asked = Vec::new();
+    let added = core.add_files(&paths, false, "/cover/", |at| { asked.push(at); true }).unwrap();
+    assert_eq!((added.songs.len(), added.lost, asked), (2, 1, vec![0, 1, 2]));
+    assert!(std::fs::read_dir(home.join("library/audio")).unwrap().next().is_none(), "nothing is copied");
+    let [one, two] = [&added.songs[0], &added.songs[1]];
+    assert_eq!((one.title.as_str(), core.place(&one.id)), ("One", Some(paths[0].clone())));
+
+    core.tell("save", &json!({ "favourites": [one], "playlists": [{ "id": "p", "name": "P", "tracks": [two, one] }] }).to_string()).unwrap();
+    core.tell("play", &json!({ "songs": [one, two], "at": 0 }).to_string()).unwrap();
+    // Again, longer: the same song, everywhere
+    tone(&home.join("music"), "One.wav", 2.0, 3277);
+    let again = core.add_files(&paths[..1], false, "/cover/", |_| true).unwrap();
+    assert_eq!((&again.songs[0].id, core.own_files().len()), (&one.id, 2));
+    let library = core.tell("library", "null").unwrap();
+    for place in ["/library/0", "/favourites/0", "/playlists/0/tracks/1"] {
+        let song = library.pointer(place).unwrap();
+        assert_eq!((song["duration"].as_f64().map(f64::round), &song["added"]), (Some(2.0), &json!(one.added)), "{place}");
+    }
+    assert_eq!(core.player.queue().1[0].duration.round(), 2.0);
+
+    core.files_moved(&[(paths[0].clone(), home.join("music/Else.wav"))]);
+    assert_eq!(core.place(&one.id), Some(home.join("music/Else.wav")));
+
+    // The other copy takes its place, once in each list
+    core.remove_songs(&[one.id.clone()].into(), Some(&two.id));
+    let library = core.tell("library", "null").unwrap();
+    let ids = |list: &Value| -> Vec<String> { list.as_array().unwrap().iter().map(|song| song["id"].as_str().unwrap().into()).collect() };
+    let only = vec![two.id.clone()];
+    assert_eq!([&library["library"], &library["favourites"], &library["playlists"][0]["tracks"]].map(ids), [only.clone(), only.clone(), only]);
+    assert_eq!((core.player.queue().1.len(), core.place(&one.id)), (1, None));
+}
+
+#[test]
+fn a_cancelled_import_keeps_what_it_has() {
+    let home = folder("own-cancelled");
+    std::fs::create_dir_all(home.join("music")).unwrap();
+    let core = Core::with(&home.join("library"), &home.join("scratch"), RATE).unwrap();
+    let paths = ["One.wav", "Two.wav"].map(|name| tone(&home.join("music"), name, 1.0, 3277));
+    assert_eq!(core.add_files(&paths, false, "", |at| at < 1).unwrap().songs.len(), 1);
+}
+
+#[test]
+fn what_is_no_longer_in_a_file_leaves_the_library() {
+    let home = folder("own-less");
+    std::fs::create_dir_all(home.join("music")).unwrap();
+    let core = Core::with(&home.join("library"), &home.join("scratch"), RATE).unwrap();
+    let path = tone(&home.join("music"), "Book.wav", 1.0, 3277);
+    let id = core.add_files(std::slice::from_ref(&path), false, "", |_| true).unwrap().songs[0].id.clone();
+    // As if it had been read when it still had chapters
+    let chapter = |at: usize| Song { id: format!("{id}:chapter:{at}"), kind: Kind::Local, title: format!("Chapter {at}"), book: true, ..Song::default() };
+    core.merge(&[chapter(0), chapter(1)], (0..2).map(|at| (chapter(at).id, path.to_str().unwrap().to_string())).collect());
+    assert_eq!(core.own_files().len(), 3);
+    core.add_files(std::slice::from_ref(&path), false, "", |_| true).unwrap();
+    assert_eq!(core.own_files().iter().map(|(song, place)| (song.id.clone(), place.clone())).collect::<Vec<_>>(), [(id.clone(), path.clone())]);
+
+    // The file says nothing: another program may just not know, but what Timbre wrote is what the user wants
+    let named = Song { album: "First".into(), artist: "Ada".into(), ..core.song(&id).unwrap() };
+    core.merge(&[named], Default::default());
+    core.add_files(std::slice::from_ref(&path), false, "", |_| true).unwrap();
+    assert_eq!(core.song(&id).unwrap().album, "First");
+    core.add_written(path, "").unwrap();
+    let song = core.song(&id).unwrap();
+    assert_eq!((song.album.as_str(), song.artist.as_str()), ("", "Unknown artist"));
+}
+
+#[test]
+fn a_silent_server_can_be_left() {
+    let home = folder("silent");
+    let core = Core::with(&home.join("library"), &home.join("scratch"), RATE).unwrap();
+    // It takes the call and says nothing
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/song", server.local_addr().unwrap());
+    let (start, mut asked) = (std::time::Instant::now(), 0);
+    let done = core.fetch_file(&address, "test", &home.join("song"), |_, _| { asked += 1; asked < 2 });
+    assert_eq!(done, Err("Cancelled".into()));
+    assert!(start.elapsed().as_secs() < 10);
 }
