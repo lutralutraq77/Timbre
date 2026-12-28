@@ -1,0 +1,25 @@
+[package]
+name = "phone-test"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+playback-engine = { path = "../../../../Music-Galaxy/engine" }
+# Only to switch on the bindings for Android, which rquickjs doesn't bring along
+rquickjs = { version = "0.9", features = ["bindgen"] }
+symphonia = { version = "0.6.1", features = ["aac", "isomp4", "mkv"] }
+symphonia-adapter-libopus = "0.3"
+cpal = "0.18"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+jni = "0.21"
+ndk-context = "0.1"
+rtrb = "0.3"
+
+[profile.release]
+strip = true
+lto = "thin"
