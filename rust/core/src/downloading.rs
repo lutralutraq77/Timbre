@@ -1,12 +1,13 @@
 //! Saves songs from YouTube, and says how far they are
 
 use crate::store::Store;
+use crate::own_files::{move_file, now, read, Elsewhere};
 use playback_engine::{Engine, Error, Stream};
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
-use timbre_downloads::{Broken, Cache, Downloads, Online, Remote};
+use timbre_downloads::{Broken, Cache, Downloaded, Downloads, Online, Remote};
 use timbre_library::Song;
 use tokio::task::AbortHandle;
 
@@ -100,7 +101,7 @@ impl Downloading {
         self.messages.lock().unwrap_or_else(|broken| broken.into_inner()).push(text);
     }
 
-    pub fn begin(self: &Arc<Self>, runtime: &tokio::runtime::Handle, song: Song) {
+    pub fn begin(self: &Arc<Self>, runtime: &tokio::runtime::Handle, song: Song, elsewhere: Option<(Elsewhere, String)>) {
         if self.store.is_downloaded(&song.id) {
             return self.say("Already downloaded".into());
         }
@@ -119,8 +120,21 @@ impl Downloading {
                     job.label = format!("Downloading {}%", come * 100 / all.max(1));
                 }
             };
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as f64;
-            let done = mine.folder.download(&online, &mine.cache, &wanted_song, now, progress).await;
+            let done = match elsewhere {
+                None => mine.folder.download(&online, &mine.cache, &wanted_song, now(), progress).await,
+                Some((elsewhere, covers)) => match mine.ask_place(&online, &wanted_song, elsewhere.choose).await {
+                    Ok(Some(place)) => match mine.folder.download(&online, &mine.cache, &wanted_song, now(), progress).await {
+                        // From here on it can't be cancelled
+                        Ok(saved) => tokio::task::spawn_blocking(move || put_elsewhere(saved, place, elsewhere.finish, &covers)).await.unwrap_or(Err("Could not save downloaded audio.".into())),
+                        Err(why) => Err(why),
+                    },
+                    Ok(None) => {
+                        mine.jobs().remove(&id);
+                        return;
+                    }
+                    Err(why) => Err(why),
+                },
+            };
             // Cancelled in the last moment: then nobody wants it any more
             let wanted = mine.jobs().remove(&id).is_some();
             match done {
@@ -137,9 +151,43 @@ impl Downloading {
         }
     }
 
+    /// Asks the user, with a name that fits the kind of file YouTube has
+    async fn ask_place(&self, online: &YouTube, song: &Song, choose: Box<dyn FnOnce(String) -> Option<PathBuf> + Send>) -> Result<Option<PathBuf>, String> {
+        let webm = match self.cache.get(&song.id) {
+            Some(file) => timbre_convert::file_name(song, &file, timbre_convert::Format::Original)?.ends_with(".webm"),
+            None => online.open(&song.id).await?.stream.mime.contains("webm"),
+        };
+        let name = timbre_convert::safe(&song.title) + if webm { ".webm" } else { ".m4a" };
+        tokio::task::spawn_blocking(move || choose(name)).await.map_err(|why| why.to_string())
+    }
+
     pub fn cancel(&self, id: &str) {
         if let Some(task) = self.jobs().remove(id).and_then(|job| job.task) {
             task.abort();
         }
     }
+}
+
+/// The file goes to its place, and the library learns what is in it there
+fn put_elsewhere(mut saved: Downloaded, place: PathBuf, finish: Box<dyn FnOnce(&Song, &Path) + Send>, covers: &str) -> Result<Downloaded, String> {
+    let ending = |path: &Path| path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    let done = if ending(&place) != ending(&saved.path) {
+        Err(format!("Save this audio with the .{} extension, then retry.", ending(&saved.path)))
+    } else {
+        move_file(&saved.path, &place).map_err(|why| format!("Could not save downloaded audio: {why}"))
+    };
+    if let Err(why) = done {
+        let _ = std::fs::remove_file(&saved.path);
+        return Err(why);
+    }
+    finish(&saved.song, &place);
+    // Its size changes with its tags, and it may have a cover
+    if let Some(new) = read(&place, &saved.song.id, false, covers, None).ok().and_then(|songs| songs.into_iter().next()) {
+        (saved.song.size, saved.song.bitrate) = (new.size, new.bitrate);
+        if !new.artwork.is_empty() {
+            saved.song.artwork = new.artwork;
+        }
+    }
+    saved.path = place;
+    Ok(saved)
 }

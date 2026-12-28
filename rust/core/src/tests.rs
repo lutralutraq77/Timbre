@@ -389,11 +389,12 @@ fn the_library_is_kept_with_what_the_screens_do_not_know() {
     let after = whole(&core);
     let different: Vec<&String> = before.as_object().unwrap().keys().filter(|key| before[*key] != after[*key]).collect();
     assert!(different.is_empty(), "lost on the way: {different:?}");
-    core.tell("save", r#"{"theme":"Paper","searchHistory":["new"]}"#).unwrap();
+    core.tell("save", r#"{"theme":"Paper","searchHistory":["new"],"navModel":"Top bar","discordHideBooks":false}"#).unwrap();
     core.save();
     let again = Core::with(&home, &home, RATE).unwrap();
     let after = whole(&again);
     assert_eq!((&after["choices"]["theme"], &after["searchHistory"], &after["library"]), (&json!("Paper"), &json!(["new"]), &before["library"]));
+    assert_eq!((&after["choices"]["navModel"], &after["choices"]["discordHideBooks"]), (&json!("Top bar"), &json!(false)));
     assert_eq!(again.player.queue().1.len(), core.player.queue().1.len());
 }
 
@@ -718,4 +719,51 @@ fn where_the_files_are_is_written_later_when_it_fails_at_first() {
     core.save();
     let written: Value = serde_json::from_slice(&std::fs::read(home.join("files.json")).unwrap()).unwrap();
     assert_eq!(written["own"], "/song");
+}
+
+#[test]
+fn files_stay_in_their_folders_and_keep_their_place_in_lists() {
+    let home = folder("own-files");
+    std::fs::create_dir_all(home.join("music")).unwrap();
+    let core = Core::with(&home.join("library"), &home.join("scratch"), RATE).unwrap();
+    let paths = ["One.wav", "Two.wav", "letter.txt"].map(|name| tone(&home.join("music"), name, 1.0, 3277));
+    let mut asked = Vec::new();
+    let added = core.add_files(&paths, false, "/cover/", |at| { asked.push(at); true }).unwrap();
+    assert_eq!((added.songs.len(), added.lost, asked), (2, 1, vec![0, 1, 2]));
+    assert!(std::fs::read_dir(home.join("library/audio")).unwrap().next().is_none(), "nothing is copied");
+    let [one, two] = [&added.songs[0], &added.songs[1]];
+    assert_eq!((one.title.as_str(), core.place(&one.id)), ("One", Some(paths[0].clone())));
+
+    core.tell("save", &json!({ "favourites": [one], "playlists": [{ "id": "p", "name": "P", "tracks": [two, one] }] }).to_string()).unwrap();
+    core.tell("play", &json!({ "songs": [one, two], "at": 0 }).to_string()).unwrap();
+    // Again, longer: the same song, everywhere
+    tone(&home.join("music"), "One.wav", 2.0, 3277);
+    let again = core.add_files(&paths[..1], false, "/cover/", |_| true).unwrap();
+    assert_eq!((&again.songs[0].id, core.own_files().len()), (&one.id, 2));
+    let library = core.tell("library", "null").unwrap();
+    for place in ["/library/0", "/favourites/0", "/playlists/0/tracks/1"] {
+        let song = library.pointer(place).unwrap();
+        assert_eq!((song["duration"].as_f64().map(f64::round), &song["added"]), (Some(2.0), &json!(one.added)), "{place}");
+    }
+    assert_eq!(core.player.queue().1[0].duration.round(), 2.0);
+
+    core.files_moved(&[(paths[0].clone(), home.join("music/Else.wav"))]);
+    assert_eq!(core.place(&one.id), Some(home.join("music/Else.wav")));
+
+    // The other copy takes its place, once in each list
+    core.remove_songs(&[one.id.clone()].into(), Some(&two.id));
+    let library = core.tell("library", "null").unwrap();
+    let ids = |list: &Value| -> Vec<String> { list.as_array().unwrap().iter().map(|song| song["id"].as_str().unwrap().into()).collect() };
+    let only = vec![two.id.clone()];
+    assert_eq!([&library["library"], &library["favourites"], &library["playlists"][0]["tracks"]].map(ids), [only.clone(), only.clone(), only]);
+    assert_eq!((core.player.queue().1.len(), core.place(&one.id)), (1, None));
+}
+
+#[test]
+fn a_cancelled_import_keeps_what_it_has() {
+    let home = folder("own-cancelled");
+    std::fs::create_dir_all(home.join("music")).unwrap();
+    let core = Core::with(&home.join("library"), &home.join("scratch"), RATE).unwrap();
+    let paths = ["One.wav", "Two.wav"].map(|name| tone(&home.join("music"), name, 1.0, 3277));
+    assert_eq!(core.add_files(&paths, false, "", |at| at < 1).unwrap().songs.len(), 1);
 }

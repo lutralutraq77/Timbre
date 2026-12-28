@@ -3,7 +3,7 @@
 use crate::data::{AlbumPage, AlbumRef, Artist, ArtistPage, ArtistRef, Song, SongRef};
 use crate::parts::*;
 use crate::state::{once, App, Dialog, Page, Place, Sort, WINDOW};
-use crate::web;
+use crate::{computer, web};
 use dioxus::prelude::*;
 use std::rc::Rc;
 
@@ -116,8 +116,8 @@ pub fn Home() -> Element {
                     Scroller { class: "home-shelf",
                         for album in library.albums.iter().take(12).cloned() {
                             article { class: "home-card", key: "{album.id}",
-                                button { class: "home-cover", onclick: { let id = album.id.clone(); move |_| app.go(Place::Album(id.clone())) }, Artwork { src: "{album.artwork}" } }
-                                button { class: "home-track-title", onclick: { let id = album.id.clone(); move |_| app.go(Place::Album(id.clone())) }, "{album.title}" }
+                                button { class: "home-cover", onclick: { let id = album.id.clone(); move |_| if app.is_tap() { app.go(Place::Album(id.clone())) } }, Artwork { src: "{album.artwork}" } }
+                                button { class: "home-track-title", onclick: { let id = album.id.clone(); move |_| if app.is_tap() { app.go(Place::Album(id.clone())) } }, "{album.title}" }
                                 p { "{album.artist}" }
                             }
                         }
@@ -231,7 +231,12 @@ fn ArtistCard(artist: Rc<Artist>, note: String) -> Element {
     let app: App = use_context();
     let name = artist.name.clone();
     rsx! {
-        button { class: "home-artist", onclick: move |_| app.go(Place::Artist(name.clone())),
+        button { class: "home-artist",
+            onclick: move |_| {
+                if app.is_tap() {
+                    app.go(Place::Artist(name.clone()));
+                }
+            },
             Artwork { src: "{artist.artwork}", round: true }
             strong { "{artist.name}" }
             span { "{note}" }
@@ -269,7 +274,7 @@ pub fn Artists() -> Element {
 
 #[component]
 pub fn Downloads() -> Element {
-    let mut app: App = use_context();
+    let app: App = use_context();
     let library = (app.library)();
     let here: Vec<SongRef> = library.songs.iter().filter(|song| !song.online).cloned().collect();
     let total = here.len();
@@ -286,12 +291,22 @@ pub fn Downloads() -> Element {
             }
         };
     }
-    let left = total.saturating_sub((app.window)());
+    rsx! { SongList { songs: here, about: count(total, "song") + " saved on this device" } }
+}
+
+/// `sorts`: with a choice of how to sort them
+#[component]
+fn SongList(songs: Vec<SongRef>, about: String, #[props(default)] sorts: bool) -> Element {
+    let mut app: App = use_context();
+    let left = songs.len().saturating_sub((app.window)());
     rsx! {
         section { "data-screen-label": "Music", class: "page wide-page",
-            div { class: "page-toolbar", span { class: "dim-label", {count(total, "song")} " saved on this device" } }
+            div { class: "page-toolbar",
+                span { class: "dim-label", "{about}" }
+                if sorts { Sorts {} }
+            }
             div { class: "boxed-list track-list",
-                for (index , song) in here.iter().take((app.window)()).cloned().enumerate() {
+                for (index , song) in songs.iter().take((app.window)()).cloned().enumerate() {
                     TrackRow { key: "{song.id}", song: song.clone(), actions: actions_if_open(app, &song, None),
                         span { class: "track-num", "{index + 1}" }
                         span { class: "row-text",
@@ -314,17 +329,69 @@ pub fn Downloads() -> Element {
 }
 
 #[component]
+fn Sorts() -> Element {
+    let mut app: App = use_context();
+    rsx! {
+        Choices { label: "Sort by", small: true, options: vec![("Recent", Sort::Recent), ("Title", Sort::Title), ("Artist", Sort::Artist)], chosen: (app.sort)(), on_choose: move |sort| app.sort.set(sort) }
+    }
+}
+
+#[component]
+fn NoMusic() -> Element {
+    let app: App = use_context();
+    rsx! {
+        div { class: "status-page",
+            Icon { name: "music-note-beamed" }
+            h1 { class: "title-1", "No Music Yet" }
+            p { "Import files or search online." }
+            div { class: "button-row",
+                button { class: "btn pill suggested", onclick: move |_| app.import(false, false), "Import Music…" }
+                button { class: "btn pill", onclick: move |_| app.go_search(), "Search Online" }
+            }
+        }
+    }
+}
+
+/// All songs, on a computer
+#[component]
+pub fn Tracks() -> Element {
+    let app: App = use_context();
+    let mut songs = (app.library)().songs.clone();
+    match (app.sort)() {
+        Sort::Recent => songs.sort_by_key(|s| s.days_since_added),
+        Sort::Title => songs.sort_by_cached_key(|s| s.title.to_lowercase()),
+        Sort::Artist => songs.sort_by_cached_key(|s| s.artist.to_lowercase()),
+    }
+    if songs.is_empty() {
+        return rsx! { NoMusic {} };
+    }
+    let about = count(songs.len(), "track");
+    rsx! { SongList { songs, about, sorts: true } }
+}
+
+/// All albums, on a computer
+#[component]
+pub fn Albums() -> Element {
+    let app: App = use_context();
+    let library = (app.library)();
+    if library.albums.is_empty() {
+        return rsx! { NoMusic {} };
+    }
+    rsx! {
+        section { "data-screen-label": "Music", class: "page wide-page",
+            div { class: "page-toolbar",
+                span { class: "dim-label", {dots(&[&count(library.albums.len(), "album"), &count(library.songs.len(), "track")])} }
+                Sorts {}
+            }
+            AlbumGrid {}
+        }
+    }
+}
+
+#[component]
 pub fn Playlists() -> Element {
     let mut app: App = use_context();
     let library = (app.library)();
-    let mut albums = library.albums.clone();
-    let sort = (app.sort)();
-    match sort {
-        Sort::Recent => albums.sort_by_key(|a| a.days_since_added),
-        Sort::Title => albums.sort_by_key(|a| a.title.to_lowercase()),
-        Sort::Artist => albums.sort_by_key(|a| a.artist.to_lowercase()),
-    }
-    let playing = app.queue.read().current().filter(|s| !s.book).map(|s| (s.artist.clone(), s.album.clone()));
     rsx! {
         section { class: "playlist-library page", "aria-label": "Playlists",
             div { class: "page-heading",
@@ -344,33 +411,50 @@ pub fn Playlists() -> Element {
                 }
             }
         }
-        if !albums.is_empty() {
+        if !web::COMPUTER && !library.albums.is_empty() {
             section { "data-screen-label": "Music", class: "page wide-page",
                 div { class: "page-toolbar",
                     h2 { class: "title-2", id: "library-albums", "Albums" }
-                    Choices { label: "Sort by", small: true, options: vec![("Recent", Sort::Recent), ("Title", Sort::Title), ("Artist", Sort::Artist)], chosen: sort, on_choose: move |sort| app.sort.set(sort) }
+                    Sorts {}
                 }
-                div { class: "album-grid",
-                    for album in albums {
-                        div { class: "album-card", key: "{album.id}", "data-current": "{playing.as_ref().is_some_and(|(artist, title)| *artist == album.artist && *title == album.title)}",
-                            onclick: { let id = album.id.clone(); move |_| app.go(Place::Album(id.clone())) },
-                            div { class: "cover",
-                                Cover { src: "{album.artwork}" }
-                                button { class: "btn circular suggested cover-action", title: "Play", "aria-label": "Play album",
-                                    onclick: {
-                                        let songs = album.songs.clone();
-                                        move |e: MouseEvent| {
-                                            e.stop_propagation();
-                                            app.play(songs.clone(), 0);
-                                        }
-                                    },
-                                    Icon { name: "play-fill" }
+                AlbumGrid {}
+            }
+        }
+    }
+}
+
+#[component]
+fn AlbumGrid() -> Element {
+    let app: App = use_context();
+    let library = (app.library)();
+    let mut albums = library.albums.clone();
+    let sort = (app.sort)();
+    match sort {
+        Sort::Recent => albums.sort_by_key(|a| a.days_since_added),
+        Sort::Title => albums.sort_by_key(|a| a.title.to_lowercase()),
+        Sort::Artist => albums.sort_by_key(|a| a.artist.to_lowercase()),
+    }
+    let playing = app.queue.read().current().filter(|s| !s.book).map(|s| (s.artist.clone(), s.album.clone()));
+    rsx! {
+        div { class: "album-grid",
+            for album in albums {
+                div { class: "album-card", key: "{album.id}", "data-current": "{playing.as_ref().is_some_and(|(artist, title)| *artist == album.artist && *title == album.title)}",
+                    onclick: { let id = album.id.clone(); move |_| app.go(Place::Album(id.clone())) },
+                    div { class: "cover",
+                        Cover { src: "{album.artwork}" }
+                        button { class: "btn circular suggested cover-action", title: "Play", "aria-label": "Play album",
+                            onclick: {
+                                let songs = album.songs.clone();
+                                move |e: MouseEvent| {
+                                    e.stop_propagation();
+                                    app.play(songs.clone(), 0);
                                 }
-                            }
-                            div { class: "card-title", "{album.title}" }
-                            div { class: "card-subtitle", {dots(&[&album.artist, &album.year])} }
+                            },
+                            Icon { name: "play-fill" }
                         }
                     }
+                    div { class: "card-title", "{album.title}" }
+                    div { class: "card-subtitle", {dots(&[&album.artist, &album.year])} }
                 }
             }
         }
@@ -405,15 +489,16 @@ pub fn PlaylistPage(id: String) -> Element {
                 }
             }
             if length > 0 {
-                div { class: "boxed-list track-list playlist-rows",
-                    for (index , song) in list.songs.iter().cloned().enumerate() {
-                        TrackRow { key: "{song.id}", song: song.clone(), actions: actions_if_open(app, &song, Some((list.id.clone(), index, length))),
-                            span { class: "track-num", "{index + 1}" }
-                            span { class: "row-text",
-                                span { class: "row-title", "{song.title}" }
-                                span { class: "row-subtitle", "{song.artist}" }
-                            }
-                            span { class: "track-dur", {time(song.seconds)} }
+                if web::COMPUTER && own {
+                    computer::Draggable { list: list.id.clone(), length,
+                        for (index , song) in list.songs.iter().cloned().enumerate() {
+                            PlaylistRow { key: "{song.id}", song, list: list.id.clone(), index, length, grip: true }
+                        }
+                    }
+                } else {
+                    div { class: "boxed-list track-list playlist-rows",
+                        for (index , song) in list.songs.iter().cloned().enumerate() {
+                            PlaylistRow { key: "{song.id}", song, list: list.id.clone(), index, length, grip: false }
                         }
                     }
                 }
@@ -424,6 +509,24 @@ pub fn PlaylistPage(id: String) -> Element {
                     p { if own { "Add songs from a song’s menu." } else { "Tap the heart on a song to add it." } }
                 }
             }
+        }
+    }
+}
+
+/// `grip`: it can be dragged, inside `Draggable`
+#[component]
+fn PlaylistRow(song: SongRef, list: String, index: usize, length: usize, grip: bool) -> Element {
+    let app: App = use_context();
+    let (dragging, drop) = try_use_context::<computer::Drag>().filter(|_| grip).map_or((false, None), |drag| drag.look(index, length));
+    rsx! {
+        TrackRow { song: song.clone(), actions: actions_if_open(app, &song, Some((list, index, length))), dragging, drop,
+            if grip { i { class: "bi bi-grip-vertical drag-handle", "aria-hidden": "true" } }
+            span { class: "track-num", "{index + 1}" }
+            span { class: "row-text",
+                span { class: "row-title", "{song.title}" }
+                span { class: "row-subtitle", "{song.artist}" }
+            }
+            span { class: "track-dur", {time(song.seconds)} }
         }
     }
 }

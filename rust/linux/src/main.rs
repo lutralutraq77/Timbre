@@ -1,10 +1,15 @@
 //! Timbre for Linux: a window with the screens of `rust/ui`, and what they ask of `rust/core`.
 
 mod bridge;
+mod choose;
 mod covers;
+mod ffmpeg;
+mod folders;
 mod movein;
 mod pages;
 mod place;
+mod tags;
+mod tasks;
 
 use bridge::Bridge;
 use gtk::{gdk, glib, prelude::*};

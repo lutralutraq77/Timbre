@@ -45,6 +45,17 @@ pub fn SongMenuPopup(menu: SongMenu) -> Element {
     }
     rsx! {
         div { "data-menu": "true", class: "track-context-menu", role: "menu", "aria-label": "Song actions: {song.title}", style: "left: {menu.x}px; top: {top}px;",
+            onkeydown: move |e| {
+                let step = match e.key() {
+                    Key::ArrowDown => web::Step::Down,
+                    Key::ArrowUp => web::Step::Up,
+                    Key::Home => web::Step::First,
+                    Key::End => web::Step::Last,
+                    _ => return,
+                };
+                e.prevent_default();
+                web::walk(".track-context-menu button", step);
+            },
             div { class: "track-menu-title", "{song.title}" }
             for (label , icon , song , act) in items {
                 button { key: "{label}", class: if label == "Play now" { "mobile-menu-play" }, role: "menuitem", disabled: label == "Download" && app.jobs.read().contains_key(&song.id),
@@ -78,6 +89,7 @@ pub fn MainMenu() -> Element {
     let export = use_callback(move |()| app.dialog.set(Some(Dialog::Export)));
     let copy = use_callback(move |()| app.copy_library());
     let preferences = use_callback(move |()| app.go(crate::state::Place::Settings));
+    let keys = use_callback(move |()| crate::computer::show_keys(app));
     let quit = use_callback(move |()| app.quit());
     rsx! {
         div { class: "popover-anchor", "data-menu": "1", onclick: |e| e.stop_propagation(),
@@ -92,6 +104,7 @@ pub fn MainMenu() -> Element {
                     {item("Save a Copy of the Library…", copy)}
                     div { class: "menu-separator", role: "separator" }
                     {item("Preferences", preferences)}
+                    if web::COMPUTER { {item("Keyboard Shortcuts", keys)} }
                     {item("Quit Timbre", quit)}
                 }
             }

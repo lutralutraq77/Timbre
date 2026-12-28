@@ -24,6 +24,9 @@ pub enum Place {
     Downloads,
     Playlists,
     Artists,
+    /// On a computer, all albums and all songs have a page of their own
+    Albums,
+    Tracks,
     /// The name of an artist in the library, or `web:` and an id
     Artist(String),
     Album(String),
@@ -39,7 +42,7 @@ pub enum Place {
 impl Place {
     /// The tabs under Music
     pub fn is_music_tab(&self) -> bool {
-        matches!(self, Self::Home | Self::Downloads | Self::Playlists | Self::Artists)
+        matches!(self, Self::Home | Self::Downloads | Self::Playlists | Self::Artists | Self::Albums | Self::Tracks)
     }
     pub fn is_music(&self) -> bool {
         self.is_music_tab() || matches!(self, Self::Artist(_) | Self::Album(_) | Self::Playlist(_))
@@ -167,6 +170,8 @@ pub struct App {
     imports: Signal<usize>,
 
     pub paper: Signal<bool>,
+    /// On a computer, instead of the sidebar
+    pub top_bar: Signal<bool>,
     pub css: Signal<String>,
     /// The sound outputs there are, and the chosen one
     pub outputs: Signal<Vec<(String, String)>>,
@@ -254,6 +259,7 @@ impl App {
             #[cfg(feature = "made-up")]
             imports: Signal::default(),
             paper: Signal::new(saved.paper),
+            top_bar: Signal::new(saved.top_bar),
             css: Signal::new(saved.css),
             outputs: Signal::default(),
             output: Signal::new(saved.output),
@@ -367,7 +373,7 @@ impl App {
     }
 
     fn show(mut self, place: Place) {
-        if place.is_music_tab() {
+        if place.is_music_tab() && !(web::COMPUTER && place == Place::Artists) {
             self.music_tab.set(place.clone());
         }
         match &place {
@@ -433,6 +439,9 @@ impl App {
     }
 
     pub fn open_albums(self) {
+        if web::COMPUTER {
+            return self.go(Place::Albums);
+        }
         self.go(Place::Playlists);
         spawn_forever(async {
             web::sleep(0).await;
@@ -491,6 +500,11 @@ impl App {
         if self.hold.peek().is_some() {
             self.hold.set(None);
         }
+    }
+
+    /// A mouse that dragged something comes up too, and that is no click
+    pub fn dragged(mut self) {
+        self.ignore_taps_until.set(web::now() + 100.0);
     }
 
     /// The finger still has to come up after a menu opened under it, and that is not a tap
@@ -598,6 +612,9 @@ impl App {
         on_change("searchHistory", move || (self.history)());
         on_change("volume", move || (self.volume)() as f64 / 100.0);
         on_change("theme", move || if (self.paper)() { "Paper" } else { "Dark" });
+        if web::COMPUTER {
+            on_change("navModel", move || if (self.top_bar)() { "Top bar" } else { "Sidebar" });
+        }
         on_change("cssLive", move || (self.css)());
         on_change("cacheMb", move || (self.cache_limit)());
     }

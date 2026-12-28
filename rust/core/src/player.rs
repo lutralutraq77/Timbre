@@ -284,6 +284,16 @@ impl Player {
             self.plan_again(s);
         });
     }
+    /// What is known about songs changed. The music goes on.
+    pub fn renew(&self, songs: &[Song]) {
+        self.change(|s| {
+            for entry in &mut s.queue.songs {
+                if let Some(new) = songs.iter().find(|new| new.id == entry.song.id) {
+                    entry.song = Arc::new(new.clone());
+                }
+            }
+        });
+    }
     /// Takes a song that no longer exists out of the queue
     pub fn forget(&self, id: &str) {
         self.change(|s| {

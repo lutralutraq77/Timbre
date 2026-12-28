@@ -196,6 +196,7 @@ pub fn load() -> Saved {
         sure_faces: sure_faces(whole.choices.other.get("artistMetadata")),
         volume: (whole.settings.volume * 100.0).round() as u32,
         paper: whole.choices.theme == "Paper",
+        top_bar: whole.choices.other.get("navModel").is_some_and(|nav| nav == "Top bar"),
         css: whole.choices.css_live,
         output: whole.choices.output_id,
         cache_limit: whole.choices.cache_mb as u32,

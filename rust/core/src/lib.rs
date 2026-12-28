@@ -8,12 +8,16 @@ mod files;
 mod load;
 pub mod music;
 mod output;
+mod own_files;
 mod player;
 mod scrobbling;
 mod store;
+mod web;
 
 pub use music::byline;
+pub use own_files::{Added, Elsewhere};
 pub use player::{Player, Sleep, Status};
+pub use timbre_library::{Kind, Song};
 
 use downloading::Downloading;
 use load::{Load, Trouble};
@@ -29,7 +33,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use scrobbling::Scrobbling;
 use store::{Changes, Store};
 use timbre_downloads::{Cache, Downloads};
-use timbre_library::{ArtistRef, Kind, Repeat, Song};
+use timbre_library::{ArtistRef, Repeat};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -42,6 +46,7 @@ pub struct Core {
     downloading: Arc<Downloading>,
     cache: Arc<Cache>,
     pub scrobbling: Arc<Scrobbling>,
+    http: reqwest::Client,
     work: files::Work,
     /// Where the app keeps downloaded and imported songs
     audio: PathBuf,
@@ -130,7 +135,7 @@ impl Core {
         let player = Player::new(Box::new(around), out.clone());
         let _ = link.set(Arc::downgrade(&player));
         let downloading = Downloading::new(downloads, cache.clone(), engine.clone(), store.clone());
-        let core = Core { runtime, engine, music, store, out, downloading, cache, scrobbling: Scrobbling::new(http), work: files::Work::default(), audio, scratch: scratch.into(), player, notices: Arc::default() };
+        let core = Core { runtime, engine, music, store, out, downloading, cache, scrobbling: Scrobbling::new(http.clone()), http, work: files::Work::default(), audio, scratch: scratch.into(), player, notices: Arc::default() };
         core.restore();
         Ok(core)
     }
@@ -215,7 +220,7 @@ impl Core {
             }
             "volume" => player.set_volume(read(about)?),
             "sleep" => player.sleep(read(about)?),
-            "download" => self.downloading.begin(self.runtime.handle(), read(about)?),
+            "download" => self.downloading.begin(self.runtime.handle(), read(about)?, None),
             "cancelDownload" => self.downloading.cancel(&read::<String>(about)?),
             "deleteDownload" => {
                 let id: String = read(about)?;

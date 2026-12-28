@@ -79,9 +79,40 @@ pub fn Scroller(class: &'static str, #[props(default)] small: bool, #[props(defa
         }
     };
     let (back, next) = more();
+    // Where a mouse went down, how far the row was scrolled then, and whether it moved since
+    let mut drag = use_signal(|| None::<(f64, i32, bool)>);
+    let dragging = matches!(drag(), Some((_, _, true)));
     rsx! {
         div { class: "scroller", "data-size": if small { "small" }, "data-back": if back { "true" }, "data-next": if next { "true" },
             div {
+                "data-dragging": if dragging { "1" },
+                onpointerdown: move |e| {
+                    if web::COMPUTER && e.pointer_type() == "mouse" && e.trigger_button() == Some(dioxus::html::input_data::MouseButton::Primary) {
+                        drag.set(row.peek().as_ref().map(|row| (e.client_coordinates().x, row.scroll_left(), false)));
+                    }
+                },
+                onpointermove: move |e| {
+                    let Some((start, left, moved)) = *drag.peek() else { return };
+                    if e.held_buttons().is_empty() {
+                        return drag.set(None);
+                    }
+                    let by = e.client_coordinates().x - start;
+                    if moved || by.abs() >= 6.0 {
+                        if !moved {
+                            drag.set(Some((start, left, true)));
+                        }
+                        if let Some(row) = &*row.peek() {
+                            row.set_scroll_left(left - by as i32);
+                        }
+                    }
+                },
+                onpointerup: move |_| {
+                    if matches!(*drag.peek(), Some((_, _, true))) {
+                        app.dragged();
+                    }
+                    drag.set(None);
+                },
+                ondragstart: |e| if web::COMPUTER { e.prevent_default() },
                 class: "scroller-row {class}", role: if label.is_some() { "group" }, "aria-label": label,
                 onmounted: move |event| {
                     row.set(event.data().downcast::<web_sys::Element>().cloned());
@@ -209,13 +240,13 @@ pub fn song_menu(app: App, event: &MouseEvent, song: &SongRef) {
 
 /// The middle of a track row: what differs is given as children
 #[component]
-pub fn TrackRow(song: SongRef, actions: Vec<MenuAction>, children: Element) -> Element {
+pub fn TrackRow(song: SongRef, actions: Vec<MenuAction>, #[props(default)] dragging: bool, #[props(default)] drop: Option<&'static str>, children: Element) -> Element {
     let app: App = use_context();
     let current = app.queue.read().current().is_some_and(|s| s.id == song.id);
     let open = *app.popover.read() == Some(Popover::Row(song.id.clone()));
     let (held, right, played, id) = (song.clone(), song.clone(), song.clone(), song.id.clone());
     rsx! {
-        div { class: "row track-row activatable", "data-song-press": "true", "data-current": "{current}",
+        div { class: "row track-row activatable", "data-song-press": "true", "data-current": "{current}", "data-dragging": if dragging { "true" }, "data-drop": drop,
             onpointerdown: move |e| app.press(&e, &held),
             oncontextmenu: move |e| song_menu(app, &e, &right),
             onclick: move |_| {

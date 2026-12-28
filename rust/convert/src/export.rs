@@ -124,7 +124,7 @@ fn tags<'n>(song: &Song, [title, artist, album, year, track]: [&'n str; 5]) -> V
 }
 
 /// A name that every system takes
-fn safe(text: &str) -> String {
+pub fn safe(text: &str) -> String {
     let name: String = text.chars().map(|c| if c < ' ' || "/\\:*?\"<>|".contains(c) { '_' } else { c }).take(100).collect();
     if name.trim().is_empty() { "Untitled".into() } else { name }
 }
