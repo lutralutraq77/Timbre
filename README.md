@@ -6,6 +6,8 @@ A music and audiobook player for Android and Linux. It plays your own files and 
 
 **Android 8 or newer, 64-bit (arm64):** download the APK from [Releases](https://github.com/lutralutraq77/Timbre/releases) and open it on your phone. To update, install the new APK over the old one. Your library stays.
 
+Only the old test versions 1.1.x to 1.2.9 can't be updated this way: Android asks you to uninstall them first, which deletes their library, playlists and downloads.
+
 **Linux (x86_64):** there is no download at the moment. [Build it yourself](#linux).
 
 ## What it does
