@@ -31,7 +31,7 @@ The computer app, new features, a new design, and sync between devices.
 
 ## Time budget
 
-No date. Stop after the third feature and decide whether to go on: by then local and online songs play on your phone, and it can be compared with the present app.
+No date. After the third feature, local and online songs play on your phone and you can compare it with the present app. The work goes on meanwhile, unless you say stop.
 
 ## Stop or rethink if
 
