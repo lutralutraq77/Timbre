@@ -133,7 +133,7 @@ pub fn Search() -> Element {
                     Heading { title: "Artists", action: more(Show::Artists, r.artists.len(), 6).map(|m| m.1), on_action: move |()| show.set(Show::Artists) }
                     Scroller { class,
                         for artist in r.artists.iter().take(limit(6)).cloned() {
-                            button { class: "home-artist", key: "{artist.name}", onclick: { let artist = artist.clone(); move |_| open_artist(app, &artist) },
+                            button { class: "home-artist", key: "{artist.id}{artist.name}", onclick: { let artist = artist.clone(); move |_| open_artist(app, &artist) },
                                 Artwork { src: "{artist.artwork}", round: true }
                                 strong { "{artist.name}" }
                             }

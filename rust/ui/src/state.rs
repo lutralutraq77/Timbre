@@ -1013,7 +1013,7 @@ impl App {
     // Artists and albums
 
     pub fn open_artist(mut self, artist: ArtistRef) {
-        let own = self.library.peek().artists.iter().find(|a| a.name.to_lowercase() == artist.name.to_lowercase()).map(|a| a.name.clone());
+        let own = self.library.peek().same_artist(&artist.id, &artist.name).map(|a| a.name.clone());
         let key = own.unwrap_or_else(|| format!("web:{}", if artist.id.is_empty() { artist.name.to_lowercase() } else { artist.id.clone() }));
         self.artists.write().insert(key.clone(), artist);
         self.go(Place::Artist(key));
@@ -1030,14 +1030,16 @@ impl App {
         if matches!(self.artist_pages.peek().get(key), Some(Page::Loading | Page::Ready(_))) {
             return;
         }
-        let known = self.artists.peek().get(key).cloned().or_else(|| self.online_artist(key));
-        let Some(artist) = known else { return };
+        // One of yours is known best by your own songs
+        let own = self.online_artist(key);
+        let sure = own.is_some();
+        let Some(artist) = own.or_else(|| self.artists.peek().get(key).cloned()) else { return };
         let key = key.to_string();
         self.artist_pages.write().insert(key.clone(), Page::Loading);
         spawn_forever(async move {
             let page = data::artist_page(artist).await;
             if let Ok(page) = &page {
-                self.keep_face(&key, page);
+                self.keep_face(&key, &page.name, &page.description, &page.artwork, sure && !page.id.is_empty());
             }
             self.artist_pages.write().insert(key, page.map_or_else(Page::Failed, Page::Ready));
         });
@@ -1051,13 +1053,26 @@ impl App {
         Some(ArtistRef { id: song.artist_id.clone(), name: artist.name.clone(), artwork: String::new(), song: on_youtube.clone() })
     }
 
-    fn keep_face(mut self, name: &str, page: &ArtistPage) {
-        if page.artwork.is_empty() || self.library.peek().artist(name).is_none() || self.faces.peek().get(name) == Some(&page.artwork) {
+    /// `sure` when more than the name led to this photo. It replaces what was there, also when the artist
+    /// turns out to have none. A photo found by the name alone may be someone else's: it only fills a gap.
+    fn keep_face(mut self, name: &str, called: &str, description: &str, photo: &str, sure: bool) {
+        let before = self.faces.peek().get(name).cloned().unwrap_or_default();
+        if self.library.peek().artist(name).is_none() || (!sure && (photo.is_empty() || !before.is_empty())) {
             return;
         }
-        self.faces.write().insert(name.into(), page.artwork.clone());
-        self.sure_faces.write().insert(name.into());
-        data::save_face(name, page);
+        let sure = sure && !photo.is_empty();
+        if before == photo && self.sure_faces.peek().contains(name) == sure {
+            return;
+        }
+        if photo.is_empty() {
+            self.faces.write().remove(name);
+        } else {
+            self.faces.write().insert(name.into(), photo.into());
+        }
+        if sure {
+            self.sure_faces.write().insert(name.into());
+        }
+        data::save_face(name, called, description, photo, sure);
     }
 
     /// Looks for the photos that are missing or not sure, whenever the library changes or the artists are opened. Call once, in the outermost component.
@@ -1085,13 +1100,13 @@ impl App {
                     let found = data::artist_face(artist).await;
                     let trouble = found.is_err();
                     match found {
-                        Ok(found) if !found.artwork.is_empty() => {
-                            data::save_photo(&name, &found.artwork);
-                            self.sure_faces.write().insert(name.clone());
-                            self.faces.write().insert(name, found.artwork);
+                        Ok(found) => {
+                            self.keep_face(&name, "", "", &found.artwork, !found.id.is_empty());
+                            // A missing photo doesn't appear within the day
+                            self.faces_missing.write().insert(name, web::now() + FACES_REST);
                         }
-                        // Without a connection, again when the artists are opened. A missing photo doesn't appear within the day.
-                        _ => drop(self.faces_missing.write().insert(name, web::now() + if trouble { FACES_WAIT } else { FACES_REST })),
+                        // Without a connection, again when the artists are opened
+                        Err(_) => drop(self.faces_missing.write().insert(name, web::now() + FACES_WAIT)),
                     }
                     if trouble {
                         web::sleep(wait as i32).await;

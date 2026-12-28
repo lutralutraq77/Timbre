@@ -23,6 +23,8 @@ pub struct Store {
     /// Why the library couldn't be written, until the user was told
     trouble: Mutex<Option<String>>,
     failing: AtomicBool,
+    /// Where the files are could not be written yet
+    files_unsaved: AtomicBool,
 }
 
 /// What the screens changed. Only what is there counts.
@@ -84,7 +86,7 @@ impl Store {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         keep_first(folder).map_err(|e| format!("Could not put a copy of the library aside: {e}"))?;
         let library = if folder.join("library.json").exists() || folder.join("library.json.bak").exists() { with_artists(open(folder)?) } else { empty() };
-        Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), version: AtomicU64::new(0), writing: Mutex::default(), trouble: Mutex::default(), failing: AtomicBool::new(false) })
+        Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), version: AtomicU64::new(0), writing: Mutex::default(), trouble: Mutex::default(), failing: AtomicBool::new(false), files_unsaved: AtomicBool::new(false) })
     }
 
     fn library(&self) -> MutexGuard<'_, Opened> {
@@ -192,9 +194,17 @@ impl Store {
     fn lists_changed(&self, library: &Opened) {
         self.version.fetch_add(1, SeqCst);
         self.changed();
+        // The library itself follows within two seconds. What fails here is tried again then, and mentioned.
+        self.files_unsaved.store(self.write_files(library).is_err(), SeqCst);
+    }
+
+    /// Only with the library held, so no older list is written over a newer one
+    fn write_files(&self, library: &Opened) -> Result<(), String> {
         for (name, value) in [("files.json", json!(library.files)), ("downloads.json", json!(library.downloads))] {
-            let _ = put(&self.folder.join(name), value.to_string().as_bytes());
+            put(&self.folder.join(name), value.to_string().as_bytes()).map_err(|e| e.to_string())?;
         }
+        self.files_unsaved.store(false, SeqCst);
+        Ok(())
     }
 
     pub fn local_music(&self, but: &Song) -> Vec<Song> {
@@ -281,7 +291,10 @@ impl Store {
             (saved.settings.shuffle, saved.settings.repeat, saved.settings.autoplay) = (shuffle, repeat, autoplay);
             serde_json::to_vec(saved)
         };
-        let done = text.map_err(|e| e.to_string()).and_then(|text| put(&self.folder.join("library.json"), &text).map_err(|e| e.to_string()));
+        let mut done = text.map_err(|e| e.to_string()).and_then(|text| put(&self.folder.join("library.json"), &text).map_err(|e| e.to_string()));
+        if self.files_unsaved.load(SeqCst) {
+            done = done.and(self.write_files(&self.library()));
+        }
         if let Err(why) = &done {
             self.changed();
             // It is tried again every two seconds, but said once
@@ -314,22 +327,41 @@ impl Store {
         zip.finish()?.flush()
     }
 
-    /// Replaces this library with the one in `folder`. The old one stays beside it as `before-….json`.
-    pub fn take_over(&self, folder: &Path) -> Result<String, String> {
+    /// Replaces this library with the one in `folder`, or leaves everything as it was. The old one stays
+    /// beside it as `before-….json`. `then` makes the player follow, before anything is written again.
+    pub fn take_over(&self, folder: &Path, then: impl FnOnce()) -> Result<String, String> {
         let new = with_artists(open(folder)?);
         let report = new.to_string().lines().map(String::from).chain(new.problems()).collect::<Vec<_>>().join("\n");
         let _one = self.writing.lock().unwrap_or_else(|broken| broken.into_inner());
-        for name in ["library.json", "files.json", "downloads.json"] {
-            let own = self.folder.join(name);
-            if own.exists() {
-                std::fs::rename(&own, self.folder.join(format!("before-{name}"))).map_err(|e| e.to_string())?;
+        let mut library = self.library();
+        let lists = [("library.json", json!(new.saved)), ("files.json", json!(new.files)), ("downloads.json", json!(new.downloads))];
+        let place = |start: &str, name: &str, end: &str| self.folder.join(format!("{start}{name}{end}"));
+        for (name, value) in &lists {
+            let (own, aside, before) = (place("", name, ""), place("", name, ".bak"), place("before-", name, ""));
+            let counts = if aside.exists() { aside } else { own };
+            if counts.exists() {
+                std::fs::copy(counts, before).map_err(|e| e.to_string())?;
+            } else if before.exists() {
+                std::fs::remove_file(before).map_err(|e| e.to_string())?;
             }
+            put(&place("taken-", name, ""), value.to_string().as_bytes()).map_err(|e| e.to_string())?;
         }
-        for (name, value) in [("library.json", json!(new.saved)), ("files.json", json!(new.files)), ("downloads.json", json!(new.downloads))] {
-            put(&self.folder.join(name), value.to_string().as_bytes()).map_err(|e| e.to_string())?;
+        let swap = || lists.iter().try_for_each(|(name, _)| {
+            std::fs::rename(place("taken-", name, ""), place("", name, ""))?;
+            without(&place("", name, ".bak"))
+        });
+        if let Err(why) = swap() {
+            for (name, _) in &lists {
+                let (own, before) = (place("", name, ""), place("before-", name, ""));
+                let _ = if before.exists() { std::fs::copy(before, own).map(drop) } else { without(&own) };
+            }
+            return Err(why.to_string());
         }
-        *self.library() = new;
+        *library = new;
+        drop(library);
+        self.files_unsaved.store(false, SeqCst);
         self.version.fetch_add(1, SeqCst);
+        then();
         Ok(report)
     }
 }
@@ -356,7 +388,12 @@ fn put(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()?;
     std::fs::rename(&new, path)?;
     // Set aside by older Androids during a write that never ended. It would count before this one.
-    match std::fs::remove_file(path.with_extension("json.bak")) {
+    without(&path.with_extension("json.bak"))
+}
+
+/// Removes a file, if it is there
+fn without(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }

@@ -41,6 +41,9 @@ impl<S> Default for Found<S> {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtistPage<S> {
+    /// Empty when only the name led here, so it may be someone else of that name
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     pub listeners: String,
     pub description: String,
@@ -56,7 +59,7 @@ pub struct ArtistPage<S> {
 impl<S> Default for ArtistPage<S> {
     fn default() -> Self {
         let text = String::new;
-        ArtistPage { name: text(), listeners: text(), description: text(), artwork: text(), songs: Vec::new(), more_songs: text(), albums: Vec::new(), singles: Vec::new(), similar: Vec::new() }
+        ArtistPage { id: text(), name: text(), listeners: text(), description: text(), artwork: text(), songs: Vec::new(), more_songs: text(), albums: Vec::new(), singles: Vec::new(), similar: Vec::new() }
     }
 }
 

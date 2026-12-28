@@ -116,6 +116,15 @@ impl Library {
     pub fn artist(&self, name: &str) -> Option<Rc<Artist>> {
         self.artists.iter().find(|a| a.name == name).cloned()
     }
+    /// Yours under this name. Two artists can have names that differ only in capitals, such as MAPHRA and
+    /// Maphra: `id`, theirs on YouTube Music if it is known, tells them apart.
+    pub fn same_artist(&self, id: &str, name: &str) -> Option<Rc<Artist>> {
+        let alike = || self.artists.iter().filter(|a| a.name.to_lowercase() == name.to_lowercase());
+        alike().filter(|a| a.name == name).chain(alike()).find(|a| {
+            let mut ids = a.songs.iter().map(|s| s.artist_id.as_str()).filter(|id| !id.is_empty()).peekable();
+            id.is_empty() || if ids.peek().is_some() { ids.any(|own| own == id) } else { a.name == name }
+        }).cloned()
+    }
     /// True for a song that is here, or was downloaded from this one
     pub fn owns(&self, song: &Song) -> bool {
         self.songs.iter().any(|s| s.id == song.id || s.source_id == song.id)
@@ -134,7 +143,9 @@ impl Book {
                 for (n, chapter) in chapters.iter().enumerate() {
                     if let Some(position) = positions.get(&chapter.id) {
                         done += chapter.seconds.min(*position);
-                        at_chapter = n;
+                        // A chapter heard to its end leads to the next one, and the last one to the first
+                        let heard = *position > 0 && *position + 1 >= chapter.seconds;
+                        at_chapter = if heard { (n + 1) % chapters.len() } else { n };
                     }
                 }
                 Rc::new(Book {
@@ -194,6 +205,17 @@ mod tests {
     }
 
     #[test]
+    fn artists_whose_names_differ_in_capitals_are_told_apart() {
+        let by = |id: &str, artist: &str, artist_id: &str| Rc::new(Song { artist_id: artist_id.into(), ..(*song(id, artist, "", 1)).clone() });
+        let library = Library::new(&[by("a", "MAPHRA", ""), by("b", "Queen", "UC-queen")], &[], |_, _| None);
+        let same = |id: &str, name: &str| library.same_artist(id, name).map(|a| a.name.clone());
+        assert_eq!(same("UC-other", "Maphra"), None);
+        assert_eq!(same("UC-own", "MAPHRA").as_deref(), Some("MAPHRA"), "no id is known here, so the exact name counts");
+        assert_eq!(same("", "maphra").as_deref(), Some("MAPHRA"));
+        assert_eq!((same("UC-queen", "queen").as_deref(), same("UC-tribute", "Queen")), (Some("Queen"), None));
+    }
+
+    #[test]
     fn a_download_counts_as_owning_the_online_song() {
         let saved = Rc::new(Song { source_id: "web".into(), ..(*song("saved", "A", "", 1)).clone() });
         let library = Library::new(&[saved], &[], |_, _| None);
@@ -208,5 +230,9 @@ mod tests {
         let book = &Book::all(&songs, &positions)[0];
         assert_eq!((book.percent, book.at_chapter, book.minutes, book.minutes_left), (75, 1, 20, 5));
         assert_eq!(Book::all(&songs, &HashMap::new())[0].percent, 0);
+        let at = |positions: &[(&str, u32)]| Book::all(&songs, &positions.iter().map(|(id, at)| (id.to_string(), *at)).collect())[0].at_chapter;
+        assert_eq!(at(&[("1", 598)]), 0);
+        assert_eq!(at(&[("1", 600)]), 1, "the next chapter follows one that was heard to its end");
+        assert_eq!(at(&[("1", 600), ("2", 600)]), 0, "a finished book begins again");
     }
 }

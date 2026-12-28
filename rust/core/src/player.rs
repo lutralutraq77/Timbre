@@ -44,7 +44,7 @@ pub trait Around: Send + Sync + 'static {
     /// Starts to fetch a song
     fn load(&self, song: &Song) -> Result<Arc<Load>, Trouble>;
     /// Looks for similar songs, and calls `Player::found_similar` when it knows
-    fn look_for_similar(&self, song: Arc<Song>, turn: u64);
+    fn look_for_similar(&self, song: Arc<Song>, number: u64);
     /// A song counts as played after half a minute
     fn count(&self, song: &Song);
     /// Seconds into an audiobook chapter's file. `None` once it's finished.
@@ -77,6 +77,8 @@ struct Session {
     ended: bool,
     /// Similar songs are on their way
     looking: bool,
+    /// Goes up with every such look, and with a new queue: a late answer to an older one doesn't count
+    lookup: u64,
     looked: HashSet<String>,
     look_again: Option<Instant>,
     /// How often that failed while nothing was left to play
@@ -169,6 +171,10 @@ impl Player {
             s.queue.go_to(at);
             (s.queue.shuffle, s.queue.repeat, s.queue.autoplay) = (choices.shuffle, choices.repeat, choices.autoplay);
             s.positions = positions;
+            // Nothing of the queue before may be left
+            self.turned(s, false);
+            Self::forget_lookups(s);
+            (s.intent, s.paused_at) = (false, None);
         });
     }
 
@@ -188,8 +194,7 @@ impl Player {
         self.change(|s| {
             let entries: Vec<Entry> = songs.into_iter().map(|song| Self::entry(s, song)).collect();
             s.queue.play(entries, at);
-            s.looked.clear();
-            (s.looking, s.look_again) = (false, None);
+            Self::forget_lookups(s);
             self.begin(s, None, false);
         });
     }
@@ -215,15 +220,18 @@ impl Player {
             }
             let look = self.out.now();
             let late = self.out.is_live() && s.paused_at.is_none_or(|at| at.elapsed() > LIVE_PAUSE);
-            if s.ended {
+            if s.ended && (self.after(s).is_some() || s.queue.runs_out()) {
                 // Paused at its end by the sleep timer: go on with the next one
                 self.advance(s, false);
+            } else if s.ended && look.as_ref().is_none_or(|look| look.over) {
+                // Nothing follows, so it begins again
+                self.begin(s, None, false);
             } else if look.as_ref().is_none_or(|look| look.trouble.is_some()) {
                 self.begin(s, None, false);
             } else if late {
                 self.begin(s, look.map(|look| look.at), false);
             } else {
-                s.intent = true;
+                (s.intent, s.ended) = (true, false);
                 self.out.pause(false);
             }
         });
@@ -306,10 +314,10 @@ impl Player {
         });
     }
 
-    /// The answer to `look_for_similar`
-    pub fn found_similar(&self, turn: u64, songs: Result<Vec<Song>, String>) {
+    /// The answer to `look_for_similar`, with its number
+    pub fn found_similar(&self, number: u64, songs: Result<Vec<Song>, String>) {
         self.change(|s| {
-            if s.turn != turn && !s.looking {
+            if s.lookup != number {
                 return;
             }
             s.looking = false;
@@ -333,6 +341,12 @@ impl Player {
             }
             self.plan_again(s);
         });
+    }
+
+    fn forget_lookups(s: &mut Session) {
+        s.lookup += 1;
+        s.looked.clear();
+        (s.looking, s.look_again, s.look_tries) = (false, None, 0);
     }
 
     // How it goes on
@@ -448,7 +462,7 @@ impl Player {
             return;
         }
         let from = start_of(&entry) + seconds.max(0.0);
-        s.ended = false;
+        (s.ended, s.waiting) = (false, false);
         match self.out.song().filter(|song| song.load().trouble().is_none()) {
             Some(song) => self.out.put_again(self.deck(&entry, song, from)),
             None => {
@@ -625,7 +639,8 @@ impl Player {
         }
         if s.looked.insert(entry.id.clone()) {
             s.looking = true;
-            self.around.look_for_similar(entry.song.clone(), s.turn);
+            s.lookup += 1;
+            self.around.look_for_similar(entry.song.clone(), s.lookup);
         } else if s.waiting {
             // It was asked and gave nothing
             self.nothing_follows(s, "No more related songs found. Add songs to the queue or try again.".into());

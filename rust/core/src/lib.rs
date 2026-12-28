@@ -83,7 +83,7 @@ impl Around for Surroundings {
         Load::local(&path)
     }
 
-    fn look_for_similar(&self, song: Arc<Song>, turn: u64) {
+    fn look_for_similar(&self, song: Arc<Song>, number: u64) {
         let (music, store, player) = (self.music.clone(), self.store.clone(), self.player.clone());
         self.runtime.spawn(async move {
             let found = match music.related(&song).await {
@@ -92,7 +92,7 @@ impl Around for Surroundings {
                 found => Some(store.local_music(&song)).filter(|own| !own.is_empty()).map_or(found, Ok),
             };
             if let Some(player) = player.get().and_then(Weak::upgrade) {
-                player.found_similar(turn, found);
+                player.found_similar(number, found);
             }
         });
     }
@@ -171,9 +171,7 @@ impl Core {
     pub fn take_over(&self, folder: &Path) -> Result<String> {
         self.player.pause(true);
         self.out.clear();
-        let report = self.store.take_over(folder)?;
-        self.restore();
-        Ok(report)
+        self.store.take_over(folder, || self.restore())
     }
 
     /// What answers at once

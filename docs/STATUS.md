@@ -15,6 +15,6 @@ A piece is done once it is checked and merged.
 7. YouTube search and songs: in progress. Search, artists, albums and suggestions answer in app 0.1 (`rust/core`). Left: a try on the phone, and merging
 8. Player, queue, sleep timer, saved positions and choice of sound output: in progress. Queue, shuffle, repeat, autoplay, sleep timer, saved positions and the lock screen work in app 0.1 in an emulator (`rust/core`, `rust/android`). The choice of sound output is in app 0.2. Left: a try on the phone, and merging
 9. The whole app: pieces 1 to 8 connected, and the library saved: in progress. Version 1.0.0 has all of them, and 1.0.0-3 the nine answers in [contradictions.md](contradictions.md), live streams among them. Installing it over today's app works in the emulator with a made-up library. Left: what the phone shows, a live stream above all, and merging
-10. Tests on lutralutra's phone and the release: in progress. 1.0.0-3 is with lutralutra. Left: their word that it is good, and the release
+10. Tests on lutralutra's phone and the release: in progress. 1.0.0-4 is with lutralutra. Left: MAPHRA's picture, which isn't quite right yet but good enough for now, their word that the rest is good, and the release
 
 Details of the workflow and the phone tests are in [progress.md](progress.md).

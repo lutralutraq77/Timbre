@@ -75,10 +75,10 @@ pub fn find(query: &str, library: &Library, found: &Found, playlists: &[Playlist
 
     // Artists whose name matches, or who made one of the songs found
     let makers: HashSet<&str> = web.iter().map(|s| s.artist_id.as_str()).filter(|id| !id.is_empty()).collect();
-    let mut seen: HashSet<String> = library.artists.iter().map(|a| a.name.to_lowercase()).collect();
+    let mut seen: HashSet<String> = HashSet::new();
     let online_artist = |id: &str, name: &str, artwork: &str| ArtistHit {
         id: id.into(), name: name.into(), artwork: artwork.into(), online: true,
-        songs: songs.iter().filter(|s| s.artist == name || (!id.is_empty() && s.artist_id == id)).cloned().collect(),
+        songs: songs.iter().filter(|s| if id.is_empty() || s.artist_id.is_empty() { s.artist == name } else { s.artist_id == id }).cloned().collect(),
     };
     let mut artists: Vec<ArtistHit> = library.artists.iter().filter(|a| has(a.name.clone()))
         .map(|a| ArtistHit { id: a.name.clone(), name: a.name.clone(), artwork: a.artwork.clone(), online: false, songs: a.songs.clone() })
@@ -87,7 +87,11 @@ pub fn find(query: &str, library: &Library, found: &Found, playlists: &[Playlist
     let named = found.artists.iter().filter(|a| has(a.name.clone()) || makers.contains(a.id.as_str())).map(|a| (a.id.as_str(), a.name.as_str(), a.artwork.as_str()));
     let from_songs = web.iter().filter(|s| has(s.artist.clone())).map(|s| (s.artist_id.as_str(), s.artist.as_str(), s.artwork.as_str()));
     for (id, name, artwork) in named.chain(from_songs) {
-        if !name.is_empty() && seen.insert(name.to_lowercase()) {
+        let lower = name.to_lowercase();
+        // By their id where there is one: Maphra is someone else than MAPHRA
+        let known = library.same_artist(id, name).is_some() || seen.contains(if id.is_empty() { lower.as_str() } else { id });
+        if !name.is_empty() && !known {
+            seen.extend([lower, id.to_string()]);
             found_makers.insert(id);
             artists.push(online_artist(id, name, artwork));
         }
@@ -198,6 +202,16 @@ mod tests {
         let names = |q: &str| find(q, &library(), &found, &[]).artists.iter().map(|a| (a.name.clone(), a.online)).collect::<Vec<_>>();
         assert_eq!(names("tide"), [("Kay".to_string(), true)]);
         assert_eq!(names("roe"), [("Roe".to_string(), false), ("Kay".to_string(), true)]);
+    }
+
+    #[test]
+    fn an_artist_whose_name_differs_only_in_capitals_is_found_too() {
+        let library = Library::new(&[song("1", "Low Tide", "MAPHRA", "", false)], &[], |_, _| None);
+        let artist = |id: &str, name: &str| ArtistRef { id: id.into(), name: name.into(), ..ArtistRef::default() };
+        let found = Found { artists: vec![artist("UC1", "Maphra"), artist("UC2", "MAPHRA"), artist("UC1", "Maphra")], ..Found::default() };
+        let names = |library: &Library| find("maphra", library, &found, &[]).artists.iter().map(|a| (a.name.clone(), a.online)).collect::<Vec<_>>();
+        assert_eq!(names(&library), [("MAPHRA".to_string(), false), ("Maphra".to_string(), true)]);
+        assert_eq!(names(&Library::default()), [("Maphra".to_string(), true), ("MAPHRA".to_string(), true)]);
     }
 
     #[test]

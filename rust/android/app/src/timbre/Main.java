@@ -41,13 +41,14 @@ public final class Main extends Activity {
     private final ExecutorService answers = Executors.newFixedThreadPool(8);
     private final Files files = new Files(this, answers);
     private WebView web;
-    private boolean loaded;
+    private boolean loaded, visible;
+    private FrameLayout page;
     private String shared;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         String problem = Core.begin(this);
-        FrameLayout page = new FrameLayout(this);
+        page = new FrameLayout(this);
         page.setBackgroundColor(0xff1e1e1e);
         setContentView(page);
         if (Build.VERSION.SDK_INT >= 30) page.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -61,8 +62,16 @@ public final class Main extends Activity {
             text.setPadding(48, 48, 48, 48);
             text.setText("Timbre could not start.\n\n" + problem);
             page.addView(text);
+            page = null;
             return;
         }
+        show();
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
+        if (state == null) handle(getIntent());
+    }
+
+    private void show() {
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -72,9 +81,6 @@ public final class Main extends Activity {
         web.setWebViewClient(new Pages());
         page.addView(web);
         web.loadUrl("https://" + HOST + "/index.html");
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
-        if (state == null) handle(getIntent());
     }
 
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); handle(intent); }
@@ -108,12 +114,13 @@ public final class Main extends Activity {
     }
 
     private void ask(Uri copy) {
+        if (page == null) return; // Timbre could not start
         new AlertDialog.Builder(this).setTitle("Use this library?")
             .setMessage("The lists and settings in this file replace the ones in this app.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Use it", (dialog, button) -> answers.execute(() -> {
                 String answer = open(copy);
-                runOnUiThread(() -> { say(answer); web.reload(); });
+                runOnUiThread(() -> { say(answer); if (web != null) web.reload(); });
             })).show();
     }
 
@@ -145,6 +152,7 @@ public final class Main extends Activity {
     }
 
     private void say(String text) {
+        if (isFinishing() || isDestroyed()) return;
         new AlertDialog.Builder(this).setMessage(text).setPositiveButton("OK", null).show();
     }
 
@@ -222,6 +230,15 @@ public final class Main extends Activity {
             shared = null;
         }
 
+        // Android ends the part that draws the page when memory is short. Without this the app would end too, and the music with it.
+        @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+            if (view == web) { web = null; loaded = false; }
+            if (view.getParent() != null) ((FrameLayout) view.getParent()).removeView((View) view);
+            view.destroy();
+            if (visible && web == null) show();
+            return true;
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
 
         private Map<String, String> rules() {
@@ -251,13 +268,15 @@ public final class Main extends Activity {
     // The page has nothing to do while nobody looks at it: the core plays on without it
     @Override protected void onStop() {
         super.onStop();
-        if (web == null) return;
-        web.onPause();
-        web.pauseTimers();
+        visible = false;
+        if (page == null) return;
+        if (web != null) { web.onPause(); web.pauseTimers(); }
         answers.execute(Core::save);
     }
     @Override protected void onStart() {
         super.onStart();
+        visible = true;
+        if (web == null && page != null) show();
         if (web != null) { web.resumeTimers(); web.onResume(); }
     }
 

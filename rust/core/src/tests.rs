@@ -629,3 +629,93 @@ fn a_library_that_can_not_be_saved_is_mentioned_once() {
     core.save();
     assert!(home.join("library.json").exists());
 }
+
+#[test]
+fn play_begins_again_when_nothing_follows() {
+    let (desk, songs) = desk("again", &[1.0, 1.0]);
+    desk.player.play(songs, 1);
+    assert_eq!(desk.listen(1.5), [('b', 1.0), ('-', 0.5)]);
+    desk.player.toggle();
+    assert_eq!(desk.listen(0.5), [('b', 0.5)]);
+    desk.player.next();
+    assert!(!desk.player.status().playing, "nothing follows");
+    desk.player.toggle();
+    assert_eq!(desk.listen(1.0), [('b', 0.5), ('-', 0.5)], "it goes on where it stopped");
+}
+
+#[test]
+fn a_late_answer_does_not_reach_another_queue() {
+    let (desk, songs) = desk("late", &[1.0, 1.0, 1.0]);
+    desk.player.choose(None, None, Some(true));
+    desk.player.play(songs[..1].to_vec(), 0);
+    desk.listen(0.5);
+    desk.player.play(songs[1..2].to_vec(), 0);
+    desk.listen(0.5);
+    let asked = desk.seen.lock().unwrap().asked.clone();
+    assert_eq!(asked.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    desk.player.found_similar(asked[0].1, Ok(vec![songs[2].clone()]));
+    assert_eq!(desk.player.queue().1.len(), 1);
+    desk.player.found_similar(asked[1].1, Ok(vec![songs[2].clone()]));
+    assert_eq!(desk.player.queue().1.len(), 2);
+}
+
+#[test]
+fn another_library_leaves_nothing_of_the_queue_before() {
+    let (desk, songs) = desk("restored", &[1.0, 1.0, 1.0]);
+    desk.player.play(songs.clone(), 1);
+    desk.listen(0.5); // it knows by now that the third follows
+    desk.player.pause(true);
+    desk.out.clear();
+    desk.player.restore(songs[..1].to_vec(), 0, &Playing { volume: 1.0, autoplay: false, ..Playing::default() }, BTreeMap::new());
+    desk.player.next();
+    desk.player.toggle();
+    assert_eq!(desk.listen(1.5), [('a', 1.0), ('-', 0.5)]);
+}
+
+#[test]
+fn going_back_while_waiting_for_similar_songs_plays_at_once() {
+    let (desk, songs) = desk("back", &[1.0]);
+    desk.player.choose(None, None, Some(true));
+    desk.player.play(songs, 0);
+    desk.listen(1.5);
+    assert!(desk.player.status().loading);
+    desk.player.seek(0.5);
+    assert_eq!(desk.listen(0.4), [('a', 0.4)]);
+    assert!(!desk.player.status().loading);
+}
+
+#[test]
+fn a_library_that_can_not_be_taken_over_leaves_the_old_one() {
+    let home = folder("refused");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    core.tell("save", r#"{"theme":"Paper"}"#).unwrap();
+    core.save();
+    let before = std::fs::read(home.join("library.json")).unwrap();
+    std::fs::create_dir_all(home.join("downloads.json/in the way")).unwrap(); // the last of the three
+    let copy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../library/tests/today");
+    assert!(core.take_over(&copy).is_err());
+    assert_eq!(std::fs::read(home.join("library.json")).unwrap(), before);
+    assert_eq!(core.tell("library", "null").unwrap()["choices"]["theme"], "Paper");
+    std::fs::remove_dir_all(home.join("downloads.json")).unwrap();
+    core.take_over(&copy).unwrap();
+    assert_eq!(std::fs::read(home.join("before-library.json")).unwrap(), before);
+    let queue = || core.player.queue().1.len();
+    let taken = queue();
+    core.save();
+    let again = Core::with(&home, &home, RATE).unwrap();
+    assert_eq!((again.player.queue().1.len(), queue()), (taken, taken));
+}
+
+#[test]
+fn where_the_files_are_is_written_later_when_it_fails_at_first() {
+    let home = folder("files-later");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    std::fs::create_dir_all(home.join("files.json.new")).unwrap(); // in the way
+    core.store.add(vec![Song { id: "own".into(), ..Song::default() }], [("own".to_string(), "/song".to_string())].into());
+    core.save();
+    assert_eq!(core.tell("state", "null").unwrap()["messages"].as_array().unwrap().len(), 1);
+    std::fs::remove_dir(home.join("files.json.new")).unwrap();
+    core.save();
+    let written: Value = serde_json::from_slice(&std::fs::read(home.join("files.json")).unwrap()).unwrap();
+    assert_eq!(written["own"], "/song");
+}

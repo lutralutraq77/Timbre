@@ -153,12 +153,13 @@ fn sure_faces(known: Option<&Value>) -> std::collections::HashSet<String> {
 }
 
 /// Remembers an artist's photo in the way today's app does
-pub fn save_face(name: &str, page: &ArtistPage) {
-    save("artistMetadata", json!({ name: { "name": page.name, "description": page.description, "artwork": page.artwork, "sure": true } }));
-}
-
-pub fn save_photo(name: &str, photo: &str) {
-    save("artistMetadata", json!({ name: { "artwork": photo, "sure": true } }));
+pub fn save_face(name: &str, called: &str, description: &str, photo: &str, sure: bool) {
+    let mut about = json!({ "artwork": photo, "sure": sure });
+    if !called.is_empty() {
+        about["name"] = called.into();
+        about["description"] = description.into();
+    }
+    save("artistMetadata", json!({ name: about }));
 }
 
 /// The app's own version

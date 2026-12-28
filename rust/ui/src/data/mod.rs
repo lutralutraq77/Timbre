@@ -139,7 +139,7 @@ from! {
     album_page(album: AlbumRef) -> Result<AlbumPage, String>;
 }
 
-pub use core::{ask, save, save_face, save_photo, state, tell, LastFm};
+pub use core::{ask, save, save_face, state, tell, LastFm};
 #[cfg(feature = "made-up")]
 pub use sample::{download, import};
 

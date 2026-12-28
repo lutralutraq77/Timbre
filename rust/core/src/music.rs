@@ -477,16 +477,15 @@ impl Music {
     }
 
     pub async fn artist_page(&self, artist: &ArtistRef) -> Result<ArtistPage<Song>> {
-        let id = if is_artist(&artist.id) {
-            artist.id.clone()
-        } else if let Some(id) = self.artist_of_song(&artist.song).await? {
-            id
+        let sure = if is_artist(&artist.id) { Some(artist.id.clone()) } else { self.artist_of_song(&artist.song).await? };
+        let id = if let Some(id) = &sure {
+            id.clone()
         } else {
             let question = json!({ "query": tidy(&artist.name)?, "params": ARTISTS_ONLY });
             named(&self.keep("search", question, 8, 5).await?, &artist.name)?.id
         };
         let page = artist_page_in(&self.keep("browse", json!({ "browseId": id }), 10, 30).await?, &id);
-        if page.name.is_empty() { Err(NO_ARTIST.into()) } else { Ok(page) }
+        if page.name.is_empty() { Err(NO_ARTIST.into()) } else { Ok(ArtistPage { id: sure.unwrap_or_default(), ..page }) }
     }
 
     async fn artist_of_song(&self, song: &str) -> Result<Option<String>> {
@@ -499,7 +498,7 @@ impl Music {
     /// Just the artist's photo, or no picture if there is none. A search has it already, which is quicker than the whole page.
     ///
     /// The name alone isn't enough: today's app saved some as "Queen • 2.1B views • 14M likes", others are
-    /// "Eminem, Rihanna", and several artists share one name.
+    /// "Eminem, Rihanna", and several artists share one name. The answer has an id only if more than the name led to it.
     pub async fn artist_face(&self, artist: &ArtistRef) -> Result<ArtistRef> {
         let id = if is_artist(&artist.id) { Some(artist.id.clone()) } else { self.artist_of_song(&artist.song).await? };
         let artist = &ArtistRef { id: id.unwrap_or_default(), ..artist.clone() };
@@ -508,11 +507,11 @@ impl Music {
         if let Ok(found) = named(&answer, &artist.name) {
             let same = !is_artist(&artist.id) || found.id == artist.id;
             if same && !found.artwork.is_empty() {
-                return Ok(ArtistRef { artwork: square(&found.artwork), ..found });
+                return Ok(ArtistRef { id: artist.id.clone(), artwork: square(&found.artwork), ..found });
             }
         }
         match self.artist_page(&ArtistRef { song: String::new(), ..artist.clone() }).await {
-            Ok(page) => Ok(ArtistRef { id: artist.id.clone(), name: page.name, artwork: square(&page.artwork), ..ArtistRef::default() }),
+            Ok(page) => Ok(ArtistRef { id: page.id, name: page.name, artwork: square(&page.artwork), ..ArtistRef::default() }),
             Err(none) if none == NO_ARTIST => Ok(artist.clone()),
             Err(error) => Err(error),
         }

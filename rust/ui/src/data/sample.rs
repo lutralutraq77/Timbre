@@ -196,6 +196,7 @@ pub async fn artist_page(artist: ArtistRef) -> Result<ArtistPage, String> {
     let at = names.iter().position(|n| *n == artist.name).ok_or("Could not load this page.")?;
     let name = &names[at];
     Ok(ArtistPage {
+        id: artist.id,
         listeners: ["1.2M", "340K", "58K"][at % 3].to_string() + " monthly listeners",
         description: format!("{name} writes small, unhurried songs and records them at home. The first tapes were passed between friends, and later releases kept the same sound: close voices, old keyboards, and the odd passing train. Most songs begin as short sketches and are finished in one evening, often with the windows open. Concerts are rare, quiet and usually sold out within the day."),
         artwork: String::new(),
