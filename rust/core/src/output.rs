@@ -101,17 +101,29 @@ pub struct Output {
     closed: AtomicBool,
     broken: AtomicBool,
     volume: AtomicU32,
+    /// The output that the user chose, by the number the phone gives it. Empty for the usual one.
+    device: Mutex<String>,
 }
 
 impl Output {
     pub fn new(rate: u32) -> Arc<Output> {
-        Arc::new(Output { decks: Mutex::default(), rate, paused: AtomicBool::new(true), closed: AtomicBool::new(false), broken: AtomicBool::new(false), volume: AtomicU32::new(1f32.to_bits()) })
+        Arc::new(Output { decks: Mutex::default(), rate, paused: AtomicBool::new(true), closed: AtomicBool::new(false), broken: AtomicBool::new(false), volume: AtomicU32::new(1f32.to_bits()), device: Mutex::default() })
     }
 
     /// The rate the phone likes best
     pub fn natural_rate() -> u32 {
         let config = cpal::default_host().default_output_device().and_then(|device| device.default_output_config().ok());
         config.map_or(48000, |config| config.sample_rate())
+    }
+
+    /// Number and name of each output there is
+    pub fn devices() -> Vec<(String, String)> {
+        let Ok(devices) = cpal::default_host().output_devices() else { return Vec::new() };
+        devices.filter_map(|device| Some((device.id().ok()?.id().to_string(), device.description().ok()?.name().to_string()))).collect()
+    }
+    pub fn choose(&self, device: &str) {
+        *self.device.lock().unwrap() = device.into();
+        self.broken.store(true, SeqCst);
     }
 
     pub fn put(&self, deck: Deck) {
@@ -253,7 +265,11 @@ impl Output {
     }
 
     fn start(self: &Arc<Self>) -> Result<cpal::Stream, String> {
-        let device = cpal::default_host().default_output_device().ok_or("no sound output")?;
+        let host = cpal::default_host();
+        let chosen = self.device.lock().unwrap().clone();
+        let own = if chosen.is_empty() { None } else { host.output_devices().ok().and_then(|mut all| all.find(|device| device.id().is_ok_and(|id| id.id() == chosen))) };
+        // Headphones that are gone, for one
+        let device = own.or_else(|| host.default_output_device()).ok_or("no sound output")?;
         let config = cpal::StreamConfig { channels: 2, sample_rate: self.rate, buffer_size: cpal::BufferSize::Default };
         let (mine, broken) = (self.clone(), self.clone());
         let failed = move |error: cpal::Error| {

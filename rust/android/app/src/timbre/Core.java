@@ -24,6 +24,7 @@ final class Core {
         String answer = start(context.getApplicationContext(), new File(module).isDirectory() ? module + ":" + older : older,
             library(context).getPath(), context.getCacheDir().getPath(), settings);
         problem = answer.startsWith("!") ? answer.substring(1) : null;
+        if (problem == null) lastfmAccount(Vault.open(context));
         note("phone: " + android.os.Build.MODEL + ", Android " + android.os.Build.VERSION.RELEASE + ", app " + Main.version(context));
         return problem;
     }
@@ -39,6 +40,13 @@ final class Core {
     static native String tell(String name, String about);
     static native String ask(String name, String about);
     static native String status();
+    static native String importFile(int file, String name, boolean book);
+    static native String exportName(String song, String format);
+    static native String exportSong(int file, String song, String format);
+    static native String exportLibrary(int file, String ids, String format);
+    static native String lastfmConnect(String key, String secret);
+    static native String lastfmFinish();
+    static native String lastfmAccount(String account);
     static native String takeOver(String folder);
     static native void save();
     static native void note(String line);

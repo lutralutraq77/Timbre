@@ -4,10 +4,12 @@
 
 mod decode;
 mod downloading;
+mod files;
 mod load;
 pub mod music;
 mod output;
 mod player;
+mod scrobbling;
 mod store;
 
 pub use player::{Player, Sleep, Status};
@@ -24,8 +26,9 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Instant;
+use scrobbling::Scrobbling;
 use store::{Changes, Store};
-use timbre_downloads::{Cache, Downloads, USUAL_MB};
+use timbre_downloads::{Cache, Downloads};
 use timbre_library::{ArtistRef, Kind, Repeat, Song};
 
 type Result<T> = std::result::Result<T, String>;
@@ -37,8 +40,13 @@ pub struct Core {
     store: Arc<Store>,
     out: Arc<Output>,
     downloading: Arc<Downloading>,
+    cache: Arc<Cache>,
+    pub scrobbling: Arc<Scrobbling>,
+    work: files::Work,
     /// Where the app keeps downloaded and imported songs
     audio: PathBuf,
+    /// For what may be lost
+    scratch: PathBuf,
     pub player: Arc<Player>,
     log: Arc<Log>,
 }
@@ -71,6 +79,7 @@ struct Surroundings {
     store: Arc<Store>,
     log: Arc<Log>,
     folder: PathBuf,
+    cache: Arc<Cache>,
     player: Arc<OnceLock<Weak<Player>>>,
 }
 
@@ -80,7 +89,14 @@ impl Around for Surroundings {
             return Load::local(Path::new(&file)); // for trying it where YouTube can't be reached
         }
         if song.kind == Kind::Youtube {
-            return Load::online(&self.runtime, self.engine.clone(), song, &self.folder);
+            if let Some(path) = self.store.download_of(&song.id).or_else(|| self.cache.get(&song.id)) {
+                if let Ok(load) = Load::local(&path) {
+                    return Ok(load);
+                }
+            }
+            let (runtime, cache, id) = (self.runtime.clone(), self.cache.clone(), song.id.clone());
+            let keep = move |load| drop(runtime.spawn(async move { cache.keep(&files::Played(load), &id).await }));
+            return Load::online(&self.runtime, self.engine.clone(), song, &self.folder, keep);
         }
         let path = self.store.path(&song.id).ok_or(Trouble { text: "This file is not on this device.".into(), refused: true })?;
         Load::local(&path)
@@ -124,18 +140,18 @@ impl Core {
             Arc::new(Engine::new(Options::default()).map_err(|e| e.to_string())?)
         };
         let http = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(8)).build().map_err(|e| e.to_string())?;
-        let music = Arc::new(Music::new(http));
+        let music = Arc::new(Music::new(http.clone()));
         let store = Arc::new(Store::open(folder)?);
+        let audio = folder.join("audio");
+        let (downloads, cache) = (Downloads::open(&audio)?, Arc::new(Cache::open(scratch.join("desktop-audio"), store.cache_mb())?));
         let log = Arc::new(Log { start: Instant::now(), lines: Mutex::default() });
         let out = Output::new(rate);
         let link = Arc::new(OnceLock::new());
-        let around = Surroundings { runtime: runtime.handle().clone(), engine: engine.clone(), music: music.clone(), store: store.clone(), log: log.clone(), folder: scratch.join("playing"), player: link.clone() };
+        let around = Surroundings { runtime: runtime.handle().clone(), engine: engine.clone(), music: music.clone(), store: store.clone(), log: log.clone(), folder: scratch.join("playing"), cache: cache.clone(), player: link.clone() };
         let player = Player::new(Box::new(around), out.clone());
         let _ = link.set(Arc::downgrade(&player));
-        let audio = folder.join("audio");
-        let (downloads, cache) = (Downloads::open(&audio)?, Cache::open(scratch.join("desktop-audio"), USUAL_MB)?);
-        let downloading = Downloading::new(downloads, cache, engine.clone(), store.clone());
-        let core = Core { runtime, engine, music, store, out, downloading, audio, player, log };
+        let downloading = Downloading::new(downloads, cache.clone(), engine.clone(), store.clone());
+        let core = Core { runtime, engine, music, store, out, downloading, cache, scrobbling: Scrobbling::new(http), work: files::Work::default(), audio, scratch: scratch.into(), player, log };
         core.restore();
         Ok(core)
     }
@@ -143,6 +159,8 @@ impl Core {
     fn restore(&self) {
         let (queue, at, choices, positions) = self.store.played();
         self.player.restore(queue, at, &choices, positions);
+        self.out.choose(&self.store.output());
+        self.cache.set_limit(self.store.cache_mb());
     }
 
     /// Starts the sound, and gets the first song's way ready
@@ -153,6 +171,21 @@ impl Core {
         self.store.clone().run(self.player.clone());
         let engine = self.engine.clone();
         self.runtime.spawn(async move { engine.prepare().await });
+        self.runtime.spawn(self.scrobbling.clone().follow(self.player.clone()));
+    }
+
+    /// Asks Last.fm, and gives the address to open in the browser
+    pub fn lastfm_connect(&self, key: &str, secret: &str) -> Result<String> {
+        self.runtime.block_on(self.scrobbling.connect(key, secret))
+    }
+    /// After the user said yes there: the account, to be kept safe
+    pub fn lastfm_finish(&self) -> Result<Value> {
+        self.runtime.block_on(self.scrobbling.finish())
+    }
+
+    /// Is something going on besides playing, that must not be cut short?
+    pub fn busy(&self) -> bool {
+        self.downloading.busy() || self.work.busy()
     }
 
     pub fn log(&self) -> &Log {
@@ -211,7 +244,17 @@ impl Core {
                 player.forget(&id);
                 self.store.delete_download(&id, &self.audio)?;
             }
-            "save" => self.store.save(read::<Changes>(about)?),
+            "save" => {
+                self.store.save(read::<Changes>(about)?);
+                self.cache.set_limit(self.store.cache_mb());
+            }
+            "clearCache" => drop(self.cache.clear()),
+            "cancelExport" => self.work.cancel_export(),
+            "output" => {
+                let id: String = read(about)?;
+                self.out.choose(&id);
+                self.store.set_output(&id);
+            }
             _ => return Err(format!("Timbre doesn't know \"{name}\".")),
         }
         self.store.changed();
@@ -229,6 +272,8 @@ impl Core {
             state["queue"] = json!({ "songs": songs.iter().map(|song| &**song).collect::<Vec<_>>(), "at": at, "shuffle": shuffle, "repeat": repeat, "autoplay": autoplay });
         }
         state["library"] = self.store.version().into();
+        state["export"] = json!(self.work.export());
+        state["lastfm"] = self.scrobbling.shown();
         state["jobs"] = json!(self.downloading.all());
         if let Some(messages) = state["messages"].as_array_mut() {
             messages.extend(self.downloading.messages().into_iter().map(Value::from));
@@ -241,6 +286,14 @@ impl Core {
 
     /// What has to ask YouTube Music. Waits for the answer, so don't call it where the screens are drawn.
     pub fn ask(&self, name: &str, about: &str) -> Result<Value> {
+        match name {
+            "cache" => {
+                let status = self.cache.status();
+                return Ok(json!([status.bytes, status.tracks]));
+            }
+            "outputs" => return Ok(json!(Output::devices())),
+            _ => {}
+        }
         let music = &self.music;
         self.runtime.block_on(async {
             Ok(match name {

@@ -31,8 +31,8 @@ fn song_actions(app: App, song: &SongRef, list: Option<(String, usize, usize)>) 
         action("Add to playlist…", "music-note-list", with(|mut app, song| app.dialog.set(Some(Dialog::AddToPlaylist(song.clone()))))),
         action("Track information", "info-circle", with(|app, song| app.go(Place::Track(song.clone())))),
         action(if song.online { "Download to library" } else { "Save original…" }, "download", with(|app, song| app.download(song))),
-        action("Save as Opus 128", "arrow-clockwise", with(|app, _| app.not_yet("Saving in another format"))),
-        action("Save as MP3 320", "arrow-clockwise", with(|app, _| app.not_yet("Saving in another format"))),
+        action("Save as Opus 128", "arrow-clockwise", with(|app, song| app.save_audio(song, "Opus 128"))),
+        action("Save as MP3 320", "arrow-clockwise", with(|app, song| app.save_audio(song, "MP3 320"))),
     ]);
     if let Some((id, ..)) = own_list {
         let song = song.clone();
@@ -144,7 +144,7 @@ pub fn Home() -> Element {
                         h3 { "Start Your Library" }
                         p { "Import music or favourite songs." }
                     }
-                    button { onclick: move |_| app.import(false), "Import Music…" }
+                    button { onclick: move |_| app.import(false, false), "Import Music…" }
                 }
             }
         }
@@ -279,7 +279,7 @@ pub fn Downloads() -> Element {
                 h1 { class: "title-1", "No Downloads" }
                 p { "Songs you download or import appear here." }
                 div { class: "button-row",
-                    button { class: "btn pill suggested", onclick: move |_| app.import(false), "Import Music…" }
+                    button { class: "btn pill suggested", onclick: move |_| app.import(false, false), "Import Music…" }
                     button { class: "btn pill", onclick: move |_| app.go_search(), "Search Online" }
                 }
             }

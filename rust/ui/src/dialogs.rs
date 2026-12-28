@@ -72,8 +72,9 @@ pub fn MainMenu() -> Element {
             }
         }
     };
-    let music = use_callback(move |()| app.import(false));
-    let books = use_callback(move |()| app.import(true));
+    let music = use_callback(move |()| app.import(false, false));
+    let folder = use_callback(move |()| app.import(true, *app.place.peek() == crate::Place::Books));
+    let books = use_callback(move |()| app.import(false, true));
     let export = use_callback(move |()| app.dialog.set(Some(Dialog::Export)));
     let preferences = use_callback(move |()| app.go(crate::state::Place::Settings));
     let quit = use_callback(move |()| app.quit());
@@ -83,7 +84,7 @@ pub fn MainMenu() -> Element {
             if open {
                 div { class: "popover menu main-menu", role: "menu", "aria-label": "Main menu",
                     {item("Import Music Files…", music)}
-                    {item("Import Folder…", music)}
+                    {item("Import Folder…", folder)}
                     {item("Import Audiobooks…", books)}
                     div { class: "menu-separator", role: "separator" }
                     {item("Export Library…", export)}
@@ -146,6 +147,8 @@ struct Item {
     title: String,
     note: String,
     meta: String,
+    /// Their numbers in the library
+    songs: Vec<String>,
     files: usize,
     seconds: u32,
     book: bool,
@@ -159,19 +162,20 @@ fn Export() -> Element {
     let mut format = use_signal(|| "Original");
     let library = (app.library)();
     let albums = library.albums.iter().map(|a| Item {
-        id: format!("a:{}", a.id), title: a.title.clone(), note: dots(&[&a.artist, &a.year]), meta: count(a.songs.len(), "track"), files: a.songs.len(), seconds: a.songs.iter().map(|s| s.seconds).sum(), book: false,
+        id: format!("a:{}", a.id), title: a.title.clone(), note: dots(&[&a.artist, &a.year]), meta: count(a.songs.len(), "track"), songs: a.songs.iter().map(|s| s.id.clone()).collect(), files: a.songs.len(), seconds: a.songs.iter().map(|s| s.seconds).sum(), book: false,
     });
     let books = (app.books)();
     let books = books.iter().map(|b| Item {
         id: format!("b:{}", b.id), title: b.title.clone(),
         note: dots(&[&b.author, &if b.narrator.is_empty() { String::new() } else { format!("read by {}", b.narrator) }]),
-        meta: count(b.chapters.len(), "chapter"), files: b.chapters.len(), seconds: b.chapters.iter().map(|c| c.seconds).sum(), book: true,
+        meta: count(b.chapters.len(), "chapter"), songs: b.chapters.iter().map(|c| c.id.clone()).collect(), files: b.chapters.len(), seconds: b.chapters.iter().map(|c| c.seconds).sum(), book: true,
     });
     let items: Vec<Item> = albums.chain(books).collect();
     let is_in = |item: &Item| picked.read().as_ref().is_none_or(|p| p.contains(&item.id));
     let chosen: Vec<&Item> = items.iter().filter(|i| is_in(i)).collect();
     let summary = summary(&chosen);
     let empty = chosen.is_empty();
+    let ids: Vec<String> = chosen.iter().flat_map(|item| item.songs.clone()).collect();
     let every: HashSet<String> = items.iter().map(|i| i.id.clone()).collect();
     // Unticking while on Everything means all but this one
     let set = use_callback(move |(ids, on): (Vec<String>, bool)| {
@@ -195,8 +199,7 @@ fn Export() -> Element {
                     div { class: "headerbar-end",
                         button { class: "btn suggested", disabled: empty, "data-touch": "1",
                             onclick: move |_| {
-                                app.dialog.set(None);
-                                app.not_yet("Exporting");
+                                app.export(ids.clone(), format());
                             },
                             "Export…"
                         }
@@ -289,14 +292,21 @@ pub fn Questions() -> Element {
                 p { "Delete “{song.title}” from this device? This removes the downloaded file and its library, playlist and queue entries. You can download it again later." }
             }
         },
-        Some(Dialog::LastFm) => rsx! {
-            Question { title: "Connect Last.fm", action: "Connect", on_yes: move |()| app.not_yet("Last.fm"),
-                p { "Enter your Last.fm API details, then approve in your browser." }
-                label { "API key" input { name: "key", required: true, autocomplete: "off" } }
-                label { "Shared secret" input { name: "secret", r#type: "password", required: true, autocomplete: "off" } }
-            }
-        },
+        Some(Dialog::LastFm) => rsx! { ConnectLastFm {} },
         _ => rsx! {},
+    }
+}
+
+#[component]
+fn ConnectLastFm() -> Element {
+    let app: App = use_context();
+    let (mut key, mut secret) = (use_signal(String::new), use_signal(String::new));
+    rsx! {
+        Question { title: "Connect Last.fm", action: "Connect", on_yes: move |()| app.connect_lastfm(key.peek().clone(), secret.peek().clone()),
+            p { "Enter your Last.fm API details, then approve in your browser." }
+            label { "API key" input { name: "key", required: true, autocomplete: "off", value: "{key}", oninput: move |e| key.set(e.value()) } }
+            label { "Shared secret" input { name: "secret", r#type: "password", required: true, autocomplete: "off", value: "{secret}", oninput: move |e| secret.set(e.value()) } }
+        }
     }
 }
 

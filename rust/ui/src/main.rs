@@ -257,6 +257,12 @@ fn Jobs() -> Element {
         if (app.importing)() {
             div { class: "extra-bar", role: "status", span { "Reading audio metadata…" } }
         }
+        if let Some(label) = (app.exporting)() {
+            div { class: "extra-bar", role: "status",
+                span { "{label}" }
+                button { onclick: move |_| app.cancel_export(), "Cancel" }
+            }
+        }
         for (id , (song , label)) in app.jobs.read().clone() {
             div { class: "extra-bar", key: "{id}", role: "status",
                 span { "{song.title} · {label}" }

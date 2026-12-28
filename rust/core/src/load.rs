@@ -88,7 +88,8 @@ impl Load {
     }
 
     /// `folder` is for the nameless file, which takes up no space any more once nobody uses it.
-    pub fn online(runtime: &tokio::runtime::Handle, engine: Arc<Engine>, song: &Song, folder: &Path) -> Result<Arc<Load>, Trouble> {
+    /// `whole` hears when all of the song is here.
+    pub fn online(runtime: &tokio::runtime::Handle, engine: Arc<Engine>, song: &Song, folder: &Path, whole: impl FnOnce(Arc<Load>) + Send + 'static) -> Result<Arc<Load>, Trouble> {
         static NUMBER: AtomicU64 = AtomicU64::new(0);
         let make = || {
             std::fs::create_dir_all(folder)?;
@@ -105,6 +106,9 @@ impl Load {
                 mine.state.lock().unwrap().trouble = Some(trouble);
             }
             mine.more.notify_all();
+            if mine.whole() {
+                whole(mine);
+            }
         });
         Ok(load)
     }
@@ -172,6 +176,18 @@ impl Load {
     pub fn whole(&self) -> bool {
         let state = self.state.lock().unwrap();
         state.size.is_some_and(|size| state.end(0) >= size)
+    }
+
+    /// In bytes, once all of it is here
+    pub fn length(&self) -> Option<u64> {
+        self.whole().then(|| self.state.lock().unwrap().size).flatten()
+    }
+    /// A piece of a song that is all here
+    pub fn copy(&self, at: u64) -> std::io::Result<Vec<u8>> {
+        let mut piece = vec![0; 1 << 19];
+        let count = self.file.read_at(&mut piece, at)?;
+        piece.truncate(count);
+        Ok(piece)
     }
 
     /// Reads what is there at `at`, and waits for it if it still has to come

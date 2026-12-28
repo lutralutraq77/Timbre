@@ -2,7 +2,7 @@
 
 use crate::data;
 use crate::parts::*;
-use crate::state::{App, Dialog};
+use crate::state::App;
 use dioxus::prelude::*;
 
 #[component]
@@ -11,6 +11,14 @@ pub fn Settings() -> Element {
     let mut draft = use_signal(|| app.css.peek().clone());
     let autoplay = app.queue.read().autoplay;
     let output = (app.output)();
+    let outputs = std::iter::once((String::new(), "System default".to_string())).chain((app.outputs)());
+    let lastfm = (app.lastfm)();
+    let connection = match &lastfm.name {
+        Some(name) => format!("Connected as {name}") + &if lastfm.error.is_empty() { String::new() } else { format!(" · {}", lastfm.error) },
+        None => if lastfm.pending { "Approve in your browser" } else { "Not connected" }.into(),
+    };
+    let connected = lastfm.name.is_some();
+    use_hook(move || app.refresh_settings());
     let (bytes, songs) = (app.cache)();
     let limit = (app.cache_limit)();
     let own: Vec<_> = app.songs.read().iter().filter(|s| !s.book).cloned().collect();
@@ -50,12 +58,12 @@ pub fn Settings() -> Element {
                 }
                 div { class: "group-header",
                     h3 { class: "group-title", "Sound Output" }
-                    button { class: "btn flat icon small", title: "Refresh devices and connections", "aria-label": "Refresh devices and connections", onclick: |_| {}, Icon { name: "arrow-clockwise" } }
+                    button { class: "btn flat icon small", title: "Refresh devices and connections", "aria-label": "Refresh devices and connections", onclick: move |_| app.refresh_settings(), Icon { name: "arrow-clockwise" } }
                 }
                 div { class: "boxed-list", role: "radiogroup", "aria-label": "Sound output",
-                    for option in std::iter::once(None).chain(data::sound_outputs().into_iter().map(Some)) {
-                        button { class: "row activatable", role: "radio", "aria-checked": "{option == output}", key: "{option:?}", onclick: { let option = option.clone(); move |_| app.output.set(option.clone()) },
-                            RowText { title: option.clone().unwrap_or("System default".into()) }
+                    for (id , name) in outputs {
+                        button { class: "row activatable", role: "radio", "aria-checked": "{id == output}", key: "{id}", onclick: move |_| app.choose_output(id.clone()),
+                            RowText { title: name }
                             i { class: "bi bi-check-lg row-check" }
                         }
                     }
@@ -64,9 +72,9 @@ pub fn Settings() -> Element {
             Group { id: "settings-connections", title: "Last.fm",
                 div { class: "boxed-list",
                     div { class: "row",
-                        i { class: "bi bi-broadcast row-icon", style: "color: var(--color-neutral-500);" }
-                        RowText { title: "Scrobbling", note: "Not connected" }
-                        button { class: "btn suggested", "data-touch": "1", onclick: move |_| app.dialog.set(Some(Dialog::LastFm)), "Connect" }
+                        i { class: "bi bi-broadcast row-icon", style: if connected { "color: var(--color-accent);" } else { "color: var(--color-neutral-500);" } }
+                        RowText { title: "Scrobbling", note: connection }
+                        button { class: if connected { "btn" } else { "btn suggested" }, "data-touch": "1", onclick: move |_| app.toggle_lastfm(), if connected { "Disconnect" } else if lastfm.pending { "Finish connection" } else { "Connect" } }
                     }
                 }
             }
@@ -79,10 +87,7 @@ pub fn Settings() -> Element {
                                 span { class: "row-subtitle numeric", "{megabytes(bytes)} held · {songs} tracks" }
                             }
                             button { class: "btn", disabled: songs == 0,
-                                onclick: move |_| {
-                                    app.cache.set((0, 0));
-                                    app.say("Offline cache cleared");
-                                },
+                                onclick: move |_| app.clear_cache(),
                                 "Clear"
                             }
                         }
@@ -95,7 +100,7 @@ pub fn Settings() -> Element {
                     section { class: "row stacked saved-song-storage", "aria-label": "Saved song storage",
                         div { class: "row-line",
                             RowText { title: "Saved Songs", note: "{megabytes(used)} · {count(own.len(), \"song\")}" }
-                            button { class: "btn flat icon small", title: "Refresh storage", "aria-label": "Refresh storage", onclick: |_| {}, Icon { name: "arrow-clockwise" } }
+                            button { class: "btn flat icon small", title: "Refresh storage", "aria-label": "Refresh storage", onclick: move |_| app.refresh_settings(), Icon { name: "arrow-clockwise" } }
                         }
                         meter { min: "0", max: "{used.max(1)}", value: "{used}", "aria-label": "Storage used by saved songs" }
                     }
@@ -109,7 +114,7 @@ pub fn Settings() -> Element {
                 div { class: "boxed-list",
                     div { class: "row",
                         RowText { title: "Automatic Updates", note: data::update_status() }
-                        button { class: "btn", onclick: |_| {}, "Check for Updates" }
+                        button { class: "btn", onclick: move |_| app.check_for_updates(), "Check for Updates" }
                     }
                 }
             }

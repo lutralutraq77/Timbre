@@ -121,6 +121,7 @@ pub fn load() -> Saved {
         paper: false,
         css: String::new(),
         cache_limit: 512,
+        output: String::new(),
         songs: if count == 0 { songs } else { songs.iter().cloned().chain(books()).collect() },
     }
 }
@@ -252,8 +253,8 @@ pub fn file_of(song: &Song) -> String {
     format!("/home/me/Music/{folder}{}/{}.{ending}", song.album, song.title)
 }
 
-pub fn sound_outputs() -> Vec<String> {
-    vec!["Speakers".into(), "Headphones".into()]
+pub fn sound_outputs() -> Vec<(String, String)> {
+    vec![("1".into(), "Speakers".into()), ("2".into(), "Headphones".into())]
 }
 
 /// Bytes and number of songs kept for playing offline

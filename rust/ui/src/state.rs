@@ -154,7 +154,12 @@ pub struct App {
 
     pub paper: Signal<bool>,
     pub css: Signal<String>,
-    pub output: Signal<Option<String>>,
+    /// The sound outputs there are, and the chosen one
+    pub outputs: Signal<Vec<(String, String)>>,
+    pub output: Signal<String>,
+    /// What to say about the export that is under way
+    pub exporting: Signal<Option<String>>,
+    pub lastfm: Signal<data::LastFm>,
     pub cache: Signal<(u64, u32)>,
     pub cache_limit: Signal<u32>,
 
@@ -226,8 +231,11 @@ impl App {
             imports: Signal::default(),
             paper: Signal::new(saved.paper),
             css: Signal::new(saved.css),
-            output: Signal::default(),
-            cache: Signal::new(data::cache()),
+            outputs: Signal::default(),
+            output: Signal::new(saved.output),
+            exporting: Signal::default(),
+            lastfm: Signal::default(),
+            cache: Signal::default(),
             cache_limit: Signal::new(saved.cache_limit),
             hold: Signal::default(),
             holds: Signal::default(),
@@ -254,6 +262,62 @@ impl App {
     /// For what only the finished app can do
     pub fn not_yet(self, what: &str) {
         self.say(format!("{what} isn't built yet"));
+    }
+
+    /// What the settings show and nobody announces: the sound outputs and the size of the cache
+    pub fn refresh_settings(mut self) {
+        spawn_forever(async move {
+            self.outputs.set(data::sound_outputs().await);
+            self.cache.set(data::cache().await);
+        });
+    }
+
+    pub fn choose_output(mut self, output: String) {
+        self.tell("output", &output);
+        self.output.set(output);
+    }
+
+    pub fn clear_cache(mut self) {
+        self.tell("clearCache", ());
+        self.cache.set((0, 0));
+        self.say("Offline cache cleared");
+    }
+
+    pub fn check_for_updates(self) {
+        self.tell("releases", ());
+    }
+
+    /// Connects, finishes connecting or disconnects, whichever comes next
+    pub fn toggle_lastfm(mut self) {
+        let now = self.lastfm.peek().clone();
+        if now.name.is_some() {
+            self.tell("lastfmDisconnect", ());
+        } else if now.pending {
+            spawn_forever(async move {
+                if let Err(error) = data::ask::<()>("lastfmFinish", ()).await {
+                    self.say(error);
+                }
+                self.look();
+            });
+        } else {
+            self.dialog.set(Some(Dialog::LastFm));
+        }
+    }
+
+    pub fn connect_lastfm(mut self, key: String, secret: String) {
+        if !web::has_core() {
+            return self.not_yet("Last.fm");
+        }
+        spawn_forever(async move {
+            match data::ask::<()>("lastfmConnect", serde_json::json!({ "key": key, "secret": secret })).await {
+                Ok(()) => {
+                    self.dialog.set(None);
+                    self.say("Approve in your browser, then finish here.");
+                }
+                Err(error) => self.say(error),
+            }
+            self.look();
+        });
     }
 
     pub fn quit(self) {
@@ -474,6 +538,8 @@ impl App {
                 self.positions.write().insert(song.id.clone(), elapsed);
             }
         }
+        set(self.exporting, state.export);
+        set(self.lastfm, state.lastfm);
         set(self.jobs, state.jobs.into_iter().map(|job| (job.song.id.clone(), (job.song, job.label))).collect());
         if *self.library_seen.peek() != state.library {
             self.library_seen.set(state.library);
@@ -961,7 +1027,7 @@ impl App {
             return;
         }
         if !song.online {
-            return self.not_yet("Saving a copy of a file");
+            return self.save_audio(song, "Original");
         }
         if self.songs.peek().iter().any(|s| s.downloaded && s.source_id == song.id) {
             return self.say("Already downloaded");
@@ -986,6 +1052,39 @@ impl App {
                 self.say("Downloaded");
             }
         });
+    }
+
+    /// Saves one song where the user wants it
+    pub fn save_audio(self, song: &SongRef, format: &'static str) {
+        if !web::has_core() {
+            return self.not_yet("Saving a copy of a file");
+        }
+        let song = song.clone();
+        spawn_forever(async move {
+            match data::ask::<bool>("saveAudio", serde_json::json!({ "song": song, "format": format })).await {
+                Ok(true) => self.say("Audio saved"),
+                Ok(false) => {}
+                Err(error) => self.say(error),
+            }
+        });
+    }
+
+    /// Saves songs of the library as one ZIP file
+    pub fn export(mut self, ids: Vec<String>, format: &'static str) {
+        self.dialog.set(None);
+        if !web::has_core() {
+            return self.not_yet("Exporting");
+        }
+        spawn_forever(async move {
+            match data::ask::<bool>("exportLibrary", serde_json::json!({ "ids": ids, "format": format })).await {
+                Ok(done) => self.say(if done { "Library exported" } else { "Export cancelled" }),
+                Err(error) => self.say(error),
+            }
+        });
+    }
+
+    pub fn cancel_export(self) {
+        self.tell("cancelExport", ());
     }
 
     pub fn cancel_download(mut self, id: &str) {
@@ -1018,10 +1117,23 @@ impl App {
         self.say("Download deleted");
     }
 
-    pub fn import(mut self, books: bool) {
+    pub fn import(mut self, folder: bool, books: bool) {
         self.close_menus();
         if web::has_core() {
-            return self.not_yet("Importing");
+            self.importing.set(true);
+            spawn_forever(async move {
+                let answer = data::ask::<Option<(usize, usize)>>("import", serde_json::json!({ "folder": folder, "books": books })).await;
+                self.importing.set(false);
+                match answer {
+                    Ok(Some((songs, 0))) => self.say(format!("Imported {songs} tracks")),
+                    Ok(Some((songs, lost))) => self.say(format!("Imported {songs} tracks. {lost} could not be read.")),
+                    Ok(None) => return,
+                    Err(error) => return self.say(error),
+                }
+                self.look();
+                if books { self.go(Place::Books) } else { self.go_music() }
+            });
+            return;
         }
         self.importing.set(true);
         self.imports += 1;

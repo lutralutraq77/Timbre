@@ -11,9 +11,15 @@ use timbre_library::Song;
 use tokio::task::AbortHandle;
 
 /// Where songs come from: the playback engine, which finds another way when one is refused
-struct YouTube {
+pub struct YouTube {
     engine: Arc<Engine>,
     song: playback_engine::Song,
+}
+
+impl YouTube {
+    pub fn new(engine: Arc<Engine>, song: &Song) -> YouTube {
+        YouTube { engine, song: wanted(song) }
+    }
 }
 
 /// The routes tried come after a semicolon, and are of no use to the user
@@ -61,8 +67,7 @@ pub struct Job {
 
 pub struct Downloading {
     folder: Downloads,
-    /// Nothing is kept in it yet
-    cache: Cache,
+    cache: Arc<Cache>,
     engine: Arc<Engine>,
     store: Arc<Store>,
     jobs: Mutex<BTreeMap<String, Job>>,
@@ -70,7 +75,7 @@ pub struct Downloading {
 }
 
 impl Downloading {
-    pub fn new(folder: Downloads, cache: Cache, engine: Arc<Engine>, store: Arc<Store>) -> Arc<Downloading> {
+    pub fn new(folder: Downloads, cache: Arc<Cache>, engine: Arc<Engine>, store: Arc<Store>) -> Arc<Downloading> {
         Arc::new(Downloading { folder, cache, engine, store, jobs: Mutex::default(), messages: Mutex::default() })
     }
 
@@ -79,6 +84,9 @@ impl Downloading {
     }
     pub fn all(&self) -> Vec<Job> {
         self.jobs().values().cloned().collect()
+    }
+    pub fn busy(&self) -> bool {
+        !self.jobs().is_empty()
     }
     /// To tell the user, each of them once
     pub fn messages(&self) -> Vec<String> {
@@ -101,7 +109,7 @@ impl Downloading {
         jobs.insert(id.clone(), Job { song, label: "Preparing download…".into(), task: None });
         let task = runtime.spawn(async move {
             let id = wanted_song.id.clone();
-            let online = YouTube { engine: mine.engine.clone(), song: wanted(&wanted_song) };
+            let online = YouTube::new(mine.engine.clone(), &wanted_song);
             let progress = |come: u64, all: u64| {
                 if let Some(job) = mine.jobs().get_mut(&id) {
                     job.label = format!("Downloading {}%", come * 100 / all.max(1));

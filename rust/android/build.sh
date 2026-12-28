@@ -11,7 +11,10 @@ upper=$(echo "$target" | tr a-z- A-Z_) lower=${target//-/_}
 export "CARGO_TARGET_${upper}_LINKER=$bin/${target}26-clang" "CC_$lower=$bin/${target}26-clang" "CXX_$lower=$bin/${target}26-clang++" "AR_$lower=$bin/llvm-ar"
 export "BINDGEN_EXTRA_CLANG_ARGS_$lower=--sysroot=$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot --target=${target}26"
 export ANDROID_NDK_HOME=$ndk ANDROID_NDK_ROOT=$ndk ANDROID_NDK=$ndk
-export "CARGO_TARGET_${upper}_RUSTFLAGS=-Clink-arg=-Wl,-z,max-page-size=16384"
+flags="-Clink-arg=-Wl,-z,max-page-size=16384"
+# LAME asks the processor what it can do. On x86, the answer is in a library that Rust doesn't bring along.
+[ "$kind" = arm64 ] || flags+=" -Clink-arg=$(ls "$ndk"/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*/lib/linux/libclang_rt.builtins-x86_64-android.a)"
+export "CARGO_TARGET_${upper}_RUSTFLAGS=$flags"
 work=$(mktemp -d)
 target_dir=${CARGO_TARGET_DIR:-$here/core/target}
 cargo build --release --manifest-path "$here/core/Cargo.toml" --target "$target" --target-dir "$target_dir"

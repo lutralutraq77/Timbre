@@ -3,7 +3,7 @@
 use crate::player::Player;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
@@ -66,7 +66,7 @@ impl Store {
         let library = self.library();
         let saved = &library.saved;
         Ok(json!({ "library": saved.library.songs, "favourites": saved.favourites.songs, "playlists": saved.playlists, "searchHistory": saved.search_history,
-            "settings": saved.settings, "choices": saved.choices }))
+            "settings": saved.settings, "choices": saved.choices, "files": library.files }))
     }
 
     pub fn played(&self) -> (Vec<Song>, usize, Playing, BTreeMap<String, f64>) {
@@ -92,12 +92,54 @@ impl Store {
         self.version.load(SeqCst)
     }
 
+    /// A download whose file is gone, as in a library that came from another app, can be downloaded again
     pub fn is_downloaded(&self, id: &str) -> bool {
-        self.library().saved.library.songs.iter().any(|song| song.downloaded && song.source_id == id)
+        self.download_of(id).is_some()
+    }
+
+    /// The file of a song from YouTube that was downloaded
+    pub fn download_of(&self, id: &str) -> Option<PathBuf> {
+        let library = self.library();
+        let song = library.saved.library.songs.iter().find(|song| song.downloaded && song.source_id == id)?;
+        library.path(&song.id).filter(|path| path.exists())
+    }
+
+    /// Songs of the library, in its order
+    pub fn some(&self, ids: &[String]) -> Vec<Song> {
+        let wanted: HashSet<&String> = ids.iter().collect();
+        self.library().saved.library.songs.iter().filter(|song| wanted.contains(&song.id)).cloned().collect()
+    }
+
+    /// Imported songs, and where their files are
+    pub fn add(&self, songs: Vec<Song>, files: BTreeMap<String, String>) {
+        let library = &mut *self.library();
+        library.files.extend(files);
+        library.saved.library.songs.extend(songs);
+        self.lists_changed(library);
+    }
+
+    pub fn output(&self) -> String {
+        self.library().saved.choices.output_id.clone()
+    }
+    pub fn set_output(&self, id: &str) {
+        self.library().saved.choices.output_id = id.into();
+    }
+    pub fn cache_mb(&self) -> u32 {
+        self.library().saved.choices.cache_mb as u32
     }
 
     pub fn add_download(&self, song: Song, path: PathBuf) {
         let library = &mut *self.library();
+        let lost: Vec<String> = library.saved.library.songs.iter().filter(|old| old.downloaded && old.source_id == song.source_id).map(|old| old.id.clone()).collect();
+        for id in lost {
+            // Its place in favourites and playlists goes to the new one
+            library.files.remove(&id);
+            library.saved.library.songs.retain(|old| old.id != id);
+            let saved = &mut library.saved;
+            for list in saved.playlists.iter_mut().map(|list| &mut list.tracks).chain([&mut saved.favourites]) {
+                list.songs.iter_mut().filter(|old| old.id == id).for_each(|old| *old = song.clone());
+            }
+        }
         library.files.insert(song.id.clone(), path.to_string_lossy().into_owned());
         library.downloads.insert(song.source_id.clone(), song.clone());
         library.saved.library.songs.push(song);

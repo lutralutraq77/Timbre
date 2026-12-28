@@ -5,6 +5,8 @@ use jni::objects::{JClass, JObject, JString};
 use jni::sys::jstring;
 use jni::JNIEnv;
 use serde_json::{json, Value};
+use std::fs::File;
+use std::os::fd::{FromRawFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use timbre_core::Core;
@@ -78,12 +80,13 @@ pub extern "system" fn Java_timbre_Core_ask(mut env: JNIEnv, _: JClass, name: JS
 /// What the lock screen shows
 #[no_mangle]
 pub extern "system" fn Java_timbre_Core_status(env: JNIEnv, _: JClass) -> jstring {
-    answer(&env, |core| Ok(shown(&core.player.status())))
+    answer(&env, |core| Ok(shown(&core.player.status(), core.busy())))
 }
 
-fn shown(status: &timbre_core::Status) -> Value {
-    let Some(song) = &status.song else { return Value::Null };
+fn shown(status: &timbre_core::Status, busy: bool) -> Value {
+    let Some(song) = &status.song else { return json!({ "playing": false, "busy": busy }) };
     json!({
+        "busy": busy,
         "title": song.title, "artist": song.artist, "album": song.album, "artwork": song.artwork,
         "playing": status.playing, "loading": status.loading,
         "elapsed": (status.elapsed * 1000.0) as i64, "duration": (status.duration * 1000.0) as i64,
@@ -114,4 +117,62 @@ pub extern "system" fn Java_timbre_Core_note(mut env: JNIEnv, _: JClass, line: J
 #[no_mangle]
 pub extern "system" fn Java_timbre_Core_report(env: JNIEnv, _: JClass) -> jstring {
     give(&env, &CORE.get().map(|core| core.log().text()).unwrap_or_default())
+}
+
+/// A file that Java opened and gave away
+fn given(file: RawFd) -> File {
+    // SAFETY: Java got it from `detachFd`, so nothing else closes it
+    unsafe { File::from_raw_fd(file) }
+}
+
+fn song(about: &str) -> Result<timbre_library::Song, String> {
+    serde_json::from_str(about).map_err(|e| format!("Timbre didn't understand itself: {e}"))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_timbre_Core_importFile(mut env: JNIEnv, _: JClass, file: RawFd, name: JString, book: bool) -> jstring {
+    let (file, name) = (given(file), text(&mut env, &name));
+    answer(&env, |core| core.import(file, &name, book).map(Value::from))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_timbre_Core_exportName(mut env: JNIEnv, _: JClass, about: JString, format: JString) -> jstring {
+    let (about, format) = (text(&mut env, &about), text(&mut env, &format));
+    answer(&env, |core| core.export_name(song(&about)?, &format).map(Value::from))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_timbre_Core_exportSong(mut env: JNIEnv, _: JClass, file: RawFd, about: JString, format: JString) -> jstring {
+    let (file, about, format) = (given(file), text(&mut env, &about), text(&mut env, &format));
+    answer(&env, |core| core.export_song(file, song(&about)?, &format).map(|_| Value::Null))
+}
+
+/// `ids` is a list in JSON
+#[no_mangle]
+pub extern "system" fn Java_timbre_Core_exportLibrary(mut env: JNIEnv, _: JClass, file: RawFd, ids: JString, format: JString) -> jstring {
+    let (file, ids, format) = (given(file), text(&mut env, &ids), text(&mut env, &format));
+    answer(&env, |core| {
+        let ids: Vec<String> = serde_json::from_str(&ids).map_err(|e| e.to_string())?;
+        core.export_library(file, &ids, &format).map(|_| Value::Null)
+    })
+}
+
+/// The address to open in the browser
+#[no_mangle]
+pub extern "system" fn Java_timbre_Core_lastfmConnect(mut env: JNIEnv, _: JClass, key: JString, secret: JString) -> jstring {
+    let (key, secret) = (text(&mut env, &key), text(&mut env, &secret));
+    answer(&env, |core| core.lastfm_connect(&key, &secret).map(Value::from))
+}
+
+/// The account, for Java to keep under lock and key
+#[no_mangle]
+pub extern "system" fn Java_timbre_Core_lastfmFinish(env: JNIEnv, _: JClass) -> jstring {
+    answer(&env, |core| core.lastfm_finish())
+}
+
+/// The account that Java kept, or an empty text for none
+#[no_mangle]
+pub extern "system" fn Java_timbre_Core_lastfmAccount(mut env: JNIEnv, _: JClass, account: JString) -> jstring {
+    let account = text(&mut env, &account);
+    answer(&env, |core| core.scrobbling.set(Some(account.as_str()).filter(|account| !account.is_empty())).map(|_| Value::Null))
 }

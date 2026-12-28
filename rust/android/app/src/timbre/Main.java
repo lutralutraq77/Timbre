@@ -37,6 +37,7 @@ public final class Main extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int COPY = 4;
     private final ExecutorService answers = Executors.newFixedThreadPool(4);
+    private final Files files = new Files(this, answers);
     private WebView web;
 
     @Override protected void onCreate(Bundle state) {
@@ -64,7 +65,7 @@ public final class Main extends Activity {
         web.getSettings().setAllowContentAccess(false);
         web.setBackgroundColor(0xff1e1e1e);
         web.addJavascriptInterface(new Bridge(), "TimbreCore");
-        web.setWebViewClient(new Files());
+        web.setWebViewClient(new Pages());
         page.addView(web);
         web.loadUrl("https://" + HOST + "/index.html");
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
@@ -88,6 +89,7 @@ public final class Main extends Activity {
 
     @SuppressWarnings("deprecation") @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (files.result(request, result, data)) return;
         if (request == COPY && result == RESULT_OK && data != null && data.getData() != null) ask(data.getData());
     }
 
@@ -142,21 +144,49 @@ public final class Main extends Activity {
                 name = "pause";
                 about = "true";
             }
+            if (name.equals("releases")) { open("https://github.com/lutralutraq77/Timbre/releases"); return "=null"; }
+            if (name.equals("lastfmDisconnect")) { Vault.forget(Main.this); return Core.lastfmAccount(""); }
             String answer = Core.tell(name, about);
             if (!name.equals("state")) runOnUiThread(() -> Playback.look(Main.this));
             return answer;
         }
 
         @JavascriptInterface public void ask(int number, String name, String about) {
-            answers.execute(() -> {
-                String answer = Core.ask(name, about);
+            java.util.function.Consumer<String> reply = answer ->
                 runOnUiThread(() -> { if (web != null) web.evaluateJavascript("timbreAnswer(" + number + "," + JSONObject.quote(answer) + ")", null); });
+            answers.execute(() -> {
+                if (files.ask(name, about, reply)) return;
+                reply.accept(name.equals("lastfmConnect") ? connect(about) : name.equals("lastfmFinish") ? finishConnecting() : Core.ask(name, about));
+            });
+        }
+
+        private String connect(String about) {
+            try {
+                JSONObject keys = new JSONObject(about);
+                String answer = Core.lastfmConnect(keys.getString("key"), keys.getString("secret"));
+                if (answer.startsWith("!")) return answer;
+                open(new org.json.JSONArray("[" + answer.substring(1) + "]").getString(0));
+                return "=null";
+            } catch (org.json.JSONException e) { return "!Timbre didn't understand itself."; }
+        }
+
+        private String finishConnecting() {
+            String answer = Core.lastfmFinish();
+            if (answer.startsWith("!")) return answer;
+            try { Vault.keep(Main.this, answer.substring(1)); return "=null"; }
+            catch (java.security.GeneralSecurityException | IOException e) { return "!Connected, but only until Timbre closes: this phone could not keep the account."; }
+        }
+
+        private void open(String address) {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address))); }
+                catch (android.content.ActivityNotFoundException e) { say("This phone has no browser."); }
             });
         }
     }
 
     /** The page comes out of the app, and the page can't go anywhere else. */
-    private final class Files extends WebViewClient {
+    private final class Pages extends WebViewClient {
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             if (!HOST.equals(request.getUrl().getHost())) return null; // covers from the internet
             String path = request.getUrl().getPath();

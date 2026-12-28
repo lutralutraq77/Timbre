@@ -321,6 +321,83 @@ fn a_download_is_found_again_and_can_be_deleted() {
 }
 
 #[test]
+fn music_comes_in_and_goes_out() {
+    let home = folder("in-and-out");
+    let core = Core::with(&home, &home.join("scratch"), RATE).unwrap();
+    std::fs::create_dir_all(home.join("scratch")).unwrap();
+    let file = tone(&home, "Song of the user.wav", 2.0, 3277);
+    let bytes = std::fs::read(&file).unwrap();
+    assert_eq!(core.import(std::fs::File::open(&file).unwrap(), "Song of the user.wav", false), Ok(1));
+    assert!(core.import(std::fs::File::open(&file).unwrap(), "letter.txt", false).is_err());
+    let library = core.tell("library", "null").unwrap();
+    let song: Song = serde_json::from_value(library["library"][0].clone()).unwrap();
+    assert_eq!((song.title.as_str(), song.duration.round()), ("Song of the user", 2.0));
+    assert!(library["files"][&song.id].as_str().unwrap().ends_with(".wav"));
+    assert!(!core.busy());
+
+    // As it is, as an MP3 file, and in a ZIP file
+    let out = |name: &str| std::fs::File::create(home.join(name)).unwrap();
+    assert_eq!(core.export_name(song.clone(), "MP3 320").unwrap(), "Song of the user.mp3");
+    core.export_song(out("same"), song.clone(), "Original").unwrap();
+    assert_eq!(std::fs::read(home.join("same")).unwrap(), bytes);
+    core.export_song(out("mp3"), song.clone(), "MP3 320").unwrap();
+    assert!(std::fs::read(home.join("mp3")).unwrap().starts_with(b"ID3"));
+    core.export_library(out("zip"), &[song.id.clone()], "Original").unwrap();
+    let zip = std::fs::read(home.join("zip")).unwrap();
+    assert!(zip.starts_with(b"PK") && zip.len() > bytes.len());
+    assert!(core.export_song(out("other"), song.clone(), "WAV").is_err());
+    assert_eq!(core.state(None)["export"], Value::Null);
+
+    core.save();
+    let again = Core::with(&home, &home.join("scratch"), RATE).unwrap();
+    assert!(again.store.path(&song.id).unwrap().exists());
+}
+
+#[test]
+fn a_song_that_was_heard_stays_for_playing_offline() {
+    let home = folder("offline");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    let file = tone(&home, "heard.wav", 8.0, 3277);
+    let load = Load::local(&file).unwrap();
+    let kept = core.runtime.block_on(core.cache.keep(&files::Played(load), "dQw4w9WgXcQ")).unwrap();
+    assert_eq!(std::fs::read(kept).unwrap(), std::fs::read(&file).unwrap());
+    let size = std::fs::metadata(&file).unwrap().len();
+    assert_eq!(core.ask("cache", "null").unwrap(), json!([size, 1]));
+    // It plays without YouTube
+    core.tell("play", r#"{"songs":[{"id":"dQw4w9WgXcQ","kind":"youtube","title":"Heard"}],"at":0}"#).unwrap();
+    let load = core.out.song().unwrap();
+    assert!(load.load().whole());
+    core.tell("clearCache", "null").unwrap();
+    assert_eq!(core.ask("cache", "null").unwrap(), json!([0, 0]));
+}
+
+#[test]
+fn a_download_whose_file_is_gone_can_be_downloaded_again() {
+    let home = folder("again");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    let song = |id: &str| Song { id: id.into(), kind: Kind::Local, downloaded: true, source_id: "dQw4w9WgXcQ".into(), ..Song::default() };
+    core.store.add_download(song("local:old"), home.join("gone.webm"));
+    core.tell("save", r#"{"favourites":[{"id":"local:old","kind":"local"}]}"#).unwrap();
+    assert!(!core.store.is_downloaded("dQw4w9WgXcQ"));
+    let file = tone(&home, "new.wav", 1.0, 3277);
+    core.store.add_download(song("local:new"), file.clone());
+    assert_eq!(core.store.download_of("dQw4w9WgXcQ"), Some(file));
+    let library = core.tell("library", "null").unwrap();
+    assert_eq!((library["library"].as_array().unwrap().len(), &library["favourites"][0]["id"]), (1, &json!("local:new")));
+}
+
+#[test]
+fn the_lastfm_keys_stay_out_of_the_screens() {
+    let home = folder("lastfm");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    core.scrobbling.set(Some(r#"{"apiKey":"k1","apiSecret":"s1","session":"t1","username":"Ada"}"#)).unwrap();
+    assert_eq!(core.state(None)["lastfm"], json!({ "name": "Ada", "pending": false, "error": "" }));
+    assert!(core.scrobbling.set(Some("{")).is_err());
+    core.scrobbling.set(None).unwrap();
+    assert_eq!(core.state(None)["lastfm"]["name"], Value::Null);
+}
+
+#[test]
 fn the_screens_get_the_queue_only_when_it_changed() {
     let home = folder("state");
     let core = Core::with(&home, &home, RATE).unwrap();

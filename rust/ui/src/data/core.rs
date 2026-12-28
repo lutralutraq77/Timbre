@@ -62,8 +62,30 @@ pub struct State {
     /// Goes up when songs came or went
     pub library: u64,
     pub jobs: Vec<Job>,
+    /// What to say about the export that is under way
+    pub export: Option<String>,
+    pub lastfm: LastFm,
     /// Only when it changed
     pub queue: Option<Queued>,
+}
+
+/// The connection to Last.fm
+#[derive(Clone, Default, PartialEq, Deserialize)]
+pub struct LastFm {
+    /// Of the account, once connected
+    pub name: Option<String>,
+    /// The user still has to say yes in the browser
+    pub pending: bool,
+    pub error: String,
+}
+
+thread_local! {
+    static FILES: std::cell::RefCell<BTreeMap<String, String>> = Default::default();
+}
+
+/// Where a song is on this device
+pub fn file_of(song: &Song) -> String {
+    FILES.with_borrow(|files| files.get(&song.id).cloned()).unwrap_or_default()
 }
 
 /// A download on its way
@@ -122,8 +144,10 @@ pub fn load() -> Saved {
         search_history: Vec<String>,
         settings: Playing,
         choices: Choices,
+        files: BTreeMap<String, String>,
     }
     let whole: Whole = web::tell("library", "null").ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    FILES.set(whole.files);
     // The core counts from the start of the file, the screens from the start of the chapter
     let starts: BTreeMap<&str, f64> = whole.library.songs.iter().map(|song| (song.id.as_str(), song.start_time)).collect();
     let positions = whole.choices.positions.iter().map(|(id, at)| (id.clone(), (at - starts.get(id.as_str()).unwrap_or(&0.0)).max(0.0) as u32)).collect();
@@ -138,11 +162,13 @@ pub fn load() -> Saved {
         volume: (whole.settings.volume * 100.0).round() as u32,
         paper: whole.choices.theme == "Paper",
         css: whole.choices.css_live,
+        output: whole.choices.output_id,
         cache_limit: whole.choices.cache_mb as u32,
     }
 }
 
-async fn ask<T: DeserializeOwned>(name: &str, about: impl Serialize) -> Result<T, String> {
+/// Asks for something that takes a while, or that Android asks the user about
+pub async fn ask<T: DeserializeOwned>(name: &str, about: impl Serialize) -> Result<T, String> {
     let answer = web::ask(name, &json!(about).to_string()).await?;
     serde_json::from_str(&answer).map_err(|e| format!("Timbre didn't understand itself: {e}"))
 }

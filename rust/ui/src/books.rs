@@ -18,7 +18,7 @@ pub fn Books() -> Element {
                     Icon { name: "headphones" }
                     h1 { class: "title-1", "No Audiobooks" }
                     p { "Import M4B or other audio files." }
-                    button { class: "btn pill suggested", onclick: move |_| app.import(true), "Import Audiobooks…" }
+                    button { class: "btn pill suggested", onclick: move |_| app.import(false, true), "Import Audiobooks…" }
                 }
             } else {
                 h1 { class: "title-2 page-title", "Audiobooks" }
@@ -136,7 +136,7 @@ pub fn Files() -> Element {
                     h1 { class: "title-2", "Local Files" }
                     div { class: "dim-label numeric", if !folders.is_empty() { {count(here.len(), "file")} } }
                 }
-                button { class: "btn suggested", "data-touch": "1", onclick: move |_| app.import(false), "Add Folder…" }
+                button { class: "btn suggested", "data-touch": "1", onclick: move |_| app.import(false, false), "Add Folder…" }
             }
             p { class: "dim-label body-text", "Files stay where they are." }
             if folders.is_empty() {

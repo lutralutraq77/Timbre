@@ -91,6 +91,8 @@ pub struct Saved {
     pub paper: bool,
     pub css: String,
     pub cache_limit: u32,
+    /// The number of the chosen sound output, empty for the usual one
+    pub output: String,
 }
 
 /// Asks the core, or the made-up data where there is no core
@@ -114,7 +116,7 @@ from! {
     album_page(album: AlbumRef) -> Result<AlbumPage, String>;
 }
 
-pub use core::{save, state, tell};
+pub use core::{ask, save, state, tell, LastFm};
 pub use sample::{download, import};
 
 pub fn load() -> Saved {
@@ -122,16 +124,17 @@ pub fn load() -> Saved {
 }
 
 pub fn file_of(song: &Song) -> String {
-    if web::has_core() { "On this device".into() } else { sample::file_of(song) }
+    if web::has_core() { core::file_of(song) } else { sample::file_of(song) }
 }
 
-pub fn sound_outputs() -> Vec<String> {
-    if web::has_core() { Vec::new() } else { sample::sound_outputs() }
+/// Number and name of each
+pub async fn sound_outputs() -> Vec<(String, String)> {
+    if web::has_core() { ask("outputs", ()).await.unwrap_or_default() } else { sample::sound_outputs() }
 }
 
 /// Bytes and number of songs kept for playing offline
-pub fn cache() -> (u64, u32) {
-    if web::has_core() { (0, 0) } else { sample::cache() }
+pub async fn cache() -> (u64, u32) {
+    if web::has_core() { ask("cache", ()).await.unwrap_or_default() } else { sample::cache() }
 }
 
 pub fn update_status() -> String {

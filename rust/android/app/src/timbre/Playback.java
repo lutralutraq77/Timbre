@@ -45,8 +45,8 @@ public final class Playback extends Service {
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock wifi;
     private AudioFocusRequest focus;
-    private boolean playing, pausedByOther;
-    private long pausedAt;
+    private boolean playing, working, pausedByOther;
+    private long quietSince = SystemClock.elapsedRealtime();
     private String shown = "", artwork = "";
     private Bitmap cover;
 
@@ -54,8 +54,11 @@ public final class Playback extends Service {
     static void look(Context context) {
         if (here != null) { here.look(); return; }
         JSONObject status = status();
-        if (status != null && status.optBoolean("playing")) context.startForegroundService(new Intent(context, Playback.class));
+        if (status != null && (status.optBoolean("playing") || status.optBoolean("busy"))) busy(context);
     }
+
+    /** Before work that must go on when the user leaves the app: downloading, importing and exporting */
+    static void busy(Context context) { if (here == null) context.startForegroundService(new Intent(context, Playback.class)); }
 
     private static JSONObject status() {
         String answer = Core.status();
@@ -123,25 +126,25 @@ public final class Playback extends Service {
         if (here != this) return;
         clock.removeCallbacks(look);
         JSONObject status = status();
-        boolean now = status != null && status.optBoolean("playing");
+        boolean now = status != null && status.optBoolean("playing"), work = now || status != null && status.optBoolean("busy");
+        if (work != working) {
+            working = work;
+            if (work) { awake.acquire(); wifi.acquire(); }
+            else { quietSince = SystemClock.elapsedRealtime(); awake.release(); wifi.release(); }
+        }
         if (now != playing) {
             playing = now;
             if (now) {
                 pausedByOther = false;
-                awake.acquire();
-                wifi.acquire();
                 if (getSystemService(AudioManager.class).requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
                     Core.note("Android gives the sound to another app");
                     Core.tell("pause", "true");
                 }
-            } else {
-                pausedAt = SystemClock.elapsedRealtime();
-                awake.release();
-                wifi.release();
-                Core.save();
-            }
+            } else Core.save();
         }
-        if (status == null || !now && pausedAt > 0 && SystemClock.elapsedRealtime() - pausedAt > PATIENCE) { stopSelf(); return; }
+        // Without a song there is nothing to go on with later
+        long patience = status != null && status.has("title") ? PATIENCE : 5000;
+        if (status == null || !work && SystemClock.elapsedRealtime() - quietSince > patience) { stopSelf(); return; }
         show(status);
         clock.postDelayed(look, now ? 500 : 2000);
     }
@@ -152,6 +155,7 @@ public final class Playback extends Service {
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
                 | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
             .setState(!playing ? PlaybackState.STATE_PAUSED : loading ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_PLAYING, status.optLong("elapsed"), playing && !loading ? 1 : 0).build());
+        if (!status.has("title")) return;
         String address = status.optString("artwork");
         if (!address.equals(artwork)) {
             artwork = address;
@@ -212,7 +216,7 @@ public final class Playback extends Service {
     private Notification notification(JSONObject status) {
         boolean on = status != null && status.optBoolean("playing");
         return new Notification.Builder(this, "play").setSmallIcon(io.github.lutralutraq77.timbre.rust.R.drawable.note)
-            .setContentTitle(status == null ? "Timbre" : status.optString("title")).setContentText(status == null ? "" : status.optString("artist"))
+            .setContentTitle(status == null || !status.has("title") ? "Timbre is working" : status.optString("title")).setContentText(status == null ? "" : status.optString("artist"))
             .setLargeIcon(cover).setOngoing(on).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PUBLIC).setContentIntent(open())
             .addAction(button(android.R.drawable.ic_media_previous, "Previous", "previous", null))
             .addAction(on ? button(android.R.drawable.ic_media_pause, "Pause", "pause", "true") : button(android.R.drawable.ic_media_play, "Play", "pause", "false"))
