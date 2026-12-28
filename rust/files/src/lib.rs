@@ -7,7 +7,7 @@ mod left_out;
 mod tags;
 
 pub use chapters::Chapter;
-pub use import::{audio_files, import, is_audio, usage, Imported, Usage, FORMATS, MOST_FILES};
+pub use import::{audio_files, import, is_audio, new_id, usage, Imported, Usage, FORMATS, MOST_FILES};
 pub use tags::{read, Cover, Info, Source};
 
 use std::time::{SystemTime, UNIX_EPOCH};

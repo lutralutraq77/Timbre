@@ -97,6 +97,11 @@ impl Drop for Unfinished {
     }
 }
 
+/// For a new song on this device
+pub fn new_id() -> io::Result<String> {
+    Ok(format!("local:{}", uuid()?))
+}
+
 /// A random name, as Java's `UUID.randomUUID()` gives
 fn uuid() -> io::Result<String> {
     let mut bytes = [0; 16];
