@@ -313,6 +313,9 @@ impl Player {
             self.plan_again(s);
         });
     }
+    pub fn volume(&self) -> f64 {
+        self.out.volume().into()
+    }
     pub fn set_volume(&self, volume: f64) {
         self.out.set_volume(volume as f32);
     }

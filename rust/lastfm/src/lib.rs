@@ -3,8 +3,10 @@
 
 mod listening;
 mod md5;
+mod waiting;
 
 pub use listening::{Event, Listening};
+pub use waiting::{flush, Waiting};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -90,18 +92,23 @@ pub async fn send(web: &impl Web, account: &Account, event: &Event) -> Result<()
 
 const UNAVAILABLE: &str = "Last.fm is unavailable";
 
-async fn request(web: &impl Web, api_key: &str, secret: &str, method: &str, values: &[(&str, &str)]) -> Result<Value, String> {
+/// The status and the answer, if Last.fm can be reached
+async fn ask(web: &impl Web, api_key: &str, secret: &str, method: &str, values: &[(&str, &str)]) -> Result<(u16, Option<Value>), String> {
     let mut form = [&[("method", method), ("api_key", api_key)], values].concat();
     form.sort();
     let signature = signature(&form, secret);
     form.extend([("api_sig", signature.as_str()), ("format", "json")]);
     let answer = web.post(&form).await.map_err(|_| UNAVAILABLE)?;
-    let value: Option<Value> = serde_json::from_str(&answer.body).ok().filter(Value::is_object);
+    Ok((answer.status, serde_json::from_str(&answer.body).ok().filter(Value::is_object)))
+}
+
+async fn request(web: &impl Web, api_key: &str, secret: &str, method: &str, values: &[(&str, &str)]) -> Result<Value, String> {
+    let (status, value) = ask(web, api_key, secret, method, values).await?;
     // Last.fm explains a refusal in the answer, also beside an error status
     match value {
         Some(value) if value["error"] == 14 => Err("Approve Timbre in your browser, then finish the connection.".into()),
         Some(value) if !value["error"].is_null() => Err("Last.fm rejected the request. Approve access and check your credentials.".into()),
-        Some(value) if (200..300).contains(&answer.status) => Ok(value),
+        Some(value) if (200..300).contains(&status) => Ok(value),
         _ => Err(UNAVAILABLE.into()),
     }
 }

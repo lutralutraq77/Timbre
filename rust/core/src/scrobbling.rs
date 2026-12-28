@@ -4,7 +4,8 @@ use crate::{Player, Result};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use timbre_lastfm::{Account, Answer, Listening, Pending, Web, ADDRESS};
+use std::path::PathBuf;
+use timbre_lastfm::{Account, Answer, Event, Listening, Pending, Waiting, Web, ADDRESS};
 
 struct Line(reqwest::Client);
 
@@ -26,12 +27,19 @@ struct State {
 
 pub struct Scrobbling {
     web: Line,
+    /// Songs that Last.fm has not accepted yet, where the app keeps them
+    waiting: std::sync::OnceLock<Mutex<Waiting>>,
     state: Mutex<State>,
 }
 
 impl Scrobbling {
     pub fn new(http: reqwest::Client) -> Arc<Scrobbling> {
-        Arc::new(Scrobbling { web: Line(http), state: Mutex::default() })
+        Arc::new(Scrobbling { web: Line(http), waiting: Default::default(), state: Mutex::default() })
+    }
+
+    /// From now on, what can't be sent is kept in this file and tried again
+    pub fn keep_waiting(&self, file: PathBuf) {
+        let _ = self.waiting.set(Mutex::new(Waiting::open(file)));
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -58,6 +66,9 @@ impl Scrobbling {
         let account = timbre_lastfm::finish(&self.web, &pending).await?;
         let kept = json!(account);
         *self.state() = State { account: Some(account), ..State::default() };
+        if let Some(waiting) = self.waiting.get() {
+            waiting.lock().unwrap_or_else(|broken| broken.into_inner()).again();
+        }
         Ok(kept)
     }
 
@@ -71,12 +82,32 @@ impl Scrobbling {
     /// Follows the player for as long as the app runs
     pub async fn follow(self: Arc<Self>, player: Arc<Player>) {
         let mut listening = Listening::default();
+        let mut sending: Option<tokio::task::JoinHandle<()>> = None;
         loop {
             let status = player.glance();
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
             // Loading isn't listening
             let event = listening.update(status.song.as_deref(), status.playing && !status.loading, status.duration, now);
             let account = self.state().account.clone();
+            if let (Some(waiting), Some(account)) = (self.waiting.get(), &account) {
+                if let Some(Event::Heard { song, since }) = &event {
+                    waiting.lock().unwrap_or_else(|broken| broken.into_inner()).add(account, song, *since);
+                }
+                if sending.as_ref().is_none_or(|sending| sending.is_finished()) {
+                    let (mine, account) = (self.clone(), account.clone());
+                    sending = Some(tokio::spawn(async move {
+                        let Some(waiting) = mine.waiting.get() else { return };
+                        timbre_lastfm::flush(&mine.web, &account, waiting, now / 1000).await;
+                        let trouble = waiting.lock().unwrap_or_else(|broken| broken.into_inner()).trouble();
+                        let mut state = mine.state();
+                        if state.account.as_ref() == Some(&account) && (!trouble.is_empty() || state.error.starts_with("Last.fm no longer")) {
+                            state.error = trouble.into();
+                        }
+                    }));
+                }
+            }
+            // Those that wait are sent above
+            let event = event.filter(|event| self.waiting.get().is_none() || matches!(event, Event::Started(_)));
             if let (Some(event), Some(account)) = (event, account) {
                 let mine = self.clone();
                 tokio::spawn(async move {

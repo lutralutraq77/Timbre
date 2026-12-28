@@ -1,15 +1,24 @@
 //! Timbre for Linux: a window with the screens of `rust/ui`, and what they ask of `rust/core`.
 
 mod bridge;
+mod care;
 mod choose;
 mod covers;
+mod desktop;
+mod discord;
+mod duplicates;
 mod ffmpeg;
 mod folders;
+mod lookup;
+mod matching;
 mod movein;
 mod pages;
 mod place;
+mod sources;
 mod tags;
 mod tasks;
+mod tray;
+mod updates;
 
 use bridge::Bridge;
 use gtk::{gdk, glib, prelude::*};
@@ -72,6 +81,10 @@ fn start(app: &gtk::Application) -> Result<gtk::ApplicationWindow, String> {
         closing.core.save();
         glib::Propagation::Stop
     });
+    let (shown, ending) = (window.clone(), bridge.clone());
+    let actions = desktop::Actions { core: bridge.core.clone(), show: Rc::new(move || shown.present()), quit: Rc::new(move || ending.quit()) };
+    desktop::follow(actions.clone(), bridge.places.scratch.join("covers"));
+    tray::show(actions);
     window.show_all();
     Ok(window)
 }

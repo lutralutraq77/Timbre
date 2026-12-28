@@ -167,6 +167,11 @@ impl Core {
         self.runtime.block_on(self.scrobbling.finish())
     }
 
+    /// Something the user chose that only the app around the core understands
+    pub fn choice(&self, name: &str) -> Value {
+        self.store.choice(name)
+    }
+
     /// Where the file of a song on this device is
     pub fn place(&self, id: &str) -> Option<PathBuf> {
         self.store.path(id)

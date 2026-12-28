@@ -240,6 +240,10 @@ impl Store {
         self.lists_changed(library);
     }
 
+    pub fn choice(&self, name: &str) -> Value {
+        self.library().saved.choices.other.get(name).cloned().unwrap_or_default()
+    }
+
     pub fn output(&self) -> String {
         self.library().saved.choices.output_id.clone()
     }
