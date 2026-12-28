@@ -122,6 +122,7 @@ pub fn load() -> Saved {
         volume: 70,
         paper: false,
         top_bar: false,
+        hide_books: true,
         css: String::new(),
         cache_limit: 512,
         output: String::new(),

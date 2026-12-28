@@ -32,7 +32,8 @@ pub fn SongMenuPopup(menu: SongMenu) -> Element {
     });
     let each = |label: &'static str, icon: &'static str, act: fn(App, &SongRef)| (label, icon, song.clone(), act);
     let mut items = vec![];
-    if song.downloaded {
+    // On a computer, a download is a file of the user, in a folder of the user
+    if song.downloaded && !web::COMPUTER {
         items.push(each("Delete download…", "trash", |mut app, song| app.dialog.set(Some(Dialog::DeleteDownload(song.clone())))));
     }
     items.push(each("Play now", "play-fill", |app, song| app.play(vec![song.clone()], 0)));
@@ -40,6 +41,9 @@ pub fn SongMenuPopup(menu: SongMenu) -> Element {
     items.push(each("Play next", "skip-end", |app, song| app.play_next(song)));
     items.push(each("Enqueue", "plus-lg", |app, song| app.enqueue(song)));
     items.push(each("Add to playlist…", "music-note-list", |mut app, song| app.dialog.set(Some(Dialog::AddToPlaylist(song.clone())))));
+    if web::COMPUTER && !song.online && !song.book {
+        items.push(each("Edit tags…", "pencil", |mut app, song| app.dialog.set(Some(Dialog::Tags(song.clone())))));
+    }
     if song.online {
         items.push(each("Download", "download", |app, song| app.download(song)));
     }
@@ -101,7 +105,7 @@ pub fn MainMenu() -> Element {
                     {item("Import Audiobooks…", books)}
                     div { class: "menu-separator", role: "separator" }
                     {item("Export Library…", export)}
-                    {item("Save a Copy of the Library…", copy)}
+                    if !web::COMPUTER { {item("Save a Copy of the Library…", copy)} }
                     div { class: "menu-separator", role: "separator" }
                     {item("Preferences", preferences)}
                     if web::COMPUTER { {item("Keyboard Shortcuts", keys)} }
@@ -308,6 +312,7 @@ pub fn Questions() -> Element {
             }
         },
         Some(Dialog::LastFm) => rsx! { ConnectLastFm {} },
+        Some(dialog) if web::COMPUTER => rsx! { crate::care::CareDialog { dialog } },
         _ => rsx! {},
     }
 }

@@ -1,5 +1,6 @@
 //! The search page
 
+use crate::care::{Source, SourcePicker, SourceResults};
 use crate::data::SongRef;
 use crate::find::{behind_link, find, pieces, waits_for_enter, AlbumHit, ArtistHit, Best};
 use crate::parts::*;
@@ -74,6 +75,15 @@ pub fn Search() -> Element {
         }
         return rsx! { Browse {} };
     }
+    let source = (app.care.source)();
+    if source != Source::YouTube {
+        return rsx! {
+            section { class: "android-search", "aria-label": "Music search",
+                SourcePicker {}
+                SourceResults { source, query }
+            }
+        };
+    }
     let r = results.read();
     let link = is_link(&query);
     let has = |s: Show| match s {
@@ -95,6 +105,7 @@ pub fn Search() -> Element {
     let again = query.clone();
     rsx! {
         section { class: "android-search", "aria-label": "Music search",
+            if web::COMPUTER { SourcePicker {} }
             if !link {
                 Scroller { class: "search-filters", small: true, label: "Show",
                     for (name , value) in [("All", Show::All), ("Songs", Show::Songs), ("Artists", Show::Artists), ("Albums", Show::Albums), ("Playlists", Show::Playlists)] {
@@ -205,6 +216,7 @@ fn Browse() -> Element {
     let history = app.history.read();
     rsx! {
         section { class: "android-search", "aria-label": "Music search",
+            if web::COMPUTER { SourcePicker {} }
             if !history.is_empty() {
                 Heading { title: "Recent", action: "Clear".to_string(), on_action: move |()| app.history.write().clear() }
                 div { class: "android-search-terms search-recent", "aria-label": "Recent searches",

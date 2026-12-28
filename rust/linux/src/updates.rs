@@ -13,8 +13,8 @@ use std::time::Duration;
 use timbre_core::Core;
 
 /// The release marked as the latest one. Those of the Android app are never marked so.
-const LATEST: &str = "https://github.com/lutralutraq77/Timbre/releases/latest/download/latest-linux.yml";
-const FILES: &str = "https://github.com/lutralutraq77/Timbre/releases/download";
+const LATEST: &str = "latest/download/latest-linux.yml";
+const RELEASES: &str = "https://github.com/lutralutraq77/Timbre/releases";
 
 struct State {
     status: &'static str,
@@ -26,6 +26,8 @@ pub struct Updates {
     state: Mutex<State>,
     /// The AppImage that runs
     program: Option<PathBuf>,
+    /// The address where the releases are
+    releases: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -69,7 +71,7 @@ impl Updates {
             None if TRIAL => ("unavailable", "Trial versions do not update themselves."),
             None => ("unavailable", "Automatic updates require the installed AppImage."),
         };
-        Arc::new(Updates { state: Mutex::new(State { status, message: message.into(), ready: None }), program })
+        Arc::new(Updates { state: Mutex::new(State { status, message: message.into(), ready: None }), program, releases: RELEASES.into() })
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -119,7 +121,7 @@ impl Updates {
     }
 
     fn look(&self, core: &Core, program: &Path) -> Option<()> {
-        let answer = core.fetch(LATEST, AGENT).filter(|answer| answer.status == 200)?;
+        let answer = core.fetch(&format!("{}/{LATEST}", self.releases), AGENT).filter(|answer| answer.status == 200)?;
         let newest = newest(&String::from_utf8(answer.bytes).ok()?)?;
         if numbers(&newest.version) <= numbers(env!("CARGO_PKG_VERSION")) {
             self.set("current", "Timbre is up to date".into());
@@ -128,7 +130,7 @@ impl Updates {
         self.set("downloading", format!("Downloading Timbre {}…", newest.version));
         // Beside the old one, so that it can take its place in one step
         let new = Temporary(program.with_file_name(".timbre-update.AppImage"));
-        core.fetch_file(&format!("{FILES}/v{}/{}", newest.version, newest.file), AGENT, &new.0, |come, all| {
+        core.fetch_file(&format!("{}/download/v{}/{}", self.releases, newest.version, newest.file), AGENT, &new.0, |come, all| {
             if let Some(all) = all.filter(|all| *all > 0) {
                 self.set("downloading", format!("Downloading update: {}%", come * 100 / all));
             }
@@ -158,6 +160,7 @@ impl Updates {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
 
     #[test]
     fn the_list_of_a_release_is_read() {
@@ -182,7 +185,47 @@ mod tests {
         updates.install();
         assert_eq!(fs::read(&old).unwrap(), b"abc");
         assert!(!new.exists());
+        fs::remove_dir_all(folder).unwrap();
         assert_eq!(Updates::new(None).shown()["busy"], true);
+    }
+
+    #[test]
+    fn an_update_is_fetched_and_checked_before_it_counts() {
+        let folder = std::env::temp_dir().join(format!("timbre-fetched-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("Timbre.AppImage");
+        fs::write(&program, "old").unwrap();
+        let core = Core::start(&folder.join("library"), &folder.join("scratch")).unwrap();
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let releases = format!("http://{}", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for line in server.incoming() {
+                let (mut line, mut asked) = (line.unwrap(), [0; 4096]);
+                let size = line.read(&mut asked).unwrap();
+                let asked = String::from_utf8_lossy(&asked[..size]).into_owned();
+                let list = |version: &str| format!("version: {version}\npath: New.AppImage\nsha512: 3a81oZNherrMQXNJriBBMRLm+k6JqX6iCp7u5ktV05ohkpkqJ0/BqDa6PCOj/uu9RU1EI2Q86A4qmslPpUyknw==\n");
+                let answer = match asked.split(' ').nth(1).unwrap() {
+                    "/good/latest/download/latest-linux.yml" => list("99.0.0"),
+                    "/good/download/v99.0.0/New.AppImage" => "abc".into(),
+                    "/bad/latest/download/latest-linux.yml" => list("99.0.0"),
+                    "/bad/download/v99.0.0/New.AppImage" => "abd".into(),
+                    "/old/latest/download/latest-linux.yml" => list("1.0.0"),
+                    other => panic!("{other}"),
+                };
+                write!(line, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len()).unwrap();
+            }
+        });
+        let check = |place: &str| {
+            let state = Mutex::new(State { status: "idle", message: String::new(), ready: None });
+            let updates = Updates { state, program: Some(program.clone()), releases: format!("{releases}/{place}") };
+            updates.check(&core);
+            let status = updates.state().status;
+            updates.install();
+            (status, fs::read_to_string(&program).unwrap(), fs::metadata(&program).unwrap().permissions().mode() & 0o777)
+        };
+        assert_eq!((check("old").0, check("bad").0, check("bad").1), ("current", "error", "old".into()));
+        assert!(!folder.join(".timbre-update.AppImage").exists());
+        assert_eq!(check("good"), ("ready", "abc".into(), 0o755));
         fs::remove_dir_all(folder).unwrap();
     }
 }

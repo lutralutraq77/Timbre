@@ -1,6 +1,7 @@
 //! Timbre's screens. See ../README.md.
 
 mod books;
+mod care;
 mod computer;
 mod data;
 mod dialogs;
@@ -29,6 +30,9 @@ fn Timbre() -> Element {
         listen(app);
         app.look();
         app.load_home("All");
+        if web::COMPUTER && web::has_core() {
+            app.start_care();
+        }
         spawn(async move {
             loop {
                 if web::has_core() {
@@ -279,6 +283,12 @@ fn Jobs() -> Element {
     rsx! {
         if (app.importing)() {
             div { class: "extra-bar", role: "status", span { "Reading audio metadata…" } }
+        }
+        if let Some(label) = (app.care.task)() {
+            div { class: "extra-bar", role: "status",
+                span { "{label}" }
+                button { onclick: move |_| app.cancel_task(), "Cancel" }
+            }
         }
         if let Some(label) = (app.exporting)() {
             div { class: "extra-bar", role: "status",

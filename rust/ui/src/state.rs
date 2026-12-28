@@ -2,6 +2,7 @@
 
 use crate::data::{self, AlbumPage, AlbumRef, ArtistPage, ArtistRef, Book, Found, Library, Playlist, Song, SongRef};
 use crate::web;
+use crate::care::{Care, Problem};
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use std::cell::RefCell;
@@ -74,6 +75,14 @@ pub enum Dialog {
     LastFm,
     AddToPlaylist(SongRef),
     Export,
+    // On a computer, in `care.rs`
+    Duplicates { groups: Vec<Vec<String>>, failed: usize },
+    Problems { checked: usize, problems: Vec<Problem> },
+    Missing,
+    Statistics,
+    Repair(SongRef),
+    Tags(SongRef),
+    Discord,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -181,6 +190,7 @@ pub struct App {
     pub lastfm: Signal<data::LastFm>,
     pub cache: Signal<(u64, u32)>,
     pub cache_limit: Signal<u32>,
+    pub care: Care,
 
     hold: Signal<Option<(u32, f64, f64)>>,
     holds: Signal<u32>,
@@ -267,6 +277,7 @@ impl App {
             lastfm: Signal::default(),
             cache: Signal::default(),
             cache_limit: Signal::new(saved.cache_limit),
+            care: Care::new(saved.hide_books),
             hold: Signal::default(),
             holds: Signal::default(),
             ignore_taps_until: Signal::default(),
@@ -303,6 +314,9 @@ impl App {
             self.outputs.set(data::sound_outputs().await);
             self.cache.set(data::cache().await);
         });
+        if web::COMPUTER && web::has_core() {
+            self.refresh_folders();
+        }
     }
 
     pub fn choose_output(mut self, output: String) {
@@ -317,7 +331,7 @@ impl App {
     }
 
     pub fn check_for_updates(self) {
-        self.tell("releases", ());
+        self.tell(if web::COMPUTER { "checkUpdates" } else { "releases" }, ());
     }
 
     /// Connects, finishes connecting or disconnects, whichever comes next
@@ -581,6 +595,11 @@ impl App {
         }
         set(self.exporting, state.export);
         set(self.lastfm, state.lastfm);
+        if web::COMPUTER {
+            set(self.care.task, state.task);
+            set(self.care.discord, state.discord);
+            set(self.care.update, state.update);
+        }
         set(self.jobs, state.jobs.into_iter().map(|job| (job.song.id.clone(), (job.song, job.label))).collect());
         if *self.library_seen.peek() != state.library {
             self.library_seen.set(state.library);
@@ -614,6 +633,7 @@ impl App {
         on_change("theme", move || if (self.paper)() { "Paper" } else { "Dark" });
         if web::COMPUTER {
             on_change("navModel", move || if (self.top_bar)() { "Top bar" } else { "Sidebar" });
+            on_change("discordHideBooks", move || (self.care.hide_books)());
         }
         on_change("cssLive", move || (self.css)());
         on_change("cacheMb", move || (self.cache_limit)());

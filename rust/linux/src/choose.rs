@@ -20,6 +20,11 @@ async fn ask(chooser: FileChooserNative) -> Vec<PathBuf> {
     chosen
 }
 
+/// Not every computer has a folder for music and the like
+fn folder_for(what: glib::UserDirectory) -> PathBuf {
+    glib::user_special_dir(what).filter(|folder| folder.is_dir()).unwrap_or(glib::home_dir())
+}
+
 /// Empty if the user changed their mind
 pub async fn open(title: &str, button: Option<&str>, what: What) -> Vec<PathBuf> {
     let action = if matches!(what, What::Folder) { FileChooserAction::SelectFolder } else { FileChooserAction::Open };
@@ -34,9 +39,7 @@ pub async fn open(title: &str, button: Option<&str>, what: What) -> Vec<PathBuf>
         }
         chooser.add_filter(filter);
     }
-    if let Some(music) = glib::user_special_dir(glib::UserDirectory::Music) {
-        chooser.set_current_folder(music);
-    }
+    chooser.set_current_folder(folder_for(glib::UserDirectory::Music));
     ask(chooser).await
 }
 
@@ -44,9 +47,7 @@ pub async fn open(title: &str, button: Option<&str>, what: What) -> Vec<PathBuf>
 pub async fn save(title: &str, button: Option<&str>, name: &str, folder: glib::UserDirectory) -> Option<PathBuf> {
     let chooser = FileChooserNative::new(Some(title), window().as_ref(), FileChooserAction::Save, button, None);
     chooser.set_do_overwrite_confirmation(true);
-    if let Some(folder) = glib::user_special_dir(folder) {
-        chooser.set_current_folder(folder);
-    }
+    chooser.set_current_folder(folder_for(folder));
     chooser.set_current_name(name);
     let place = ask(chooser).await.pop()?;
     // Whoever deletes the ending with the old name still wants a file that opens

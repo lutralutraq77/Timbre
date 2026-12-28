@@ -1,5 +1,6 @@
 //! Preferences
 
+use crate::care::{DiscordGroup, FoldersGroup, LibraryGroup};
 use crate::data;
 use crate::parts::*;
 use crate::state::App;
@@ -85,6 +86,7 @@ pub fn Settings() -> Element {
                     }
                 }
             }
+            if web::COMPUTER { DiscordGroup {} }
             Group { id: "settings-storage", title: "Storage",
                 div { class: "boxed-list",
                     div { class: "row stacked",
@@ -117,11 +119,15 @@ pub fn Settings() -> Element {
                     }
                 }
             }
+            if web::COMPUTER {
+                FoldersGroup {}
+                LibraryGroup {}
+            }
             Group { id: "settings-updates", title: "Updates",
                 div { class: "boxed-list",
                     div { class: "row",
-                        RowText { title: "Automatic Updates", note: data::update_status() }
-                        button { class: "btn", onclick: move |_| app.check_for_updates(), "Check for Updates" }
+                        RowText { title: "Automatic Updates", note: if web::COMPUTER && web::has_core() { app.care.update.read().message.clone() } else { data::update_status() } }
+                        button { class: "btn", disabled: app.care.update.read().busy, onclick: move |_| app.check_for_updates(), "Check for Updates" }
                     }
                 }
             }

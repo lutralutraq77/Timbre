@@ -30,6 +30,14 @@ fn song_actions(app: App, song: &SongRef, list: Option<(String, usize, usize)>) 
         action("Enqueue", "plus-square", with(|app, song| app.enqueue(song))),
         action("Add to playlist…", "music-note-list", with(|mut app, song| app.dialog.set(Some(Dialog::AddToPlaylist(song.clone()))))),
         action("Track information", "info-circle", with(|app, song| app.go(Place::Track(song.clone())))),
+    ]);
+    if web::COMPUTER && !song.online && !song.book {
+        actions.extend([
+            action("Edit tags…", "pencil", with(|mut app, song| app.dialog.set(Some(Dialog::Tags(song.clone()))))),
+            action("Repair audio…", "bandaid", with(|mut app, song| app.dialog.set(Some(Dialog::Repair(song.clone()))))),
+        ]);
+    }
+    actions.extend([
         action(if song.online { "Download to library" } else { "Save original…" }, "download", with(|app, song| app.download(song))),
         action("Save as Opus 128", "arrow-clockwise", with(|app, song| app.save_audio(song, "Opus 128"))),
         action("Save as MP3 320", "arrow-clockwise", with(|app, song| app.save_audio(song, "MP3 320"))),
