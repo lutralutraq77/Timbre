@@ -9,3 +9,4 @@
 - FFmpeg writes a chapter that starts at x.5 s one second late into Opus files. In tests, use times such as 4.25 s. (2026-12)
 - LAME: end with `FlushGap`. `FlushNoGap` loses the last piece of the song and only prints "strange error flushing buffer". (2026-12)
 - `rust/ui/build.sh` leaves the old screens in the folder when `wasm-bindgen` isn't on the PATH, and `rust/android/build.sh` then packs those. Look at the time of `timbre-ui_bg.wasm`, or don't hide the script's output. (2026-12)
+- The Android 11 emulator image has no app for choosing files. A small app of your own that answers `OPEN_DOCUMENT`, `OPEN_DOCUMENT_TREE` and `CREATE_DOCUMENT` with addresses from its own `ContentProvider` lets importing and exporting be tried there. Converting is about 50 times slower than on a computer there: not a fault. (2026-12)
