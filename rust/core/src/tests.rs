@@ -1,0 +1,313 @@
+//! Plays made-up tones through everything but the phone's own sound output
+
+use super::*;
+use crate::player::Around;
+use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
+use timbre_library::Playing;
+
+const RATE: u32 = 8000;
+
+/// A WAV file with one steady level, so the level heard says which song it is
+fn tone(folder: &Path, name: &str, seconds: f64, level: i16) -> PathBuf {
+    let count = (seconds * f64::from(RATE)) as u32;
+    let mut bytes = Vec::new();
+    let mut put = |part: &[u8]| bytes.extend_from_slice(part);
+    put(b"RIFF");
+    put(&(36 + count * 4).to_le_bytes());
+    put(b"WAVEfmt ");
+    put(&16u32.to_le_bytes());
+    for half in [1u16, 2] {
+        put(&half.to_le_bytes());
+    }
+    put(&RATE.to_le_bytes());
+    put(&(RATE * 4).to_le_bytes());
+    for half in [4u16, 16] {
+        put(&half.to_le_bytes());
+    }
+    put(b"data");
+    put(&(count * 4).to_le_bytes());
+    for _ in 0..count * 2 {
+        put(&level.to_le_bytes());
+    }
+    let path = folder.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+fn folder(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("timbre-core-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+#[derive(Default)]
+struct Seen {
+    counted: Vec<String>,
+    asked: Vec<(String, u64)>,
+    positions: BTreeMap<String, Option<f64>>,
+    log: Vec<String>,
+}
+#[derive(Clone, Default)]
+struct Pretend {
+    files: Arc<HashMap<String, PathBuf>>,
+    seen: Arc<Mutex<Seen>>,
+}
+impl Around for Pretend {
+    fn load(&self, song: &Song) -> std::result::Result<Arc<Load>, Trouble> {
+        Load::local(self.files.get(&song.id).ok_or(Trouble { text: "gone".into(), refused: true })?)
+    }
+    fn look_for_similar(&self, song: Arc<Song>, turn: u64) {
+        self.seen.lock().unwrap().asked.push((song.id.clone(), turn));
+    }
+    fn log(&self, line: String) {
+        self.seen.lock().unwrap().log.push(line);
+    }
+    fn count(&self, song: &Song) {
+        self.seen.lock().unwrap().counted.push(song.id.clone());
+    }
+    fn keep_position(&self, song: &Song, position: Option<f64>) {
+        self.seen.lock().unwrap().positions.insert(song.id.clone(), position);
+    }
+}
+
+struct Desk {
+    player: Arc<Player>,
+    out: Arc<Output>,
+    seen: Arc<Mutex<Seen>>,
+}
+
+/// Songs "a", "b", "c" … of these lengths, at levels 0.1, 0.2, 0.3 …
+fn desk(name: &str, lengths: &[f64]) -> (Desk, Vec<Song>) {
+    let folder = folder(name);
+    let ids: Vec<String> = (0..lengths.len()).map(|n| char::from(b'a' + n as u8).to_string()).collect();
+    let files = ids.iter().zip(lengths).enumerate().map(|(n, (id, length))| (id.clone(), tone(&folder, id, *length, 3277 * (n as i16 + 1)))).collect();
+    let around = Pretend { files: Arc::new(files), ..Pretend::default() };
+    let (out, seen) = (Output::new(RATE), around.seen.clone());
+    let songs = ids.iter().zip(lengths).map(|(id, length)| Song { id: id.clone(), title: id.to_uppercase(), kind: Kind::Local, duration: *length, ..Song::default() }).collect();
+    let player = Player::new(Box::new(around), out.clone());
+    player.choose(None, None, Some(false));
+    (Desk { player, out, seen }, songs)
+}
+
+impl Desk {
+    /// Listens for so many seconds, faster than real time, and writes down which songs were heard for how long
+    fn listen(&self, seconds: f64) -> Vec<(char, f64)> {
+        let mut heard: Vec<(char, usize)> = Vec::new();
+        let mut piece = [0f32; 160]; // a hundredth of a second
+        for _ in 0..(seconds * 100.0).round() as usize {
+            // The decoder works beside this, so give it the moment it would have
+            for _ in 0..200 {
+                self.player.tick();
+                let ready = self.out.now().is_none_or(|look| look.ahead >= 0.01 || look.over || look.trouble.is_some());
+                if ready {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            self.out.fill(&mut piece);
+            for frame in piece.chunks(2) {
+                let level = (frame[0] * 10.0).round() as u8;
+                let song = if level == 0 { '-' } else { char::from(b'a' + level - 1) };
+                match heard.last_mut() {
+                    Some((last, count)) if *last == song => *count += 1,
+                    _ => heard.push((song, 1)),
+                }
+            }
+        }
+        println!("{}", self.seen.lock().unwrap().log.join("\n"));
+        heard.into_iter().map(|(song, count)| (song, count as f64 / f64::from(RATE))).collect()
+    }
+}
+
+#[test]
+fn songs_follow_each_other_without_a_gap() {
+    let (desk, songs) = desk("gapless", &[2.0, 1.5, 1.0]);
+    desk.player.play(songs, 0);
+    assert_eq!(desk.listen(5.0), [('a', 2.0), ('b', 1.5), ('c', 1.0), ('-', 0.5)]);
+    assert!(!desk.player.status().playing, "stops at the end of the queue");
+    assert_eq!(desk.seen.lock().unwrap().counted, ["a", "b", "c"], "each counted once, at its half");
+}
+
+/// A phone doesn't wait for the decoder: a song that comes too slowly has gaps, but nothing is lost
+#[test]
+fn a_slow_decoder_makes_gaps_and_loses_nothing() {
+    let (desk, songs) = desk("slow", &[1.0, 1.0]);
+    desk.player.play(songs, 0);
+    let (mut heard, mut piece) = ([0; 3], [0f32; 160]);
+    for turn in 0..3000 {
+        if turn % 7 == 0 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        desk.player.tick();
+        desk.out.fill(&mut piece);
+        for frame in piece.chunks(2) {
+            heard[(frame[0] * 10.0).round() as usize] += 1;
+        }
+    }
+    assert_eq!(heard[1..], [RATE, RATE], "{}", desk.seen.lock().unwrap().log.join("\n"));
+}
+
+#[test]
+fn next_previous_and_jumping() {
+    let (desk, songs) = desk("buttons", &[20.0, 20.0, 20.0]);
+    desk.player.play(songs, 1);
+    assert_eq!(desk.listen(1.0), [('b', 1.0)]);
+    desk.player.next();
+    assert_eq!(desk.listen(1.0), [('c', 1.0)]);
+    desk.player.previous();
+    assert_eq!((desk.listen(4.0), desk.player.status().at), (vec![('b', 4.0)], 1));
+    desk.player.previous();
+    let status = desk.player.status();
+    assert_eq!((status.at, status.elapsed), (1, 0.0), "after three seconds it goes back to the start");
+    desk.player.seek(19.0);
+    assert_eq!(desk.player.status().elapsed, 19.0);
+    assert_eq!(desk.listen(2.0), [('b', 1.0), ('c', 1.0)], "the jump lands on the second");
+    desk.player.pause(true);
+    assert_eq!(desk.listen(1.0), [('-', 1.0)]);
+    desk.player.toggle();
+    assert_eq!((desk.listen(1.0), desk.player.status().elapsed), (vec![('c', 1.0)], 2.0));
+}
+
+#[test]
+fn a_change_of_the_queue_changes_what_follows() {
+    let (desk, songs) = desk("queue", &[2.0, 1.0, 1.0]);
+    desk.player.play(songs[..2].to_vec(), 0);
+    desk.listen(1.0);
+    desk.player.play_next(songs[2].clone());
+    assert_eq!(desk.listen(3.0), [('a', 1.0), ('c', 1.0), ('b', 1.0)]);
+    desk.player.play(songs.clone(), 0);
+    desk.listen(1.0);
+    desk.player.remove(1);
+    assert_eq!(desk.listen(2.0), [('a', 1.0), ('c', 1.0)]);
+}
+
+#[test]
+fn repeats_one_song_or_all() {
+    let (desk, songs) = desk("repeat", &[1.0, 1.0]);
+    desk.player.choose(None, Some(Repeat::One), None);
+    desk.player.play(songs, 0);
+    assert_eq!(desk.listen(2.5), [('a', 2.5)]);
+    assert_eq!(desk.seen.lock().unwrap().counted, ["a", "a"], "counted each time, the third is not at its half");
+    desk.player.choose(None, Some(Repeat::All), None);
+    assert_eq!(desk.listen(2.0), [('a', 0.5), ('b', 1.0), ('a', 0.5)]);
+    desk.player.choose(None, Some(Repeat::One), None);
+    desk.player.next();
+    assert_eq!(desk.listen(0.5), [('b', 0.5)], "Next still goes on");
+}
+
+#[test]
+fn a_song_that_does_not_play_is_skipped_only_when_it_came_by_itself() {
+    let (desk, mut songs) = desk("skip", &[1.0, 1.0, 1.0]);
+    songs[1].id = "missing".into();
+    desk.player.play(songs.clone(), 0);
+    let heard: Vec<char> = desk.listen(2.5).into_iter().map(|h| h.0).collect();
+    assert_eq!(heard, ['a', 'c', '-']);
+    assert_eq!(desk.player.status().messages, ["Skipped B: it could not play."]);
+    desk.player.play_at(1);
+    desk.listen(0.5);
+    let status = desk.player.status();
+    assert_eq!((status.playing, status.at), (false, 1));
+    assert_eq!(status.messages, ["This track could not play. Try Retry, or choose another song."]);
+}
+
+#[test]
+fn autoplay_adds_similar_songs_and_waits_for_them_at_the_end() {
+    let (desk, songs) = desk("autoplay", &[1.0, 1.0]);
+    desk.player.choose(None, None, Some(true));
+    desk.player.play(songs[..1].to_vec(), 0);
+    assert_eq!(desk.listen(1.5), [('a', 1.0), ('-', 0.5)]);
+    let status = desk.player.status();
+    assert!(status.playing && status.loading, "it still wants to play");
+    let turn = {
+        let seen = desk.seen.lock().unwrap();
+        assert_eq!(seen.asked.len(), 1, "asked once: {:?}", seen.asked);
+        seen.asked[0].1
+    };
+    desk.player.found_similar(turn, Ok(vec![songs[0].clone(), songs[1].clone()]));
+    assert_eq!((desk.listen(1.0), desk.player.queue().1.len()), (vec![('b', 1.0)], 2), "the song that is there already isn't added");
+}
+
+#[test]
+fn shuffle_plays_every_song_once() {
+    let (desk, songs) = desk("shuffle", &[0.5; 6]);
+    desk.player.choose(Some(true), None, None);
+    desk.player.play(songs, 2);
+    let heard = desk.listen(3.5);
+    let mut order: Vec<char> = heard.iter().map(|h| h.0).collect();
+    assert_eq!((order[0], order.pop()), ('c', Some('-')));
+    order.sort_unstable();
+    assert_eq!(order, ['a', 'b', 'c', 'd', 'e', 'f']);
+}
+
+#[test]
+fn chapters_keep_their_place_and_their_ends() {
+    let (desk, songs) = desk("chapters", &[10.0]);
+    let part = |n: u32, start_time: f64, end_time: f64| Song { id: "a".into(), title: format!("Chapter {n}"), book: true, start_time, end_time, duration: end_time - start_time, ..songs[0].clone() };
+    let chapters = vec![part(1, 0.0, 4.0), part(2, 4.0, 10.0)];
+    desk.player.restore(chapters.clone(), 1, &Playing::default(), [("a".to_string(), 7.0)].into());
+    assert_eq!(desk.player.status().elapsed, 3.0, "shows where it will go on");
+    desk.player.pause(false);
+    assert_eq!(desk.listen(1.0), [('a', 1.0)]);
+    let status = desk.player.status();
+    assert_eq!((status.elapsed, status.duration), (4.0, 6.0));
+    assert!(desk.seen.lock().unwrap().positions["a"].is_some_and(|at| at > 6.9));
+    desk.listen(3.0);
+    assert_eq!((desk.player.status().playing, desk.seen.lock().unwrap().positions["a"]), (false, None), "finished ones start over");
+}
+
+#[test]
+fn the_sleep_timer_stops_the_music_even_between_songs() {
+    let (desk, songs) = desk("sleep", &[1.0, 1.0]);
+    desk.player.play(songs, 0);
+    desk.listen(0.5);
+    desk.player.sleep(Sleep::AtEnd);
+    assert_eq!(desk.listen(1.0), [('a', 0.5), ('-', 0.5)]);
+    assert_eq!(desk.player.status().sleep, Sleep::Off);
+    desk.player.toggle();
+    assert_eq!(desk.listen(0.5), [('b', 0.5)], "Play goes on with the next song");
+    desk.player.sleep(Sleep::In { left: 0.03, minutes: 1 });
+    desk.listen(0.05);
+    std::thread::sleep(Duration::from_millis(40));
+    desk.listen(0.05);
+    let status = desk.player.status();
+    assert_eq!((status.playing, status.sleep, status.messages), (false, Sleep::Off, vec!["Sleep timer — paused".to_string()]));
+}
+
+#[test]
+fn the_library_is_kept_with_what_the_screens_do_not_know() {
+    let home = folder("library");
+    let copy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../library/tests/today");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    let report = core.take_over(&copy).unwrap();
+    assert!(report.contains("would change: 0"), "{report}");
+    let whole = |core: &Core| core.tell("library", "null").unwrap();
+    let before = whole(&core);
+    assert!(before["library"].as_array().is_some_and(|songs| !songs.is_empty()));
+    // The screens hand back less than they were given
+    let lean = |songs: &Value| -> Vec<Value> { songs.as_array().unwrap().iter().map(|s| json!({ "id": s["id"], "kind": s["kind"], "title": s["title"] })).collect() };
+    let lists: Vec<Value> = before["playlists"].as_array().unwrap().iter().map(|p| json!({ "id": p["id"], "name": p["name"], "tracks": lean(&p["tracks"]) })).collect();
+    core.tell("save", &json!({ "favourites": lean(&before["favourites"]), "playlists": lists }).to_string()).unwrap();
+    let after = whole(&core);
+    let different: Vec<&String> = before.as_object().unwrap().keys().filter(|key| before[*key] != after[*key]).collect();
+    assert!(different.is_empty(), "lost on the way: {different:?}");
+    core.tell("save", r#"{"theme":"Paper","searchHistory":["new"]}"#).unwrap();
+    core.save();
+    let again = Core::with(&home, &home, RATE).unwrap();
+    let after = whole(&again);
+    assert_eq!((&after["choices"]["theme"], &after["searchHistory"], &after["library"]), (&json!("Paper"), &json!(["new"]), &before["library"]));
+    assert_eq!(again.player.queue().1.len(), core.player.queue().1.len());
+}
+
+#[test]
+fn the_screens_get_the_queue_only_when_it_changed() {
+    let home = folder("state");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    core.tell("enqueue", r#"{"id":"dQw4w9WgXcQ","title":"Song"}"#).unwrap();
+    let state = core.tell("state", "null").unwrap();
+    assert_eq!(state["queue"]["songs"][0]["title"], "Song");
+    let same = core.tell("state", &state["version"].to_string()).unwrap();
+    assert_eq!((same["queue"].is_null(), &same["playing"]), (true, &json!(false)));
+    assert!(core.tell("nonsense", "null").is_err() && core.tell("play", "{}").is_err() && core.ask("nonsense", "null").is_err());
+}

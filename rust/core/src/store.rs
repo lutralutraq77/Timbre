@@ -1,0 +1,197 @@
+//! The library on this device, in the files of today's app, and what changes in it
+
+use crate::player::Player;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+use timbre_library::{open, Kind, Opened, Playing, Playlist, Saved, Song, Songs};
+
+pub struct Store {
+    folder: PathBuf,
+    library: Mutex<Opened>,
+    unsaved: AtomicBool,
+    writing: Mutex<()>,
+}
+
+/// What the screens changed. Only what is there counts.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+#[derive(Default)]
+pub struct Changes {
+    favourites: Option<Vec<Song>>,
+    playlists: Option<Vec<Playlist>>,
+    search_history: Option<Vec<String>>,
+    volume: Option<f64>,
+    theme: Option<String>,
+    css_live: Option<String>,
+    cache_mb: Option<f64>,
+}
+
+fn empty() -> Opened {
+    Opened { saved: Saved::default(), files: BTreeMap::new(), downloads: BTreeMap::new(), differences: Vec::new() }
+}
+
+/// The new songs in a list that keeps the entries it couldn't read
+fn replace(list: &mut Songs, songs: Vec<Song>, known: &HashMap<String, Song>) {
+    let before: HashMap<String, Song> = std::mem::take(&mut list.songs).into_iter().map(|song| (song.id.clone(), song)).collect();
+    list.songs = songs.into_iter().map(|song| before.get(&song.id).or(known.get(&song.id)).cloned().unwrap_or(song)).collect();
+}
+
+/// Every song that is written down somewhere, with all that is known about it
+fn known(saved: &Saved) -> HashMap<String, Song> {
+    let lists = saved.playlists.iter().map(|list| &list.tracks).chain([&saved.queue, &saved.favourites, &saved.library]);
+    lists.flat_map(|list| &list.songs).map(|song| (song.id.clone(), song.clone())).collect()
+}
+
+impl Store {
+    pub fn open(folder: &Path) -> Result<Store, String> {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        let library = if folder.join("library.json").exists() || folder.join("library.json.bak").exists() { open(folder)? } else { empty() };
+        Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), writing: Mutex::default() })
+    }
+
+    fn library(&self) -> MutexGuard<'_, Opened> {
+        self.library.lock().unwrap_or_else(|broken| broken.into_inner())
+    }
+
+    /// Everything the screens show, except the queue
+    pub fn whole(&self) -> Result<Value, String> {
+        let library = self.library();
+        let saved = &library.saved;
+        Ok(json!({ "library": saved.library.songs, "favourites": saved.favourites.songs, "playlists": saved.playlists, "searchHistory": saved.search_history,
+            "settings": saved.settings, "choices": saved.choices }))
+    }
+
+    pub fn played(&self) -> (Vec<Song>, usize, Playing, BTreeMap<String, f64>) {
+        let saved = &self.library().saved;
+        (saved.queue.songs.clone(), saved.index.max(0) as usize, saved.settings.clone(), saved.choices.positions.clone())
+    }
+
+    /// The song with everything that is known about it: the screens hold less
+    pub fn full(&self, song: Song) -> Song {
+        let library = self.library();
+        let saved = &library.saved;
+        let found = saved.library.songs.iter().chain(&saved.favourites.songs).find(|known| known.id == song.id).cloned();
+        found.unwrap_or(song)
+    }
+
+    pub fn path(&self, id: &str) -> Option<PathBuf> {
+        // Every chapter of an audiobook is in the same file
+        let library = self.library();
+        library.path(id).or_else(|| library.path(id.split_once(":chapter:")?.0))
+    }
+
+    pub fn local_music(&self, but: &Song) -> Vec<Song> {
+        self.library().saved.library.songs.iter().filter(|song| song.kind == Kind::Local && !song.book && song.id != but.id && song.source_id != but.id).cloned().collect()
+    }
+
+    pub fn plays(&self, id: &str) -> f64 {
+        self.library().saved.choices.play_counts.get(id).copied().unwrap_or(0.0)
+    }
+    pub fn count(&self, id: &str) {
+        *self.library().saved.choices.play_counts.entry(id.into()).or_default() += 1.0;
+        self.changed();
+    }
+    pub fn keep_position(&self, id: &str, position: Option<f64>) {
+        let positions = &mut self.library().saved.choices.positions;
+        match position {
+            Some(position) => drop(positions.insert(id.into(), position)),
+            None => drop(positions.remove(id)),
+        }
+        self.changed();
+    }
+
+    pub fn save(&self, changes: Changes) {
+        let mut library = self.library();
+        let saved = &mut library.saved;
+        if changes.favourites.is_some() || changes.playlists.is_some() {
+            let known = known(saved);
+            if let Some(songs) = changes.favourites {
+                replace(&mut saved.favourites, songs, &known);
+            }
+            if let Some(lists) = changes.playlists {
+                let mut before = std::mem::take(&mut saved.playlists);
+                for new in lists {
+                    let mut list = before.iter().position(|old| old.id == new.id).map(|at| before.remove(at)).unwrap_or(Playlist { id: new.id, ..Playlist::default() });
+                    list.name = new.name;
+                    replace(&mut list.tracks, new.tracks.songs, &known);
+                    saved.playlists.push(list);
+                }
+            }
+        }
+        let choices = &mut saved.choices;
+        saved.search_history = changes.search_history.unwrap_or(std::mem::take(&mut saved.search_history));
+        saved.settings.volume = changes.volume.unwrap_or(saved.settings.volume);
+        choices.theme = changes.theme.unwrap_or(std::mem::take(&mut choices.theme));
+        choices.css_live = changes.css_live.unwrap_or(std::mem::take(&mut choices.css_live));
+        choices.cache_mb = changes.cache_mb.unwrap_or(choices.cache_mb);
+    }
+
+    /// Something has to be written down soon
+    pub fn changed(&self) {
+        self.unsaved.store(true, SeqCst);
+    }
+
+    /// Writes the library a moment after it changed, and at most every two seconds
+    pub fn run(self: Arc<Self>, player: Arc<Player>) {
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(2));
+            if self.unsaved.load(SeqCst) {
+                self.write(&player);
+            }
+        });
+    }
+
+    pub fn write(&self, player: &Player) {
+        let _one = self.writing.lock().unwrap_or_else(|broken| broken.into_inner());
+        self.unsaved.store(false, SeqCst);
+        let ((_, queue, at), (shuffle, repeat, autoplay)) = (player.queue(), player.choices());
+        let text = {
+            let saved = &mut self.library().saved;
+            saved.queue.songs = queue.iter().map(|song| (**song).clone()).collect();
+            saved.index = if queue.is_empty() { -1 } else { at as i64 };
+            (saved.settings.shuffle, saved.settings.repeat, saved.settings.autoplay) = (shuffle, repeat, autoplay);
+            serde_json::to_vec(saved)
+        };
+        if text.is_err() || put(&self.folder.join("library.json"), &text.unwrap_or_default()).is_err() {
+            self.changed();
+        }
+    }
+
+    /// Replaces this library with the one in `folder`. The old one stays beside it as `before-….json`.
+    pub fn take_over(&self, folder: &Path) -> Result<String, String> {
+        let new = open(folder)?;
+        let report = new.to_string().lines().map(String::from).chain(new.problems()).collect::<Vec<_>>().join("\n");
+        let _one = self.writing.lock().unwrap_or_else(|broken| broken.into_inner());
+        for name in ["library.json", "files.json", "downloads.json"] {
+            let own = self.folder.join(name);
+            if own.exists() {
+                std::fs::rename(&own, self.folder.join(format!("before-{name}"))).map_err(|e| e.to_string())?;
+            }
+        }
+        for (name, value) in [("library.json", json!(new.saved)), ("files.json", json!(new.files)), ("downloads.json", json!(new.downloads))] {
+            put(&self.folder.join(name), value.to_string().as_bytes()).map_err(|e| e.to_string())?;
+        }
+        *self.library() = new;
+        Ok(report)
+    }
+}
+
+/// Writes the whole file beside the old one first, so a crash halfway leaves the old one
+fn put(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let new = path.with_extension("json.new");
+    let mut file = std::fs::File::create(&new)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    std::fs::rename(&new, path)?;
+    // Set aside by older Androids during a write that never ended. It would count before this one.
+    match std::fs::remove_file(path.with_extension("json.bak")) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}

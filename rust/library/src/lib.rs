@@ -4,8 +4,12 @@
 //! Nothing may be lost: every part keeps what it doesn't know under `other`, and what can't be read
 //! at all is kept as it was under `unreadable`.
 
+mod online;
+mod queue;
 mod today;
 
+pub use online::{AlbumPage, AlbumRef, ArtistPage, ArtistRef, Found};
+pub use queue::{Queue, Queued};
 pub use today::{open, Opened};
 
 use serde::{Deserialize, Deserializer, Serialize};

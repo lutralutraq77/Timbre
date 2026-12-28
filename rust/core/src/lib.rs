@@ -1,0 +1,263 @@
+//! Timbre without its screens: what the buttons do, what plays, and everything that is remembered.
+//! The screens talk to it in two ways, both with a name and JSON: `tell` answers at once, `ask` may
+//! take a while because it goes to YouTube Music.
+
+mod decode;
+mod load;
+pub mod music;
+mod output;
+mod player;
+mod store;
+
+pub use player::{Player, Sleep, Status};
+
+use load::{Load, Trouble};
+use music::Music;
+use output::Output;
+use player::Around;
+use playback_engine::{Engine, Options};
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::Instant;
+use store::{Changes, Store};
+use timbre_library::{ArtistRef, Kind, Repeat, Song};
+
+type Result<T> = std::result::Result<T, String>;
+
+pub struct Core {
+    runtime: tokio::runtime::Runtime,
+    engine: Arc<Engine>,
+    music: Arc<Music>,
+    store: Arc<Store>,
+    out: Arc<Output>,
+    pub player: Arc<Player>,
+    log: Arc<Log>,
+}
+
+/// What happened, for finding out why a song stopped. It holds titles, but no addresses.
+pub struct Log {
+    start: Instant,
+    lines: Mutex<std::collections::VecDeque<String>>,
+}
+
+impl Log {
+    pub fn add(&self, text: impl AsRef<str>) {
+        let seconds = self.start.elapsed().as_secs();
+        let mut lines = self.lines.lock().unwrap();
+        lines.push_back(format!("{:02}:{:02}:{:02} {}", seconds / 3600, seconds / 60 % 60, seconds % 60, text.as_ref()));
+        if lines.len() > 2000 {
+            lines.pop_front();
+        }
+    }
+    pub fn text(&self) -> String {
+        self.lines.lock().unwrap().iter().cloned().collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// The player's way to the rest
+struct Surroundings {
+    runtime: tokio::runtime::Handle,
+    engine: Arc<Engine>,
+    music: Arc<Music>,
+    store: Arc<Store>,
+    log: Arc<Log>,
+    folder: PathBuf,
+    player: Arc<OnceLock<Weak<Player>>>,
+}
+
+impl Around for Surroundings {
+    fn load(&self, song: &Song) -> std::result::Result<Arc<Load>, Trouble> {
+        if let Some(file) = std::env::var_os("TIMBRE_STAND_IN").filter(|_| song.kind == Kind::Youtube) {
+            return Load::local(Path::new(&file)); // for trying it where YouTube can't be reached
+        }
+        if song.kind == Kind::Youtube {
+            return Load::online(&self.runtime, self.engine.clone(), song, &self.folder);
+        }
+        let path = self.store.path(&song.id).ok_or(Trouble { text: "This file is not on this device.".into(), refused: true })?;
+        Load::local(&path)
+    }
+
+    fn look_for_similar(&self, song: Arc<Song>, turn: u64) {
+        let (music, store, player) = (self.music.clone(), self.store.clone(), self.player.clone());
+        self.runtime.spawn(async move {
+            let found = match music.related(&song).await {
+                Ok(songs) if !songs.is_empty() => Ok(songs),
+                // Music that is on this device can go on without a connection
+                found => Some(store.local_music(&song)).filter(|own| !own.is_empty()).map_or(found, Ok),
+            };
+            if let Some(player) = player.get().and_then(Weak::upgrade) {
+                player.found_similar(turn, found);
+            }
+        });
+    }
+
+    fn log(&self, line: String) {
+        self.log.add(line);
+    }
+    fn count(&self, song: &Song) {
+        self.store.count(&song.id);
+    }
+    fn keep_position(&self, song: &Song, position: Option<f64>) {
+        self.store.keep_position(&song.id, position);
+    }
+}
+
+impl Core {
+    /// `folder` holds the library, `scratch` whatever may be lost
+    pub fn start(folder: &Path, scratch: &Path) -> Result<Core> {
+        Self::with(folder, scratch, Output::natural_rate())
+    }
+
+    fn with(folder: &Path, scratch: &Path, rate: u32) -> Result<Core> {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().map_err(|e| e.to_string())?;
+        let engine = {
+            let _inside = runtime.enter();
+            Arc::new(Engine::new(Options::default()).map_err(|e| e.to_string())?)
+        };
+        let http = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(8)).build().map_err(|e| e.to_string())?;
+        let music = Arc::new(Music::new(http));
+        let store = Arc::new(Store::open(folder)?);
+        let log = Arc::new(Log { start: Instant::now(), lines: Mutex::default() });
+        let out = Output::new(rate);
+        let link = Arc::new(OnceLock::new());
+        let around = Surroundings { runtime: runtime.handle().clone(), engine: engine.clone(), music: music.clone(), store: store.clone(), log: log.clone(), folder: scratch.join("playing"), player: link.clone() };
+        let player = Player::new(Box::new(around), out.clone());
+        let _ = link.set(Arc::downgrade(&player));
+        let core = Core { runtime, engine, music, store, out, player, log };
+        core.restore();
+        Ok(core)
+    }
+
+    fn restore(&self) {
+        let (queue, at, choices, positions) = self.store.played();
+        self.player.restore(queue, at, &choices, positions);
+    }
+
+    /// Starts the sound, and gets the first song's way ready
+    pub fn run(&self) {
+        let log = self.log.clone();
+        self.out.open(move |line| log.add(line));
+        self.player.run();
+        self.store.clone().run(self.player.clone());
+        let engine = self.engine.clone();
+        self.runtime.spawn(async move { engine.prepare().await });
+    }
+
+    pub fn log(&self) -> &Log {
+        &self.log
+    }
+
+    /// Takes over the library in another folder, as saved by today's Timbre, in place of this one's
+    pub fn take_over(&self, folder: &Path) -> Result<String> {
+        self.player.pause(true);
+        self.out.clear();
+        let report = self.store.take_over(folder)?;
+        self.restore();
+        Ok(report)
+    }
+
+    /// What answers at once
+    pub fn tell(&self, name: &str, about: &str) -> Result<Value> {
+        #[derive(Deserialize)]
+        struct Play {
+            songs: Vec<Song>,
+            at: usize,
+        }
+        #[derive(Deserialize)]
+        struct Choose {
+            shuffle: Option<bool>,
+            repeat: Option<Repeat>,
+            autoplay: Option<bool>,
+        }
+        let player = &self.player;
+        match name {
+            "state" => return Ok(self.state(read(about)?)),
+            "library" => return self.store.whole(),
+            "play" => {
+                let Play { songs, at } = read(about)?;
+                player.play(songs.into_iter().map(|song| self.store.full(song)).collect(), at);
+            }
+            "playAt" => player.play_at(read(about)?),
+            "pause" => player.pause(read(about)?),
+            "toggle" => player.toggle(),
+            "next" => player.next(),
+            "previous" => player.previous(),
+            "seek" => player.seek(read(about)?),
+            "playNext" => player.play_next(self.store.full(read(about)?)),
+            "enqueue" => player.enqueue(self.store.full(read(about)?)),
+            "remove" => player.remove(read(about)?),
+            "choose" => {
+                let Choose { shuffle, repeat, autoplay } = read(about)?;
+                player.choose(shuffle, repeat, autoplay);
+            }
+            "volume" => player.set_volume(read(about)?),
+            "sleep" => player.sleep(read(about)?),
+            "save" => self.store.save(read::<Changes>(about)?),
+            _ => return Err(format!("Timbre doesn't know \"{name}\".")),
+        }
+        self.store.changed();
+        Ok(Value::Null)
+    }
+
+    /// `seen` is the version of the queue that the screens have: they get it again only when it changed
+    fn state(&self, seen: Option<u64>) -> Value {
+        let status = self.player.status();
+        let mut state = json!(status);
+        if seen != Some(status.version) {
+            let (shuffle, repeat, autoplay) = self.player.choices();
+            let (version, songs, at) = self.player.queue();
+            state["version"] = version.into();
+            state["queue"] = json!({ "songs": songs.iter().map(|song| &**song).collect::<Vec<_>>(), "at": at, "shuffle": shuffle, "repeat": repeat, "autoplay": autoplay });
+        }
+        if let Some(song) = &status.song {
+            state["plays"] = self.store.plays(&song.id).into();
+        }
+        state
+    }
+
+    /// What has to ask YouTube Music. Waits for the answer, so don't call it where the screens are drawn.
+    pub fn ask(&self, name: &str, about: &str) -> Result<Value> {
+        let music = &self.music;
+        self.runtime.block_on(async {
+            Ok(match name {
+                "search" => {
+                    let words: String = read(about)?;
+                    match music::song_in_link(&words) {
+                        // The song itself, and what it is called, come from its own radio
+                        Some(id) => json!(music.search(&id).await.map(|mut found| {
+                            found.songs.retain(|song| song.id == id);
+                            found.artists.clear();
+                            found.albums.clear();
+                            if found.songs.is_empty() {
+                                found.songs.push(Song { artwork: format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"), title: "YouTube song".into(), artist: "YouTube Music".into(), id, ..Song::default() });
+                            }
+                            found
+                        })?),
+                        None => json!(music.search(&words).await?),
+                    }
+                }
+                "suggest" => json!(music.suggest(&read::<String>(about)?).await?),
+                "related" => json!(music.related(&read(about)?).await?),
+                "artist" => json!(music.artist_page(&read::<ArtistRef>(about)?).await?),
+                "artistSongs" => json!(music.artist_songs(&read::<String>(about)?).await?),
+                "album" => json!(music.album_page(&read::<String>(about)?).await?),
+                _ => return Err(format!("Timbre doesn't know \"{name}\".")),
+            })
+        })
+    }
+
+    /// Writes down what isn't saved yet
+    pub fn save(&self) {
+        self.store.write(&self.player);
+    }
+}
+
+fn read<T: DeserializeOwned>(about: &str) -> Result<T> {
+    serde_json::from_str(about).map_err(|e| format!("Timbre didn't understand itself: {e}"))
+}
+
+#[cfg(test)]
+mod tests;
