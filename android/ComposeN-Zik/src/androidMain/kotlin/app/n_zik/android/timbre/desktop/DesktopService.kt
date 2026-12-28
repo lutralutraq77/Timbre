@@ -264,6 +264,7 @@ class DesktopService : Service() {
         "cancel-download" -> { jobs[args.getString(0)]?.cancel();null }
         "save-audio" -> backgroundTask { storage.exportOne(args.getJSONObject(0),args.getString(1)) }
         "export-library" -> backgroundTask { storage.exportZip(args.getJSONArray(0),args.getString(1)) }
+        "copy-library" -> storage.copyLibrary()
         "cancel-export" -> { storage.cancelExport();null }
         "saved-storage" -> withContext(Dispatchers.IO) { storage.savedStorage(args.getJSONArray(0)) }
         "cache-status" -> withContext(Dispatchers.IO) { storage.cacheStatus() }
