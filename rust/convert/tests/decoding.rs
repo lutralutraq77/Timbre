@@ -31,7 +31,7 @@ fn place(part: &[f32], whole: &[f32], expected: i64) -> (i64, f64) {
 
 fn left(sound: &mut Sound, most: usize) -> Vec<f32> {
     let mut all = Vec::new();
-    while let Some(frames) = sound.next().unwrap() {
+    while let Some(frames) = sound.read().unwrap() {
         assert!(!frames.is_empty());
         all.extend(frames.iter().map(|frame| frame[0]));
         if all.len() >= most {

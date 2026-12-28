@@ -150,7 +150,7 @@ impl<'s> Sound<'s> {
         self.from = self.frame_at(seconds);
         let start = self.frame_at((seconds - RUN_UP).max(0.0));
         if self.ended || start <= 0 {
-            return self.from_the_beginning(start);
+            return self.reopen(start);
         }
         let begin = self.begin as f64 / self.rate as f64;
         // Symphonia can land too late in a WebM file, so look, and ask for an earlier place
@@ -163,11 +163,11 @@ impl<'s> Sound<'s> {
                 return Ok(());
             }
         }
-        self.from_the_beginning(start)
+        self.reopen(start)
     }
 
     /// Opens the file again and reads up to this frame.
-    fn from_the_beginning(&mut self, frame: i64) -> Result<(), String> {
+    fn reopen(&mut self, frame: i64) -> Result<(), String> {
         let format = self.format.take().ok_or("the sound is not open")?;
         let mut stream = format.into_inner();
         stream.seek(SeekFrom::Start(0)).map_err(|e| format!("Cannot open {}: {e}", self.name))?;
@@ -233,7 +233,7 @@ impl<'s> Sound<'s> {
     }
 
     /// The next piece of sound, never empty. None at the end.
-    pub fn next(&mut self) -> Result<Option<&[Frame]>, String> {
+    pub fn read(&mut self) -> Result<Option<&[Frame]>, String> {
         loop {
             let packet = match self.waiting.take() {
                 Some(packet) => packet,
