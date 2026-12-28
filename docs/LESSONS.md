@@ -5,3 +5,6 @@
 - With the screen off, `adb shell input keyevent KEYCODE_MEDIA_NEXT` never reaches the app, which looks as if Next does nothing. Press the lock screen's buttons with `adb shell cmd media_session dispatch next` (or `play`, `pause`). (2026-12)
 - Dioxus without its default features needs `"mounted"` in `rust/ui/Cargo.toml`. Otherwise `onmounted` never runs, and nothing warns about it. (2026-12)
 - A song's `year` is a number from a file but text ("2019") from an online album's page (`src/search.cjs`), and Android saves it as it came. Read saved songs with `rust/library`, which takes both. (2026-12)
+- symphonia 0.6.1 leaves out more than it says: WebM files with chapters don't open, WAV tags and WebM titles are lost, M4A files don't jump any more once they were read to the end, and after a jump the time of Opus and Vorbis sound is off. `rust/files/src/left_out.rs` and `rust/convert/src/sound.rs` correct this, so open files with `timbre_files::Source` or `timbre_convert::Sound`, not with symphonia itself. (2026-12)
+- FFmpeg writes a chapter that starts at x.5 s one second late into Opus files. In tests, use times such as 4.25 s. (2026-12)
+- LAME: end with `FlushGap`. `FlushNoGap` loses the last piece of the song and only prints "strange error flushing buffer". (2026-12)

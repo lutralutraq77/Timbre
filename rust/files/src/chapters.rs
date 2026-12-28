@@ -1,4 +1,5 @@
-//! Finds the chapters of an M4B or M4A file, which no Rust package reads.
+//! Finds the chapters of an M4B or M4A file, and where its sound really begins and ends, which no
+//! Rust package reads.
 //!
 //! There are two kinds. QuickTime's are a track of their own: each text in it is a title, and lasts
 //! as long as its chapter. Nero's are a list (`chpl`) that only says where each chapter starts.
@@ -34,6 +35,33 @@ pub fn read(file: &mut (impl Read + Seek)) -> Result<Vec<Chapter>> {
     }
     let seconds = child(&moov, b"mvhd").and_then(clock).map_or(0.0, |(scale, length)| length as f64 / scale as f64);
     Ok(path(&moov, &[b"udta", b"chpl"]).and_then(|list| nero(list, seconds)).unwrap_or_default())
+}
+
+/// Where the song begins and ends in the sound of an MP4 file, in seconds. Encoders put a little
+/// silence before and after it, which would be heard between two songs that belong together.
+pub fn edges(file: &mut (impl Read + Seek)) -> Result<Option<(f64, f64)>> {
+    let Some(moov) = find_moov(file)? else { return Ok(None) };
+    Ok(edges_in(&moov))
+}
+
+fn edges_in(moov: &[u8]) -> Option<(f64, f64)> {
+    let is_sound = |trak: &&[u8]| path(trak, &[b"mdia", b"hdlr"]).and_then(|kind| kind.get(8..12)) == Some(b"soun");
+    let trak = atoms(moov).filter(|(kind, _)| kind == b"trak").map(|(_, trak)| trak).find(is_sound)?;
+    let (scale, _) = clock(path(trak, &[b"mdia", b"mdhd"])?)?;
+    let (file_scale, _) = clock(child(moov, b"mvhd")?)?;
+    let list = path(trak, &[b"edts", b"elst"])?;
+    let wide = *list.first()? == 1;
+    let size = if wide { 8 } else { 4 };
+    let mut parts = list.get(8..)?.chunks_exact(size * 2 + 4).map(|row| Some((number(row, 0, size)?, number(row, size, size)?)));
+    // One that begins at -1 is a pause
+    let is_pause = |begin: u64| begin == if wide { u64::MAX } else { u32::MAX as u64 };
+    let (length, begin) = parts.find_map(|part| part.filter(|(_, begin)| !is_pause(*begin)))?;
+    // A file put together from several parts isn't a song with silence around it
+    if parts.next().is_some() {
+        return None;
+    }
+    let begin = begin as f64 / scale as f64;
+    Some((begin, if length == 0 { f64::INFINITY } else { begin + length as f64 / file_scale as f64 }))
 }
 
 /// Walks over the outermost parts of the file, past the sound, to the one that describes it.

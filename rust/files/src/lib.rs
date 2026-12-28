@@ -6,7 +6,7 @@ mod import;
 mod left_out;
 mod tags;
 
-pub use chapters::Chapter;
+pub use chapters::{edges, Chapter};
 pub use import::{audio_files, import, is_audio, new_id, usage, Imported, Usage, FORMATS, MOST_FILES};
 pub use tags::{read, Cover, Info, Source};
 
