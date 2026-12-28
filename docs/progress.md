@@ -26,6 +26,13 @@ For the Android app. The first three need the user's phone.
 3. Timbre's present screens on top of the Rust core: how much memory and space does that take next to the present app? Open
 4. The present phone library opens without loss, tried on a copy. Open
 
+What a first look at the building blocks found on 28 December 2026, as reported with the spec draft (https://claude.ai/artifact/XTzowZZurU2m7PLXhcQvtY). Nothing has run on a phone yet:
+
+- The engine needs two fixes in Music Galaxy before it can work on Android: the bindgen option of `rquickjs`, and another way to check certificates (`rustls-platform-verifier`), for RustyPipe too.
+- Test 4 needs a small release of the present app that saves a full backup. An app installed beside it can't read its files, and its ZIP export holds only audio.
+- Sound (`symphonia`, `libopus`, `cpal`) builds for 64-bit phones. In a WebM file it landed up to 5 seconds late when jumping, so the app has to correct that. HE-AAC, gapless M4A and WebM, and M4B chapters are missing.
+- The low-delay sound output needs Android 8.0. The user's phone and its Android version are still unknown.
+
 ## Approvals
 
 - The brief: open
