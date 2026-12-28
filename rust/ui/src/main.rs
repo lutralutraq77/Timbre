@@ -7,7 +7,6 @@ mod find;
 mod music;
 mod now;
 mod parts;
-mod queue;
 mod search;
 mod settings;
 mod state;
@@ -26,15 +25,22 @@ fn main() {
 fn Timbre() -> Element {
     let app = use_context_provider(App::start);
     use_hook(move || {
-        app.load_home("All");
         listen(app);
+        app.look();
+        app.load_home("All");
         spawn(async move {
             loop {
-                web::sleep(1000).await;
-                app.tick();
+                if web::has_core() {
+                    web::sleep(250).await;
+                    app.look();
+                } else {
+                    web::sleep(1000).await;
+                    app.tick();
+                }
             }
         });
     });
+    app.remember_changes();
     let theme = if (app.paper)() { "Paper" } else { "Dark" };
     use_effect(move || {
         if let Some(body) = web::element("body") {
@@ -99,6 +105,7 @@ fn Timbre() -> Element {
 /// What reaches the screens from outside: the size of the window, and the phone's Back button through
 /// `timbreBack()`, which answers whether there was something to go back from
 fn listen(mut app: App) {
+    web::listen_for_answers();
     let runtime = dioxus::core::Runtime::current();
     let inside = move |work: &mut dyn FnMut()| {
         let _guard = dioxus::core::RuntimeGuard::new(runtime.clone());

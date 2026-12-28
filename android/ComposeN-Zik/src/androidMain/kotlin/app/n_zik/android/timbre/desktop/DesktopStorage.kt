@@ -347,6 +347,22 @@ class DesktopStorage(private val host: DesktopService) {
             val uri=requireNotNull(result.data);withContext(Dispatchers.IO){host.contentResolver.openOutputStream(uri,"wt")?.use{output->file.inputStream().use{it.copyTo(output)}} ?: error("Could not save audio")};uri.toString()
         }finally { if(file.name.startsWith("timbre-export-"))file.delete() }
     }
+    /** The lists and settings as they are stored, without any audio and without the Last.fm sign-in. */
+    suspend fun copyLibrary(): String? {
+        val result=host.pick(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE,"Timbre library copy.zip")) ?: return null
+        val uri=requireNotNull(result.data)
+        withContext(Dispatchers.IO) { host.contentResolver.openOutputStream(uri,"wt")?.use { it.write(libraryCopy()) } ?: error("Could not save the copy") }
+        return uri.toString()
+    }
+    @Synchronized private fun libraryCopy(): ByteArray {
+        val output=java.io.ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip -> for(file in listOf(stateFile,mapFile,downloadFile)) {
+            // A list that was never written has no file, but a library always has one.
+            val bytes=try { file.readFully() }catch(e: java.io.FileNotFoundException) { if(file===stateFile)throw e;continue }
+            zip.putNextEntry(ZipEntry(file.baseFile.name));zip.write(bytes);zip.closeEntry()
+        } }
+        return output.toByteArray()
+    }
     suspend fun exportZip(ids: JSONArray,format: String): String? = exportLock.withLock {
         exportCancelled.set(false)
         val result=host.pick(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE,"Timbre library.zip")) ?: return@withLock null

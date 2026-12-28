@@ -45,7 +45,7 @@ pub fn Settings() -> Element {
                 div { class: "boxed-list",
                     div { class: "row",
                         RowText { title: "Autoplay", note: if autoplay { "Adds similar music when the queue ends" } else { "Stops when the queue ends" } }
-                        Switch { label: "Autoplay", on: autoplay, on_toggle: move |()| app.queue.write().autoplay ^= true }
+                        Switch { label: "Autoplay", on: autoplay, on_toggle: move |()| app.toggle_autoplay() }
                     }
                 }
                 div { class: "group-header",

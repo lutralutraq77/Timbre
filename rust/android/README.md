@@ -1,0 +1,10 @@
+# The Android app around the Rust parts
+
+- `core/`: lets Java call `rust/core`.
+- `app/`: the window with the screens (`Main.java`), and the service that keeps the app alive while it plays and puts the song on the lock screen (`Playback.java`).
+
+Build: `ANDROID_HOME=... SCREENS=folder bash rust/android/build.sh OUT.apk [arm64|x86_64]`. The folder comes from `rust/ui/build.sh`. The app is signed with a throwaway key in `$HOME/.timbre/rusttest.keystore`, so it can't replace the real Timbre. It installs beside it.
+
+A long press on the app's icon has "Open library copy", for the file that today's Timbre saves, and "Share what happened", with titles but no addresses.
+
+In an emulator: `DEBUGGABLE=1` when building lets `files/env.txt` in the app's own folder set variables such as `HTTPS_PROXY`, `SSL_CERT_DIR` and `TIMBRE_STAND_IN`.

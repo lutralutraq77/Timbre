@@ -15,6 +15,7 @@ cat > "$out/index.html" <<'H'
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Timbre</title><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="timbre.css"></head>
 <body data-theme="Dark"><div id="app"><div id="main"></div></div>
-<script type="module">import start from "./timbre-ui.js"; start();</script></body></html>
+<script type="module" src="start.js"></script></body></html>
 H
+echo 'import start from "./timbre-ui.js"; start();' > "$out/start.js"
 ls -l "$out"/*.wasm

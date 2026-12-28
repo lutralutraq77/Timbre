@@ -3,9 +3,9 @@
 use crate::data::SongRef;
 use crate::music::{bitrate, size_or, Property};
 use crate::parts::*;
-use crate::queue::Repeat;
 use crate::state::{App, Popover, Sleep};
 use dioxus::prelude::*;
+use timbre_library::Repeat;
 
 fn titles(app: App) -> (String, String) {
     let queue = app.queue.read();
@@ -74,7 +74,7 @@ pub fn PlayerBar() -> Element {
             div { "data-transport": "1", class: "player-transport",
                 div { class: "transport-buttons",
                     if !narrow {
-                        button { class: "btn flat icon", title: "Shuffle", "aria-label": "Shuffle", "aria-pressed": "{shuffle}", "data-active": "{shuffle}", onclick: move |_| app.queue.write().shuffle ^= true, Icon { name: "shuffle" } }
+                        button { class: "btn flat icon", title: "Shuffle", "aria-label": "Shuffle", "aria-pressed": "{shuffle}", "data-active": "{shuffle}", onclick: move |_| app.toggle_shuffle(), Icon { name: "shuffle" } }
                     }
                     button { class: "btn flat icon", title: "Previous", "aria-label": "Previous", onclick: move |_| app.previous(), Icon { name: "skip-start-fill" } }
                     PlayButton {}
@@ -99,7 +99,7 @@ pub fn PlayerBar() -> Element {
 /// On a wide screen: download, sleep timer, volume and queue
 #[component]
 fn PlayerEnd() -> Element {
-    let mut app: App = use_context();
+    let app: App = use_context();
     let queue = app.queue.read().clone();
     let popover = (app.popover)();
     let queue_open = popover == Some(Popover::Queue);
@@ -130,7 +130,7 @@ fn PlayerEnd() -> Element {
             div { class: "volume",
                 i { class: if volume == 0 { "bi bi-volume-mute dim-label" } else if volume < 45 { "bi bi-volume-down dim-label" } else { "bi bi-volume-up dim-label" }, "aria-hidden": "true" }
                 input { r#type: "range", min: "0", max: "100", value: "{volume}", "aria-label": "Volume", class: "scale", title: "Volume {volume}%",
-                    oninput: move |e| app.volume.set(e.value().parse().unwrap_or(volume)),
+                    oninput: move |e| app.set_volume(e.value().parse().unwrap_or(volume)),
                 }
             }
             div { class: "popover-anchor", onclick: |e| e.stop_propagation(),
@@ -146,7 +146,7 @@ fn PlayerEnd() -> Element {
                                         span { class: "row-subtitle", "{song.artist}" }
                                     }
                                     span { class: "numeric dim-label", {time(song.seconds)} }
-                                    button { class: "btn flat icon small", disabled: index == queue.at, title: "Remove from queue", "aria-label": "Remove {song.title} from queue", onclick: move |_| app.queue.write().remove(index), Icon { name: "x-lg" } }
+                                    button { class: "btn flat icon small", disabled: index == queue.at, title: "Remove from queue", "aria-label": "Remove {song.title} from queue", onclick: move |_| app.remove_at(index), Icon { name: "x-lg" } }
                                 }
                             }
                         }
@@ -337,7 +337,7 @@ fn QueueList() -> Element {
 
 #[component]
 fn QueueRow(song: SongRef, index: usize, current: bool) -> Element {
-    let mut app: App = use_context();
+    let app: App = use_context();
     let (held, right) = (song.clone(), song.clone());
     rsx! {
         div { class: "now-queue-row", "data-current": "{current}", oncontextmenu: move |e| song_menu(app, &e, &right),
@@ -354,7 +354,7 @@ fn QueueRow(song: SongRef, index: usize, current: bool) -> Element {
                 }
                 span { class: "now-queue-duration", {time(song.seconds)} }
             }
-            button { class: "now-queue-remove", disabled: current, title: if current { "The current song stays in the queue" } else { "Remove from queue" }, "aria-label": "Remove {song.title} from queue", onclick: move |_| app.queue.write().remove(index), Icon { name: "x-lg" } }
+            button { class: "now-queue-remove", disabled: current, title: if current { "The current song stays in the queue" } else { "Remove from queue" }, "aria-label": "Remove {song.title} from queue", onclick: move |_| app.remove_at(index), Icon { name: "x-lg" } }
         }
     }
 }

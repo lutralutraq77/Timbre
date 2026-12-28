@@ -534,7 +534,7 @@ pub fn ArtistView(id: String) -> Element {
                 meta: dots(&[&page.listeners, &in_library]), songs: if page.songs.is_empty() { mine.clone() } else { page.songs.clone() },
             }
             Songs { title: "In Your Library", songs: mine }
-            Songs { title: "Popular", songs: page.songs, more_of: page.more_songs.then(|| page.name.clone()) }
+            Songs { title: "Popular", songs: page.songs, more_of: Some(page.more_songs).filter(|list| !list.is_empty()) }
             if !own_albums.is_empty() || !new_albums.is_empty() {
                 section {
                     Heading { title: "Albums" }
@@ -606,9 +606,9 @@ fn Songs(title: &'static str, songs: Vec<SongRef>, #[props(default)] more_of: Op
     let open = move |()| {
         let more_of = more_of.clone();
         async move {
-            if let Some(name) = more_of {
+            if let Some(list) = more_of {
                 busy.set(true);
-                let songs = crate::data::artist_songs(name).await;
+                let songs = crate::data::artist_songs(list).await;
                 full.set(Some(songs));
                 busy.set(false);
             }

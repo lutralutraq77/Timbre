@@ -1,19 +1,19 @@
 //! Which song plays, and which comes next
 
-use crate::data::SongRef;
+use crate::Repeat;
 use std::collections::HashSet;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Repeat {
-    #[default]
-    Off,
-    All,
-    One,
+/// What the queue has to know about a song. The core and the screens each hold songs in their own way.
+pub trait Queued {
+    fn id(&self) -> &str;
+    /// The song on YouTube that a download came from, or empty
+    fn source_id(&self) -> &str;
+    fn book(&self) -> bool;
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Queue {
-    pub songs: Vec<SongRef>,
+#[derive(Clone, Debug, PartialEq)]
+pub struct Queue<S> {
+    pub songs: Vec<S>,
     pub at: usize,
     pub shuffle: bool,
     pub repeat: Repeat,
@@ -23,16 +23,22 @@ pub struct Queue {
     heard: HashSet<String>,
 }
 
-impl Queue {
-    pub fn new(songs: Vec<SongRef>) -> Self {
-        Self { songs, autoplay: true, ..Self::default() }
+impl<S> Default for Queue<S> {
+    fn default() -> Self {
+        Self { songs: Vec::new(), at: 0, shuffle: false, repeat: Repeat::Off, autoplay: true, chosen_next: false, heard: HashSet::new() }
+    }
+}
+
+impl<S: Queued> Queue<S> {
+    pub fn new(songs: Vec<S>) -> Self {
+        Self { songs, ..Self::default() }
     }
 
-    pub fn current(&self) -> Option<&SongRef> {
+    pub fn current(&self) -> Option<&S> {
         self.songs.get(self.at)
     }
 
-    pub fn play(&mut self, songs: Vec<SongRef>, at: usize) {
+    pub fn play(&mut self, songs: Vec<S>, at: usize) {
         self.songs = songs;
         self.heard.clear();
         self.go_to(at);
@@ -42,17 +48,17 @@ impl Queue {
         self.at = at.min(self.songs.len().saturating_sub(1));
         self.chosen_next = false;
         if let Some(song) = self.songs.get(self.at) {
-            self.heard.insert(song.id.clone());
+            self.heard.insert(song.id().to_string());
         }
     }
 
-    pub fn play_next(&mut self, song: SongRef) {
+    pub fn play_next(&mut self, song: S) {
         let place = if self.songs.is_empty() { 0 } else { self.at + 1 };
         self.songs.insert(place, song);
         self.chosen_next = place > 0;
     }
 
-    pub fn add(&mut self, song: SongRef) {
+    pub fn add(&mut self, song: S) {
         self.songs.push(song);
     }
 
@@ -71,9 +77,9 @@ impl Queue {
 
     /// Takes a song that no longer exists out of the queue. True if it was the current one.
     pub fn forget(&mut self, id: &str) -> bool {
-        let current = self.current().is_some_and(|s| s.id == id);
-        let before = self.songs.iter().take(self.at).filter(|s| s.id == id).count();
-        self.songs.retain(|s| s.id != id);
+        let current = self.current().is_some_and(|s| s.id() == id);
+        let before = self.songs.iter().take(self.at).filter(|s| s.id() == id).count();
+        self.songs.retain(|s| s.id() != id);
         self.at = (self.at - before).min(self.songs.len().saturating_sub(1));
         current
     }
@@ -99,35 +105,60 @@ impl Queue {
     }
 
     fn not_heard(&self) -> Vec<usize> {
-        (0..self.songs.len()).filter(|i| *i != self.at && !self.heard.contains(&self.songs[*i].id)).collect()
+        (0..self.songs.len()).filter(|i| *i != self.at && !self.heard.contains(self.songs[*i].id())).collect()
     }
 
     /// True when autoplay has to look for similar songs
     pub fn runs_out(&self) -> bool {
         let left = if self.shuffle { self.not_heard().len() } else { self.songs.len().saturating_sub(self.at + 1) };
-        self.autoplay && self.repeat == Repeat::Off && left <= 2 && self.current().is_some_and(|s| !s.book)
+        self.autoplay && self.repeat == Repeat::Off && left <= 2 && self.current().is_some_and(|s| !s.book())
     }
 
-    pub fn add_similar(&mut self, songs: Vec<SongRef>) {
-        let own = |s: &SongRef| if s.source_id.is_empty() { s.id.clone() } else { s.source_id.clone() };
+    pub fn add_similar(&mut self, songs: Vec<S>) {
+        let own = |s: &S| if s.source_id().is_empty() { s.id().to_string() } else { s.source_id().to_string() };
         let mut seen: HashSet<String> = self.songs.iter().map(own).collect();
-        self.songs.extend(songs.into_iter().filter(|s| !s.book && seen.insert(own(s))));
+        self.songs.extend(songs.into_iter().filter(|s| !s.book() && seen.insert(own(s))));
+    }
+}
+
+impl Queued for crate::Song {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn source_id(&self) -> &str {
+        &self.source_id
+    }
+    fn book(&self) -> bool {
+        self.book
+    }
+}
+
+/// Whatever holds a song can be queued
+impl<T: std::ops::Deref<Target: Queued>> Queued for T {
+    fn id(&self) -> &str {
+        (**self).id()
+    }
+    fn source_id(&self) -> &str {
+        (**self).source_id()
+    }
+    fn book(&self) -> bool {
+        (**self).book()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::Song;
+    use crate::Song;
     use std::rc::Rc;
 
-    fn song(id: &str) -> SongRef {
+    fn song(id: &str) -> Rc<Song> {
         Rc::new(Song { id: id.into(), ..Song::default() })
     }
-    fn queue(ids: &str) -> Queue {
+    fn queue(ids: &str) -> Queue<Rc<Song>> {
         Queue::new(ids.chars().map(|c| song(&c.to_string())).collect())
     }
-    fn ids(queue: &Queue) -> String {
+    fn ids(queue: &Queue<Rc<Song>>) -> String {
         queue.songs.iter().map(|s| s.id.as_str()).collect()
     }
 
