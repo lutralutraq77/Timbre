@@ -1,0 +1,26 @@
+[package]
+name = "timbre-convert"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+# opusic-sys is the libopus that symphonia-adapter-libopus brings along
+[dependencies]
+mp3lame-encoder = "0.3"
+opusic-sys = { version = "0.7.3", default-features = false }
+symphonia = { version = "0.6.1", features = ["aac", "alac", "isomp4", "mp3"] }
+symphonia-adapter-libopus = "0.3"
+timbre-files = { path = "../files" }
+timbre-library = { path = "../library" }
+
+# Android's own decoder. cpal brings the same package along.
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", default-features = false, features = ["media", "api-level-26"] }
+
+# Without this, tests that turn whole songs into sound take minutes
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut android:shortcutId="copy" android:icon="@drawable/note" android:shortcutShortLabel="@string/copy">
+    <intent android:action="timbre.COPY" android:targetPackage="io.github.lutralutraq77.timbre.rust" android:targetClass="timbre.Main"/>
+  </shortcut>
+</shortcuts>

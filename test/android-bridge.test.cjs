@@ -129,3 +129,9 @@ test('Android pages and typed search replace a refused client version together',
  reply(calls.at(-1),{status:200,body:'"INNERTUBE_CLIENT_VERSION":"new"'});await settle();
  assert.match(calls.at(-1).args[1].body,/"new"/);reply(calls.at(-1),{status:200,body:'{}'});await page;
 });
+
+test('a copy of the library is asked for natively, and only Android offers it',async()=>{
+ const {window,calls,reply}=bridge();const job=window.musical.copyLibrary();
+ assert.equal(calls[0].method,'copy-library');reply(calls[0],'content://copy');assert.equal(await job,'content://copy');
+ assert.doesNotMatch(fs.readFileSync(path.join(root,'src/preload.cjs'),'utf8'),/copyLibrary/);
+});
