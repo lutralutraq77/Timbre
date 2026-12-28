@@ -53,3 +53,7 @@ test('development, smoke tests and missing update access cannot install updates'
   updates.start(); await updates.check(); assert.equal(updates.state.status, 'unavailable');
   assert.equal(updates.timers.length, 0);
 });
+test('the installed app may update without a GitHub token', () => {
+  // main.cjs leaves updates off for a private feed until a token is saved.
+  assert.equal(require('../update-feed.json').private, false);
+});
