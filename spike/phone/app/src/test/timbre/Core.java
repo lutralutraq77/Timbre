@@ -8,12 +8,15 @@ final class Core {
 
     static synchronized void start(Context context) {
         if (ready) return;
+        String before = Main.memory();
         System.loadLibrary("phone_test");
         // Android 14 and later keep the trusted certificates in a module of their own
         String module = "/apex/com.android.conscrypt/cacerts", older = "/system/etc/security/cacerts";
         init(context.getApplicationContext(), new File(module).isDirectory() ? module + ":" + older : older);
         note("phone: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + ", Android " + android.os.Build.VERSION.RELEASE
             + " (" + android.os.Build.VERSION.SDK_INT + "), " + android.os.Build.SUPPORTED_ABIS[0]);
+        note("before any Rust, " + before);
+        note("with the engine ready, " + Main.memory());
         ready = true;
     }
 

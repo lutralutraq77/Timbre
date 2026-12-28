@@ -16,6 +16,8 @@ pub struct Song {
     /// YouTube's id, or the path of a file, for trying the player without YouTube
     pub id: String,
     pub name: String,
+    /// How long it should be, 0 if the list doesn't say
+    pub seconds: u32,
 }
 
 /// "Artist - Title [Album] 278s Etc29mMOaLU", as in the lists of the engine's song test
@@ -25,7 +27,8 @@ pub fn read_list(text: &str) -> Vec<Song> {
         .filter_map(|line| {
             let (rest, id) = line.trim().rsplit_once(' ')?;
             let name = rest.rsplit_once(" [").map_or(rest, |(name, _)| name);
-            Some(Song { id: id.into(), name: name.into() })
+            let seconds = rest.rsplit_once(' ').and_then(|(_, last)| last.strip_suffix('s')?.parse().ok()).unwrap_or(0);
+            Some(Song { id: id.into(), name: name.into(), seconds })
         })
         .collect()
 }
@@ -105,6 +108,6 @@ mod tests {
     #[test]
     fn reads_a_list() {
         let songs = super::read_list("# note\nNeil Diamond - Sweet Caroline [Sweet Caroline] 204s GmK5_lnQUbE\n");
-        assert_eq!((songs[0].id.as_str(), songs[0].name.as_str(), songs.len()), ("GmK5_lnQUbE", "Neil Diamond - Sweet Caroline", 1));
+        assert_eq!((songs[0].id.as_str(), songs[0].name.as_str(), songs[0].seconds, songs.len()), ("GmK5_lnQUbE", "Neil Diamond - Sweet Caroline", 204, 1));
     }
 }

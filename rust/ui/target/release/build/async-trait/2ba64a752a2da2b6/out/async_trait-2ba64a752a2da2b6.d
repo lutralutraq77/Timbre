@@ -1,0 +1,12 @@
+/home/user/Timbre/rust/ui/target/release/build/async-trait/2ba64a752a2da2b6/out/async_trait-2ba64a752a2da2b6.d: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/args.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/bound.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/expand.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/lifetime.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/parse.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/receiver.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/verbatim.rs
+
+/home/user/Timbre/rust/ui/target/release/build/async-trait/2ba64a752a2da2b6/out/libasync_trait-2ba64a752a2da2b6.so: /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/lib.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/args.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/bound.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/expand.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/lifetime.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/parse.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/receiver.rs /root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/verbatim.rs
+
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/lib.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/args.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/bound.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/expand.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/lifetime.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/parse.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/receiver.rs:
+/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/async-trait-0.1.95/src/verbatim.rs:

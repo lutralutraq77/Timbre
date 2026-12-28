@@ -18,7 +18,7 @@ cargo build --release --manifest-path "$here/core/Cargo.toml" --target "$target"
 mkdir -p "$work/apk/lib/$abi" "$work/assets" "$work/classes"
 cp "$target_dir/$target/release/libphone_test.so" "$work/apk/lib/$abi/"
 cp "$here/songs.txt" "$work/assets/"
-[ -z "${SCREENS:-}" ] || cp -r "$SCREENS" "$work/assets/screens"   # made by ../screens/build.sh
+[ -z "${SCREENS:-}" ] || cp -r "$SCREENS" "$work/assets/screens"   # made by rust/ui/build.sh
 "$tools/aapt2" compile --dir "$here/app/res" -o "$work/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest "$here/app/AndroidManifest.xml" -A "$work/assets" ${DEBUGGABLE:+--debug-mode} -o "$work/base.apk" "$work/res.zip" --java "$work"
 javac -nowarn -source 11 -target 11 -classpath "$jar" -d "$work/classes" "$here"/app/src/test/timbre/*.java

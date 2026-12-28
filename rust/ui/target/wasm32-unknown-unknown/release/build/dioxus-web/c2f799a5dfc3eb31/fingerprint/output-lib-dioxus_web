@@ -1,0 +1,1 @@
+{"$message_type":"unused_extern","lint_level":"force-warn","unused_extern_names":["dioxus_cli_config","dioxus_devtools","dioxus_document","dioxus_signals","generational_box","wasm_streams"]}

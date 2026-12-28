@@ -138,8 +138,43 @@ struct Shared {
     broken: AtomicBool,
     /// Nothing more will come: silence is no gap any more
     finished: AtomicBool,
-    /// Frame at which each song starts
-    songs: Mutex<Vec<(u64, usize)>>,
+    songs: Mutex<Vec<Place>>,
+}
+
+/// Where a song lies in the stream of sound
+#[derive(Clone, Copy, Default)]
+struct Place {
+    /// Frame at which it starts
+    start: u64,
+    index: usize,
+    /// Frames of it that nobody heard, because of Next
+    thrown: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum End {
+    /// The reader says that the file is over
+    #[default]
+    File,
+    Next,
+    Stopped,
+}
+
+/// What decoding a song met, to tell a whole song from one that was cut short
+#[derive(Debug, Default)]
+struct Report {
+    end: End,
+    /// The kind of sound, as the file describes it
+    kind: String,
+    packets: u64,
+    failed: u64,
+    first_failure: String,
+    /// How the first packet begins
+    first_packet: String,
+}
+
+fn hex(bytes: &[u8], count: usize) -> String {
+    bytes.iter().take(count).map(|b| format!("{b:02x}")).collect()
 }
 
 pub struct Player {
@@ -177,6 +212,10 @@ impl Player {
         }
         {
             let (app, shared, songs) = (app.clone(), shared.clone(), songs.clone());
+            std::thread::spawn(move || note_heard(&app, &shared, &songs, rate));
+        }
+        {
+            let (app, shared, songs) = (app.clone(), shared.clone(), songs.clone());
             std::thread::spawn(move || decode_all(&app, &shared, &songs, producer, rate));
         }
         Ok(Player { shared, songs, rate })
@@ -198,7 +237,7 @@ impl Player {
     pub fn status(&self) -> (usize, String, u64, bool, f64) {
         let played = self.shared.played.load(SeqCst);
         let songs = self.shared.songs.lock().unwrap();
-        let (start, index) = songs.iter().rev().find(|(start, _)| *start <= played).copied().unwrap_or((0, 0));
+        let Place { start, index, .. } = songs.iter().rev().find(|place| place.start <= played).copied().unwrap_or_default();
         let name = self.songs.get(index).map_or(String::new(), |song| song.name.clone());
         let gaps = self.shared.silent.load(SeqCst) as f64 / self.rate as f64;
         (index, name, (played - start) / self.rate as u64, self.shared.paused.load(SeqCst), gaps)
@@ -278,35 +317,77 @@ fn keep_output(app: &App, shared: &Arc<Shared>, rate: u32) {
     }
 }
 
+/// Writes down how long each song was really heard, once the next one begins or everything stops.
+fn note_heard(app: &App, shared: &Shared, songs: &[Song], rate: u32) {
+    let mut seen = 0;
+    loop {
+        let stopped = shared.stopped.load(SeqCst);
+        let played = shared.played.load(SeqCst);
+        let places = shared.songs.lock().unwrap().clone();
+        let left = |place: &Place, end: u64| {
+            let heard = end.saturating_sub(place.start + place.thrown) as f64 / rate as f64;
+            let song = &songs[place.index];
+            app.log.add(format!("{}. was heard for {heard:.1} of {} s: {}", place.index + 1, song.seconds, song.name));
+        };
+        while let Some(next) = places.get(seen + 1).filter(|next| next.start <= played) {
+            left(&places[seen], next.start);
+            seen += 1;
+        }
+        if stopped {
+            if let Some(place) = places.get(seen) {
+                left(place, played);
+            }
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn decode_all(app: &Arc<App>, shared: &Shared, songs: &[Song], mut out: rtrb::Producer<f32>, rate: u32) {
     let mut written = 0;
     let mut next: Option<Arc<Load>> = None;
     for (index, song) in songs.iter().enumerate() {
         let load = next.take().unwrap_or_else(|| Load::start(app, song));
         next = songs.get(index + 1).map(|song| Load::start(app, song));
-        shared.songs.lock().unwrap().push((written, index));
-        let result = decode(shared, &load, &mut out, rate, &mut written);
+        shared.songs.lock().unwrap().push(Place { start: written, index, thrown: 0 });
+        let (begin, mut report) = (written, Report::default());
+        let result = decode(shared, &load, &mut out, rate, &mut written, &mut report);
         load.dropped.store(true, SeqCst);
+        let seconds = (written - begin) as f64 / rate as f64;
+        let how = load.state.lock().unwrap().how.clone();
+        let number = index + 1;
+        app.log.add(match (&result, report.end) {
+            (Err(error), _) => format!("{number}. BROKE OFF after decoding {seconds:.1} of {} s: {error}", song.seconds),
+            (_, End::Next) => format!("{number}. left by Next after decoding {seconds:.1} s"),
+            (_, End::Stopped) => format!("{number}. stopped after decoding {seconds:.1} s"),
+            (_, End::File) if seconds + 3.0 < song.seconds as f64 => format!("{number}. CUT SHORT: the file gave {seconds:.1} of {} s", song.seconds),
+            _ => format!("{number}. decoded whole, {seconds:.1} s"),
+        });
+        app.log.add(format!("{number}. {} ({how}; {}; {} packets, {} not decoded {}; first {})", song.name, report.kind, report.packets, report.failed, report.first_failure, report.first_packet));
+        if result.is_err() || report.failed > 0 || (report.end == End::File && seconds + 3.0 < song.seconds as f64) {
+            let state = load.state.lock().unwrap();
+            app.log.add(format!("{number}. {} of {:?} bytes had come, the file begins {}", state.bytes.len(), state.size, hex(&state.bytes, 400)));
+        }
         if shared.stopped.load(SeqCst) {
             if let Some(next) = next {
                 next.dropped.store(true, SeqCst);
             }
-            break;
-        }
-        let how = load.state.lock().unwrap().how.clone();
-        match result {
-            Ok(()) => app.log.add(format!("{}. decoded: {} ({how})", index + 1, song.name)),
-            Err(error) => app.log.add(format!("{}. NOT PLAYED TO THE END: {} ({}) {how}: {error}", index + 1, song.name, song.id)),
+            app.log.add("TEST 2: stopped");
+            return;
         }
         if shared.skip.swap(false, SeqCst) {
-            shared.discard.store(written - shared.played.load(SeqCst), SeqCst);
+            let played = shared.played.load(SeqCst);
+            if let Some(place) = shared.songs.lock().unwrap().last_mut() {
+                place.thrown = written - played.max(place.start);
+            }
+            shared.discard.store(written - played, SeqCst);
         }
     }
     shared.finished.store(true, SeqCst);
-    app.log.add("TEST 2: nothing left to load");
+    app.log.add("TEST 2: the whole list is decoded");
 }
 
-fn decode(shared: &Shared, load: &Arc<Load>, out: &mut rtrb::Producer<f32>, rate: u32, written: &mut u64) -> Result<(), String> {
+fn decode(shared: &Shared, load: &Arc<Load>, out: &mut rtrb::Producer<f32>, rate: u32, written: &mut u64, report: &mut Report) -> Result<(), String> {
     let size = {
         let state = load.wait(0);
         state.size.ok_or_else(|| state.error.clone().unwrap_or("nothing came".into()))?
@@ -321,7 +402,9 @@ fn decode(shared: &Shared, load: &Arc<Load>, out: &mut rtrb::Producer<f32>, rate
     codecs.register_audio_decoder::<symphonia_adapter_libopus::OpusDecoder>();
     let track = format.default_track(TrackType::Audio).ok_or("no sound in the file")?;
     let id = track.id;
+    report.kind = format!("{}, {:?} long", format.format_info().short_name, track.duration);
     let settings = track.codec_params.as_ref().and_then(|c| c.audio()).ok_or("unknown kind of sound")?;
+    report.kind += &format!(", {:?} Hz, {:?} channels, set-up {}", settings.sample_rate, settings.channels.as_ref().map(|c| c.count()), hex(settings.extra_data.as_deref().unwrap_or_default(), 24));
     let mut decoder = codecs.make_audio_decoder(settings, &AudioDecoderOptions::default()).map_err(|e| e.to_string())?;
     let mut samples: Vec<f32> = Vec::new();
     let mut resampler = Resampler::default();
@@ -329,9 +412,19 @@ fn decode(shared: &Shared, load: &Arc<Load>, out: &mut rtrb::Producer<f32>, rate
         if packet.track_id != id {
             continue;
         }
+        if report.packets == 0 {
+            report.first_packet = hex(&packet.data, 12);
+        }
+        report.packets += 1;
         let sound = match decoder.decode(&packet) {
             Ok(sound) => sound,
-            Err(SoundError::DecodeError(_)) => continue,
+            Err(SoundError::DecodeError(error)) => {
+                report.failed += 1;
+                if report.failed == 1 {
+                    report.first_failure = format!("({error}, packet {})", report.packets);
+                }
+                continue;
+            }
             Err(error) => return Err(error.to_string()),
         };
         let (channels, from) = (sound.num_planes().max(1), sound.spec().rate());
@@ -340,7 +433,8 @@ fn decode(shared: &Shared, load: &Arc<Load>, out: &mut rtrb::Producer<f32>, rate
             let frame = [frame[0], frame[1.min(channels - 1)]];
             for [left, right] in resampler.push(frame, from as f64 / rate as f64) {
                 while out.slots() < 2 {
-                    if shared.stopped.load(SeqCst) || shared.skip.load(SeqCst) {
+                    if let Some(end) = asked_to_end(shared) {
+                        report.end = end;
                         return Ok(());
                     }
                     std::thread::sleep(Duration::from_millis(20));
@@ -349,11 +443,20 @@ fn decode(shared: &Shared, load: &Arc<Load>, out: &mut rtrb::Producer<f32>, rate
                 *written += 1;
             }
         }
-        if shared.stopped.load(SeqCst) || shared.skip.load(SeqCst) {
+        if let Some(end) = asked_to_end(shared) {
+            report.end = end;
             return Ok(());
         }
     }
     Ok(())
+}
+
+fn asked_to_end(shared: &Shared) -> Option<End> {
+    if shared.stopped.load(SeqCst) {
+        Some(End::Stopped)
+    } else {
+        shared.skip.load(SeqCst).then_some(End::Next)
+    }
 }
 
 /// Straight lines between samples: good enough to hear whether it plays, not for the real app.
@@ -404,9 +507,38 @@ mod tests {
             };
             let (mut out, _keep) = rtrb::RingBuffer::new(48000 * 2 * 200);
             let mut written = 0;
-            let load = Load::start(&app, &Song { id: file.into(), name: String::new() });
-            decode(&shared, &load, &mut out, 48000, &mut written).unwrap();
+            let load = Load::start(&app, &Song { id: file.into(), name: String::new(), seconds: 0 });
+            decode(&shared, &load, &mut out, 48000, &mut written, &mut Report::default()).unwrap();
             println!("{file}: {:.3} s", written as f64 / 48000.0);
         }
+    }
+
+    /// A file that comes in pieces, a while after each other, as from YouTube
+    #[test]
+    fn decodes_a_song_that_is_still_coming() {
+        let Ok(file) = std::env::var("PHONE_TEST_SLOW") else { return };
+        let bytes = std::fs::read(&file).unwrap();
+        let load = Arc::new(Load::default());
+        let feed = load.clone();
+        std::thread::spawn(move || {
+            for piece in bytes.chunks(512 * 1024) {
+                std::thread::sleep(Duration::from_millis(300));
+                let mut state = feed.state.lock().unwrap();
+                state.size = Some(bytes.len() as u64);
+                state.bytes.extend(piece);
+                drop(state);
+                feed.more.notify_all();
+            }
+        });
+        let shared = Shared {
+            sound: Mutex::new(rtrb::RingBuffer::new(2).1),
+            paused: Default::default(), stopped: Default::default(), skip: Default::default(), played: Default::default(),
+            discard: Default::default(), silent: Default::default(), begun: Default::default(), broken: Default::default(), finished: Default::default(), songs: Default::default(),
+        };
+        let (mut out, _keep) = rtrb::RingBuffer::new(48000 * 2 * 300);
+        let mut written = 0;
+        let mut report = Report::default();
+        let result = decode(&shared, &load, &mut out, 48000, &mut written, &mut report);
+        println!("{result:?} {report:?} {:.3} s", written as f64 / 48000.0);
     }
 }

@@ -1,0 +1,871 @@
+//! What is open, what plays, and what the buttons do
+
+use crate::data::{self, AlbumPage, AlbumRef, ArtistPage, ArtistRef, Book, Found, Library, Playlist, Song, SongRef};
+use crate::queue::{Queue, Repeat};
+use crate::web;
+use dioxus::core::spawn_forever;
+use dioxus::prelude::*;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+
+pub const WINDOW: usize = 400;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Place {
+    Home,
+    Downloads,
+    Playlists,
+    Artists,
+    /// The name of an artist in the library, or `web:` and an id
+    Artist(String),
+    Album(String),
+    Playlist(String),
+    Books,
+    Book(String),
+    Files,
+    Search,
+    Track(SongRef),
+    Settings,
+}
+
+impl Place {
+    /// The tabs under Music
+    pub fn is_music_tab(&self) -> bool {
+        matches!(self, Self::Home | Self::Downloads | Self::Playlists | Self::Artists)
+    }
+    pub fn is_music(&self) -> bool {
+        self.is_music_tab() || matches!(self, Self::Artist(_) | Self::Album(_) | Self::Playlist(_))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Sort {
+    #[default]
+    Recent,
+    Title,
+    Artist,
+}
+
+/// A page from YouTube Music
+#[derive(Clone, Debug, PartialEq)]
+pub enum Page<T> {
+    Loading,
+    Ready(T),
+    Failed(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dialog {
+    /// With the song to put in it, if any
+    NewPlaylist(Option<SongRef>),
+    DeletePlaylist(Playlist),
+    DeleteDownload(SongRef),
+    LastFm,
+    AddToPlaylist(SongRef),
+    Export,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SongMenu {
+    pub song: SongRef,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// The small menus. Only one is open at a time, and a tap next to it closes it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Popover {
+    Main,
+    Row(String),
+    Sleep { custom: bool },
+    Queue,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Sleep {
+    #[default]
+    Off,
+    /// Seconds left, and the minutes that were chosen
+    In(u32, u32),
+    AtEnd,
+}
+
+#[derive(Clone, Copy)]
+pub struct App {
+    pub place: Signal<Place>,
+    music_tab: Signal<Place>,
+    back: Signal<Vec<Place>>,
+    pub width: Signal<u32>,
+    pub popover: Signal<Option<Popover>>,
+    pub song_menu: Signal<Option<SongMenu>>,
+    pub dialog: Signal<Option<Dialog>>,
+    pub now_open: Signal<bool>,
+    pub toast: Signal<Option<String>>,
+    toasts: Signal<u32>,
+
+    pub songs: Signal<Vec<SongRef>>,
+    pub favourites: Signal<Vec<SongRef>>,
+    pub playlists: Signal<Vec<Playlist>>,
+    pub plays: Signal<HashMap<String, u32>>,
+    pub positions: Signal<HashMap<String, u32>>,
+    pub library: Memo<Rc<Library>>,
+    pub books: Memo<Vec<Rc<Book>>>,
+    pub sort: Signal<Sort>,
+    pub window: Signal<usize>,
+
+    pub queue: Signal<Queue>,
+    pub playing: Signal<bool>,
+    pub loading: Signal<bool>,
+    pub elapsed: Signal<u32>,
+    loads: Signal<u32>,
+    pub sleep: Signal<Sleep>,
+    pub volume: Signal<u32>,
+
+    pub mood: Signal<&'static str>,
+    pub feed: Signal<Vec<SongRef>>,
+    pub feed_for: Signal<String>,
+    pub feed_loading: Signal<bool>,
+    pub feed_error: Signal<String>,
+
+    pub query: Signal<String>,
+    /// What `found` was found for
+    pub searched: Signal<String>,
+    pub found: Signal<Found>,
+    pub suggestions: Signal<Vec<String>>,
+    pub searching: Signal<bool>,
+    pub search_error: Signal<String>,
+    pub history: Signal<Vec<String>>,
+    searches: Signal<u32>,
+
+    pub artists: Signal<HashMap<String, ArtistRef>>,
+    pub albums: Signal<HashMap<String, AlbumRef>>,
+    pub artist_pages: Signal<HashMap<String, Page<ArtistPage>>>,
+    pub album_pages: Signal<HashMap<String, Page<AlbumPage>>>,
+
+    pub jobs: Signal<BTreeMap<String, (SongRef, String)>>,
+    pub importing: Signal<bool>,
+    imports: Signal<usize>,
+
+    pub paper: Signal<bool>,
+    pub css: Signal<String>,
+    pub output: Signal<Option<String>>,
+    pub cache: Signal<(u64, u32)>,
+    pub cache_limit: Signal<u32>,
+
+    hold: Signal<Option<(u32, f64, f64)>>,
+    holds: Signal<u32>,
+    ignore_taps_until: Signal<f64>,
+}
+
+impl App {
+    /// Call once, in the outermost component
+    pub fn start() -> Self {
+        let saved = data::load();
+        let songs = Signal::new(saved.songs);
+        let favourites = Signal::new(saved.favourites);
+        let playlists = Signal::new(saved.playlists);
+        let positions = Signal::new(saved.positions.into_iter().collect());
+        let library = Memo::new(move || {
+            let liked: Vec<SongRef> = favourites.read().iter().chain(playlists.read().iter().flat_map(|p| &p.songs)).cloned().collect();
+            Rc::new(Library::new(&songs.read(), &liked))
+        });
+        Self {
+            place: Signal::new(Place::Home),
+            music_tab: Signal::new(Place::Home),
+            back: Signal::default(),
+            width: Signal::new(web::width()),
+            popover: Signal::default(),
+            song_menu: Signal::default(),
+            dialog: Signal::default(),
+            now_open: Signal::default(),
+            toast: Signal::default(),
+            toasts: Signal::default(),
+            songs,
+            favourites,
+            playlists,
+            plays: Signal::new(saved.plays.into_iter().collect()),
+            positions,
+            library,
+            books: Memo::new(move || Book::all(&songs.read(), &positions.read())),
+            sort: Signal::default(),
+            window: Signal::new(WINDOW),
+            queue: Signal::new(Queue::new(saved.queue)),
+            playing: Signal::default(),
+            loading: Signal::default(),
+            elapsed: Signal::default(),
+            loads: Signal::default(),
+            sleep: Signal::default(),
+            volume: Signal::new(70),
+            mood: Signal::new("All"),
+            feed: Signal::default(),
+            feed_for: Signal::default(),
+            feed_loading: Signal::default(),
+            feed_error: Signal::default(),
+            query: Signal::default(),
+            searched: Signal::default(),
+            found: Signal::default(),
+            suggestions: Signal::default(),
+            searching: Signal::default(),
+            search_error: Signal::default(),
+            history: Signal::new(saved.history),
+            searches: Signal::default(),
+            artists: Signal::default(),
+            albums: Signal::default(),
+            artist_pages: Signal::default(),
+            album_pages: Signal::default(),
+            jobs: Signal::default(),
+            importing: Signal::default(),
+            imports: Signal::default(),
+            paper: Signal::default(),
+            css: Signal::default(),
+            output: Signal::default(),
+            cache: Signal::new(data::cache()),
+            cache_limit: Signal::new(512),
+            hold: Signal::default(),
+            holds: Signal::default(),
+            ignore_taps_until: Signal::default(),
+        }
+    }
+
+    pub fn narrow(self) -> bool {
+        (self.width)() < 780
+    }
+
+    pub fn say(mut self, text: impl Into<String>) {
+        self.toasts += 1;
+        let this = *self.toasts.peek();
+        self.toast.set(Some(text.into()));
+        spawn_forever(async move {
+            web::sleep(2200).await;
+            if *self.toasts.peek() == this {
+                self.toast.set(None);
+            }
+        });
+    }
+
+    /// For what only the finished app can do
+    pub fn not_yet(self, what: &str) {
+        self.say(format!("{what} isn't built yet"));
+    }
+
+    // Finding your way
+
+    pub fn go(mut self, place: Place) {
+        let from = self.place.peek().clone();
+        self.close_menus();
+        self.now_open.set(false);
+        if from == place {
+            return;
+        }
+        self.back.write().push(from);
+        self.show(place);
+    }
+
+    fn show(mut self, place: Place) {
+        if place.is_music_tab() {
+            self.music_tab.set(place.clone());
+        }
+        match &place {
+            Place::Artist(key) => self.load_artist(key),
+            Place::Album(key) => self.load_album(key),
+            _ => {}
+        }
+        if *self.place.peek() == Place::Search {
+            self.stop_searching();
+        }
+        self.place.set(place);
+        if let Some(view) = web::element("main.view") {
+            view.set_scroll_top(0);
+        }
+    }
+
+    /// Back to the tab you last had open under Music
+    pub fn go_music(self) {
+        let tab = self.music_tab.peek().clone();
+        self.go(tab);
+    }
+
+    pub fn go_back(mut self) {
+        self.close_menus();
+        let here = self.place.peek().clone();
+        let mut target = None;
+        while let Some(place) = self.back.write().pop() {
+            if place != here {
+                target = Some(place);
+                break;
+            }
+        }
+        self.show(target.unwrap_or(match here {
+            Place::Book(_) => Place::Books,
+            Place::Artist(_) => Place::Artists,
+            _ => self.music_tab.peek().clone(),
+        }));
+    }
+
+    /// The phone's own Back. False when there is nothing left to go back from, so the app can step aside.
+    pub fn system_back(mut self) -> bool {
+        if self.song_menu.peek().is_some() {
+            self.song_menu.set(None);
+        } else if *self.now_open.peek() || self.dialog.peek().is_some() {
+            self.now_open.set(false);
+            self.dialog.set(None);
+        } else if !self.place.peek().is_music_tab() || *self.place.peek() == Place::Artists {
+            self.go(Place::Home);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    pub fn go_search(self) {
+        self.go(Place::Search);
+        spawn_forever(async {
+            web::sleep(0).await;
+            if let Some(input) = web::element("#search") {
+                let _ = input.focus();
+            }
+        });
+    }
+
+    pub fn open_albums(self) {
+        self.go(Place::Playlists);
+        spawn_forever(async {
+            web::sleep(0).await;
+            if let Some(heading) = web::element("#library-albums") {
+                heading.scroll_into_view();
+            }
+        });
+    }
+
+    pub fn close_menus(mut self) {
+        if self.popover.peek().is_some() {
+            self.popover.set(None);
+        }
+        if self.song_menu.peek().is_some() {
+            self.song_menu.set(None);
+        }
+    }
+
+    pub fn toggle_popover(mut self, popover: Popover) {
+        let open = self.popover.peek().as_ref() == Some(&popover);
+        self.close_menus();
+        if !open {
+            self.popover.set(Some(popover));
+        }
+    }
+
+    // Pressing and holding a song opens its menu
+
+    pub fn press(mut self, event: &PointerEvent, song: &SongRef) {
+        self.ignore_taps_until.set(0.0);
+        self.hold.set(None);
+        if !matches!(event.pointer_type().as_str(), "touch" | "pen") {
+            return;
+        }
+        self.holds += 1;
+        let (id, at, song) = (*self.holds.peek(), event.client_coordinates(), song.clone());
+        self.hold.set(Some((id, at.x, at.y)));
+        spawn_forever(async move {
+            web::sleep(500).await;
+            if self.hold.peek().is_some_and(|h| h.0 == id) {
+                self.hold.set(None);
+                self.open_song_menu(song, at.x, at.y);
+            }
+        });
+    }
+
+    pub fn press_moved(mut self, event: &PointerEvent) {
+        let at = event.client_coordinates();
+        let moved = self.hold.peek().is_some_and(|(_, x, y)| (at.x - x).hypot(at.y - y) > 10.0);
+        if moved {
+            self.hold.set(None);
+        }
+    }
+
+    pub fn press_ended(mut self) {
+        if self.hold.peek().is_some() {
+            self.hold.set(None);
+        }
+    }
+
+    /// The finger still has to come up after a menu opened under it, and that is not a tap
+    pub fn is_tap(mut self) -> bool {
+        let tap = web::now() >= *self.ignore_taps_until.peek();
+        self.ignore_taps_until.set(0.0);
+        tap
+    }
+
+    pub fn open_song_menu(mut self, song: SongRef, x: f64, y: f64) {
+        self.press_ended();
+        self.close_menus();
+        let place = |at: f64, end: f64| at.min(end).max(8.0);
+        self.ignore_taps_until.set(web::now() + 1500.0);
+        self.song_menu.set(Some(SongMenu { song, x: place(x, web::width() as f64 - 228.0), y: place(y, web::height() - 300.0) }));
+    }
+
+    // Playing
+
+    pub fn play(mut self, songs: Vec<SongRef>, at: usize) {
+        if !songs.is_empty() {
+            self.queue.write().play(songs, at);
+            self.begin();
+        }
+    }
+
+    pub fn shuffle(mut self, songs: Vec<SongRef>) {
+        self.queue.write().shuffle = true;
+        let at = web::random(songs.len());
+        self.play(songs, at);
+    }
+
+    /// A song in a list: the rest of its playlist, book or album comes after it
+    pub fn play_with_its_album(self, song: &SongRef) {
+        let songs = if let (Place::Playlist(id), false) = (&*self.place.peek(), song.book) {
+            self.playlist(id).map(|p| p.songs)
+        } else if song.book {
+            self.books.peek().iter().find(|b| b.chapters.contains(song)).map(|b| b.chapters.clone())
+        } else {
+            self.library.peek().albums.iter().find(|a| a.songs.contains(song)).map(|a| a.songs.clone())
+        };
+        let songs = songs.filter(|s| s.contains(song)).unwrap_or_else(|| vec![song.clone()]);
+        let at = songs.iter().position(|s| s == song).unwrap_or(0);
+        self.play(songs, at);
+    }
+
+    pub fn play_at(mut self, index: usize) {
+        self.queue.write().go_to(index);
+        self.begin();
+    }
+
+    fn begin(mut self) {
+        let Some(song) = self.current() else { return };
+        let position = self.positions.peek().get(&song.id).copied().filter(|p| song.book && *p < song.seconds).unwrap_or(0);
+        self.elapsed.set(position);
+        self.playing.set(true);
+        self.loads += 1;
+        let load = *self.loads.peek();
+        self.loading.set(song.online);
+        spawn_forever(async move {
+            if song.online {
+                web::sleep(300).await;
+                if *self.loads.peek() == load {
+                    self.loading.set(false);
+                }
+            }
+            if self.queue.peek().runs_out() {
+                let similar = data::related(song).await;
+                if *self.loads.peek() == load {
+                    self.queue.write().add_similar(similar);
+                }
+            }
+        });
+    }
+
+    pub fn current(self) -> Option<SongRef> {
+        self.queue.peek().current().cloned()
+    }
+
+    pub fn toggle(mut self) {
+        if self.current().is_some() {
+            self.playing.toggle();
+        } else if let Some(song) = self.library.peek().songs.first() {
+            self.play_with_its_album(song);
+        }
+    }
+
+    pub fn next(mut self) {
+        let next = self.queue.write().following(web::random);
+        match next {
+            Some(next) => self.play_at(next),
+            None => self.playing.set(false),
+        }
+    }
+
+    pub fn previous(self) {
+        let at = self.queue.peek().at;
+        if *self.elapsed.peek() > 3 {
+            self.seek(0);
+        } else if at > 0 {
+            self.play_at(at - 1);
+        }
+    }
+
+    pub fn seek(mut self, seconds: u32) {
+        self.elapsed.set(seconds);
+    }
+
+    pub fn play_next(mut self, song: &SongRef) {
+        self.queue.write().play_next(song.clone());
+        self.say(format!("{} will play next", song.title));
+    }
+
+    pub fn enqueue(mut self, song: &SongRef) {
+        self.queue.write().add(song.clone());
+        self.say(format!("Added {} to queue", song.title));
+    }
+
+    pub fn cycle_repeat(mut self) {
+        let mut queue = self.queue.write();
+        queue.repeat = match queue.repeat {
+            Repeat::Off => Repeat::All,
+            Repeat::All => Repeat::One,
+            Repeat::One => Repeat::Off,
+        };
+    }
+
+    /// Once a second
+    pub fn tick(mut self) {
+        if !*self.playing.peek() || *self.loading.peek() {
+            return;
+        }
+        let Some(song) = self.current() else { return };
+        let sleep = *self.sleep.peek();
+        if let Sleep::In(left, chosen) = sleep {
+            if left <= 1 {
+                self.sleep.set(Sleep::Off);
+                self.playing.set(false);
+                self.say("Sleep timer — paused");
+                return;
+            }
+            self.sleep.set(Sleep::In(left - 1, chosen));
+        }
+        self.elapsed += 1;
+        let elapsed = *self.elapsed.peek();
+        if elapsed == (song.seconds / 2).min(30) {
+            *self.plays.write().entry(song.id.clone()).or_default() += 1;
+        }
+        if song.book {
+            self.positions.write().insert(song.id.clone(), elapsed);
+        }
+        if elapsed < song.seconds {
+            return;
+        }
+        if sleep == Sleep::AtEnd {
+            self.sleep.set(Sleep::Off);
+            self.playing.set(false);
+        } else if self.queue.peek().repeat == Repeat::One {
+            self.seek(0);
+        } else {
+            self.next();
+        }
+    }
+
+    pub fn set_sleep(mut self, sleep: Sleep) {
+        self.sleep.set(sleep);
+        self.popover.set(None);
+        self.say(match sleep {
+            Sleep::Off => "Sleep timer off".into(),
+            Sleep::AtEnd => format!("Stopping at the end of this {}", self.unit()),
+            Sleep::In(_, minutes) => format!("Sleeping in {minutes} minutes"),
+        });
+    }
+
+    /// What ends next: a chapter or a song
+    pub fn unit(self) -> &'static str {
+        let book = matches!(*self.place.read(), Place::Books | Place::Book(_)) || self.queue.read().current().is_some_and(|s| s.book);
+        if book { "chapter" } else { "song" }
+    }
+
+    // Favourites and playlists
+
+    pub fn is_favourite(self, song: &Song) -> bool {
+        self.favourites.read().iter().any(|s| s.id == song.id)
+    }
+
+    pub fn toggle_favourite(mut self, song: &SongRef) {
+        let mut favourites = self.favourites.write();
+        match favourites.iter().position(|s| s.id == song.id) {
+            Some(place) => drop(favourites.remove(place)),
+            None => favourites.push(song.clone()),
+        }
+    }
+
+    pub fn favourites_list(self) -> Playlist {
+        Playlist { id: "favourites".into(), name: "Favourites".into(), songs: self.favourites.read().clone() }
+    }
+
+    pub fn all_playlists(self) -> Vec<Playlist> {
+        std::iter::once(self.favourites_list()).chain(self.playlists.read().iter().cloned()).collect()
+    }
+
+    pub fn playlist(self, id: &str) -> Option<Playlist> {
+        self.all_playlists().into_iter().find(|p| p.id == id)
+    }
+
+    fn change_playlist(mut self, id: &str, change: impl FnOnce(&mut Vec<SongRef>)) {
+        if let Some(list) = self.playlists.write().iter_mut().find(|p| p.id == id) {
+            change(&mut list.songs);
+        }
+    }
+
+    pub fn move_in_playlist(self, id: &str, from: usize, to: usize) {
+        self.change_playlist(id, |songs| {
+            if from < songs.len() && to < songs.len() {
+                let song = songs.remove(from);
+                songs.insert(to, song);
+            }
+        });
+    }
+
+    pub fn remove_from_playlist(self, id: &str, song: &Song) {
+        self.change_playlist(id, |songs| songs.retain(|s| s.id != song.id));
+    }
+
+    pub fn add_to_playlist(mut self, list: &Playlist, song: &SongRef) {
+        self.change_playlist(&list.id, |songs| {
+            if !songs.iter().any(|s| s.id == song.id) {
+                songs.push(song.clone());
+            }
+        });
+        self.dialog.set(None);
+        self.say(format!("Added to {}", list.name));
+    }
+
+    pub fn create_playlist(mut self, name: &str, song: Option<SongRef>) {
+        let id = format!("p{}", web::now());
+        let name = Some(name.trim()).filter(|n| !n.is_empty()).unwrap_or("New playlist").to_string();
+        self.playlists.write().push(Playlist { id: id.clone(), name, songs: song.into_iter().collect() });
+        self.dialog.set(None);
+        self.go(Place::Playlist(id));
+    }
+
+    pub fn delete_playlist(mut self, id: &str) {
+        if *self.place.peek() == Place::Playlist(id.into()) {
+            self.show(Place::Playlists);
+        }
+        self.back.write().retain(|p| *p != Place::Playlist(id.into()));
+        self.playlists.write().retain(|p| p.id != id);
+        self.dialog.set(None);
+        self.say("Playlist deleted. Its songs are kept.");
+    }
+
+    // Home and search
+
+    pub fn load_home(mut self, mood: &'static str) {
+        self.mood.set(mood);
+        self.feed_loading.set(true);
+        self.feed_error.set(String::new());
+        spawn_forever(async move {
+            let seed = self.current().filter(|s| s.online).filter(|_| mood == "All");
+            let songs = match &seed {
+                Some(song) => Ok(data::related(song.clone()).await),
+                None => data::discover(mood.into()).await,
+            };
+            if *self.mood.peek() != mood {
+                return;
+            }
+            self.feed_loading.set(false);
+            match songs {
+                Ok(songs) => {
+                    self.feed.set(songs.into_iter().take(30).collect());
+                    self.feed_for.set(seed.map(|s| s.artist.clone()).unwrap_or_default());
+                }
+                Err(_) => self.feed_error.set("Recommendations are unavailable right now.".into()),
+            }
+        });
+    }
+
+    fn stop_searching(mut self) {
+        self.searches += 1;
+        self.searching.set(false);
+    }
+
+    /// While typing: suggestions first, results after a short pause
+    pub fn type_query(mut self, query: String) {
+        self.stop_searching();
+        let this = *self.searches.peek();
+        let trimmed = query.trim().to_string();
+        let link = is_link(&trimmed);
+        self.search_error.set(String::new());
+        self.suggestions.set(Vec::new());
+        self.query.set(query);
+        if trimmed.is_empty() {
+            self.found.set(Found::default());
+            self.searched.set(String::new());
+        }
+        if trimmed.is_empty() || link {
+            return;
+        }
+        self.searching.set(trimmed.chars().count() > 1);
+        spawn_forever(async move {
+            web::sleep(120).await;
+            if *self.searches.peek() != this {
+                return;
+            }
+            let suggestions = data::suggest(trimmed.clone()).await;
+            if *self.searches.peek() != this {
+                return;
+            }
+            self.suggestions.set(suggestions);
+            if trimmed.chars().count() > 1 {
+                web::sleep(30).await;
+                self.run_search(trimmed, this).await;
+            }
+        });
+    }
+
+    /// Enter, a suggestion or a genre
+    pub fn search(mut self, query: &str) {
+        let query = query.trim().to_string();
+        if query.is_empty() {
+            return;
+        }
+        self.stop_searching();
+        let this = *self.searches.peek();
+        self.query.set(query.clone());
+        self.search_error.set(String::new());
+        self.searching.set(true);
+        self.remember(&query);
+        spawn_forever(async move { self.run_search(query, this).await });
+    }
+
+    async fn run_search(mut self, query: String, this: u32) {
+        if *self.searches.peek() != this {
+            return;
+        }
+        let found = data::search(query.clone()).await;
+        if *self.searches.peek() != this {
+            return;
+        }
+        self.searching.set(false);
+        match found {
+            Ok(found) => {
+                self.found.set(found);
+                self.searched.set(query);
+            }
+            Err(error) => self.search_error.set(error),
+        }
+    }
+
+    pub fn remember(mut self, query: &str) {
+        let query = query.trim();
+        if !query.is_empty() {
+            let mut history = self.history.write();
+            history.retain(|h| h.to_lowercase() != query.to_lowercase());
+            history.insert(0, query.into());
+            history.truncate(20);
+        }
+    }
+
+    // Artists and albums
+
+    pub fn open_artist(mut self, artist: ArtistRef) {
+        let own = self.library.peek().artists.iter().find(|a| a.name.to_lowercase() == artist.name.to_lowercase()).map(|a| a.name.clone());
+        let key = own.unwrap_or_else(|| format!("web:{}", if artist.id.is_empty() { artist.name.to_lowercase() } else { artist.id.clone() }));
+        self.artists.write().insert(key.clone(), artist);
+        self.go(Place::Artist(key));
+    }
+
+    pub fn open_album(mut self, album: AlbumRef) {
+        let key = format!("web:{}", album.id);
+        self.albums.write().insert(key.clone(), album);
+        self.go(Place::Album(key));
+    }
+
+    /// An artist you only have files of is never looked up online
+    pub fn load_artist(mut self, key: &str) {
+        if matches!(self.artist_pages.peek().get(key), Some(Page::Loading | Page::Ready(_))) {
+            return;
+        }
+        let known = self.artists.peek().get(key).cloned().or_else(|| {
+            let artist = self.library.peek().artist(key)?;
+            let song = artist.songs.iter().find(|s| s.online || !s.source_id.is_empty())?;
+            Some(ArtistRef { id: song.artist_id.clone(), name: artist.name.clone(), artwork: String::new() })
+        });
+        let Some(artist) = known else { return };
+        let key = key.to_string();
+        self.artist_pages.write().insert(key.clone(), Page::Loading);
+        spawn_forever(async move {
+            let page = data::artist_page(artist).await;
+            self.artist_pages.write().insert(key, page.map_or_else(Page::Failed, Page::Ready));
+        });
+    }
+
+    pub fn load_album(mut self, key: &str) {
+        if matches!(self.album_pages.peek().get(key), Some(Page::Loading | Page::Ready(_))) {
+            return;
+        }
+        let Some(album) = self.albums.peek().get(key).cloned() else { return };
+        let key = key.to_string();
+        self.album_pages.write().insert(key.clone(), Page::Loading);
+        spawn_forever(async move {
+            let page = data::album_page(album).await;
+            self.album_pages.write().insert(key, page.map_or_else(Page::Failed, Page::Ready));
+        });
+    }
+
+    // Songs coming in and going out
+
+    pub fn download(mut self, song: &SongRef) {
+        if !song.online {
+            return self.not_yet("Saving a copy of a file");
+        }
+        if self.songs.peek().iter().any(|s| s.downloaded && s.source_id == song.id) {
+            return self.say("Already downloaded");
+        }
+        if self.jobs.peek().contains_key(&song.id) {
+            return;
+        }
+        self.jobs.write().insert(song.id.clone(), (song.clone(), "Preparing download…".into()));
+        let song = song.clone();
+        spawn_forever(async move {
+            let id = song.id.clone();
+            let progress = |percent: u32| match self.jobs.clone().write().get_mut(&id) {
+                Some(job) => {
+                    job.1 = format!("Downloading {percent}%");
+                    true
+                }
+                None => false,
+            };
+            if let Some(saved) = data::download(song, progress).await {
+                self.jobs.write().remove(&id);
+                self.songs.write().push(saved);
+                self.say("Downloaded");
+            }
+        });
+    }
+
+    pub fn cancel_download(mut self, id: &str) {
+        self.jobs.write().remove(id);
+    }
+
+    pub fn delete_download(mut self, song: &Song) {
+        let was_current = self.queue.write().forget(&song.id);
+        if was_current {
+            self.playing.set(false);
+            self.elapsed.set(0);
+        }
+        self.songs.write().retain(|s| s.id != song.id);
+        self.favourites.write().retain(|s| s.id != song.id);
+        for list in self.playlists.write().iter_mut() {
+            list.songs.retain(|s| s.id != song.id);
+        }
+        self.dialog.set(None);
+        self.say("Download deleted");
+    }
+
+    pub fn import(mut self, books: bool) {
+        self.close_menus();
+        self.importing.set(true);
+        self.imports += 1;
+        let turn = *self.imports.peek();
+        spawn_forever(async move {
+            let songs = data::import(books, turn).await;
+            self.importing.set(false);
+            self.say(format!("Imported {} tracks", songs.len()));
+            self.songs.write().extend(songs);
+            if books { self.go(Place::Books) } else { self.go_music() }
+        });
+    }
+}
+
+pub fn is_link(query: &str) -> bool {
+    let query = query.to_lowercase();
+    query.starts_with("http:") || query.starts_with("https:")
+}
+
+/// Songs without the doubles
+pub fn once(songs: impl Iterator<Item = SongRef>) -> Vec<SongRef> {
+    let mut seen = HashSet::new();
+    songs.filter(|s| seen.insert(s.id.clone())).collect()
+}

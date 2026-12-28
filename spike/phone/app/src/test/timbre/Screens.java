@@ -2,7 +2,6 @@ package test.timbre;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.os.Debug;
 import android.os.SystemClock;
 import android.view.WindowInsets;
 import android.webkit.WebResourceRequest;
@@ -11,7 +10,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.IOException;
 
-/** Shows the screens of ../screens: Rust, drawn by Android's web view. */
+/** Shows the screens of rust/ui: Rust, drawn by Android's web view. */
 public final class Screens extends Activity {
     private WebView web;
 
@@ -45,11 +44,14 @@ public final class Screens extends Activity {
         web.loadUrl("https://screens.invalid/index.html");
     }
 
+    /** Closes what is open on the page first, as today's app does. */
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() {
+        web.evaluateJavascript("window.timbreBack && window.timbreBack()", done -> { if (!"true".equals(done)) finish(); });
+    }
+
     @Override protected void onPause() {
         super.onPause();
-        Debug.MemoryInfo memory = new Debug.MemoryInfo();
-        Debug.getMemoryInfo(memory);
-        Core.note("TEST 3: memory of the app with its screens " + memory.getTotalPss() / 1024 + " MB, without the web view's own process");
+        Core.note("TEST 3: with its screens, without the web view's own process, " + Main.memory());
     }
 
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }

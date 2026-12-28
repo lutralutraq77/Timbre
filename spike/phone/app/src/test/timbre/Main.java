@@ -34,7 +34,7 @@ public final class Main extends Activity {
         button(page, "2. Play songs, then turn the screen off", () -> startForegroundService(new Intent(this, Playback.class).setAction("play").putExtra("list", songs())));
         button(page, "Next song", Core::next);
         button(page, "Stop playing", () -> startService(new Intent(this, Playback.class).setAction("stop")));
-        button(page, "3. Look at three screens written in Rust", () -> startActivity(new Intent(this, Screens.class)));
+        button(page, "3. Look at the screens written in Rust", () -> startActivity(new Intent(this, Screens.class)));
         button(page, "Share the results", () -> startActivity(Intent.createChooser(
             new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, results()), "Share the results")));
         now = new TextView(this);
@@ -69,9 +69,17 @@ public final class Main extends Activity {
     }
 
     private String results() {
+        return Core.report() + "\nstatus: " + Core.status().replace('\t', ' ') + "\n" + memory();
+    }
+
+    /** What the app's own process uses, and on what. */
+    static String memory() {
         Debug.MemoryInfo memory = new Debug.MemoryInfo();
         Debug.getMemoryInfo(memory);
-        return Core.report() + "\nstatus: " + Core.status().replace('\t', ' ') + "\nmemory: " + memory.getTotalPss() / 1024 + " MB";
+        StringBuilder parts = new StringBuilder("memory: " + memory.getTotalPss() / 1024 + " MB");
+        for (String part : new String[] {"java-heap", "native-heap", "code", "stack", "graphics", "private-other", "system"})
+            parts.append(", ").append(part).append(' ').append(Integer.parseInt(memory.getMemoryStat("summary." + part)) / 1024);
+        return parts.toString();
     }
 
     /** The list that comes with the app, or songs.txt in the app's own folder, for trying it without YouTube. */
@@ -89,7 +97,7 @@ public final class Main extends Activity {
         Button button = new Button(this);
         button.setText(text);
         button.setAllCaps(false);
-        button.setOnClickListener(view -> work.run());
+        button.setOnClickListener(view -> { Core.note("pressed: " + text); work.run(); });
         page.addView(button);
     }
 }

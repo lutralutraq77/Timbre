@@ -20,6 +20,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 
 /** Keeps the app alive and awake while it plays, and puts the buttons on the lock screen. The sound itself is all Rust. */
 public final class Playback extends Service {
@@ -31,11 +32,17 @@ public final class Playback extends Service {
     private String heard = "";
     private String gaps = "0.00";
     private boolean pausedByCall;
+    private long off;
 
     private final BroadcastReceiver events = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) { Core.note("headphones gone"); Core.pause(true); }
-            else Core.note(Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) ? "screen off" : "screen on");
+            else if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                off = SystemClock.elapsedRealtime();
+                Core.note("screen off");
+                clock.postDelayed(() -> Core.note("a minute after the screen went off, " + Main.memory()), 60000);
+            }
+            else Core.note("screen on" + (off == 0 ? "" : " after " + (SystemClock.elapsedRealtime() - off) / 1000 + " s off"));
         }
     };
 
@@ -91,6 +98,7 @@ public final class Playback extends Service {
         if (heard.equals(status[0])) { gaps = status[4]; return; }
         Core.note("HEARD " + status[0] + ". " + status[1] + (getSystemService(PowerManager.class).isInteractive() ? ", screen on" : ", SCREEN OFF") + ", gaps until now " + status[4] + " s (" + gaps + " s a second ago)");
         heard = status[0];
+        Core.note(Main.memory());
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, status[1]).putString(MediaMetadata.METADATA_KEY_ARTIST, "Timbre Rust test").build());
         getSystemService(NotificationManager.class).notify(1, notification(status[1]));
     }
