@@ -13,4 +13,4 @@ What was fixed around symphonia 0.6.1: M4A files start and end where the song do
 
 Differences from today's app: exported files get the tags that Timbre shows, where FFmpeg copied those in the file. Sound with more than two channels becomes stereo. MP3 files are always at 32, 44.1 or 48 kHz, because lower ones can't have 320 kbit/s.
 
-Tests: `cargo test`. They compare with `ffmpeg` and `ffprobe`, and check ZIP files with `python3` and `unzip`, so these must be installed. `cargo test --release -- --ignored` also makes a ZIP of more than 4 GB and needs 5 GB of space.
+Tests: `cargo test`. They compare with `ffmpeg` and `ffprobe`, and check ZIP files with `python3` and `unzip`, so these must be installed.
