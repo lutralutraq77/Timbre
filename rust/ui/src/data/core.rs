@@ -145,13 +145,20 @@ fn faces(known: Option<&Value>) -> std::collections::HashMap<String, String> {
     known.filter_map(|(name, about)| Some((name.clone(), about["artwork"].as_str().filter(|photo| !photo.is_empty())?.to_string()))).collect()
 }
 
+/// The artists whose photo was found through one of their songs. Version 1.0.0 went by the name alone,
+/// and so gave MAPHRA the photo of another artist called Maphra.
+fn sure_faces(known: Option<&Value>) -> std::collections::HashSet<String> {
+    let known = known.and_then(Value::as_object).into_iter().flatten();
+    known.filter(|(_, about)| about["sure"] == true).map(|(name, _)| name.clone()).collect()
+}
+
 /// Remembers an artist's photo in the way today's app does
 pub fn save_face(name: &str, page: &ArtistPage) {
-    save("artistMetadata", json!({ name: { "name": page.name, "description": page.description, "artwork": page.artwork } }));
+    save("artistMetadata", json!({ name: { "name": page.name, "description": page.description, "artwork": page.artwork, "sure": true } }));
 }
 
 pub fn save_photo(name: &str, photo: &str) {
-    save("artistMetadata", json!({ name: { "artwork": photo } }));
+    save("artistMetadata", json!({ name: { "artwork": photo, "sure": true } }));
 }
 
 /// The app's own version
@@ -185,6 +192,7 @@ pub fn load() -> Saved {
         history: whole.search_history,
         plays: whole.choices.play_counts.into_iter().map(|(id, n)| (id, n as u32)).collect(),
         faces: faces(whole.choices.other.get("artistMetadata")),
+        sure_faces: sure_faces(whole.choices.other.get("artistMetadata")),
         volume: (whole.settings.volume * 100.0).round() as u32,
         paper: whole.choices.theme == "Paper",
         css: whole.choices.css_live,
@@ -231,4 +239,17 @@ pub async fn artist_songs(list: String) -> Result<Vec<SongRef>, String> {
 }
 pub async fn album_page(album: AlbumRef) -> Result<AlbumPage, String> {
     ask("album", album.id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_photo_found_by_name_alone_is_shown_but_looked_up_again() {
+        let known = json!({ "MAPHRA": { "artwork": "of Maphra" }, "Queen": { "artwork": "q", "sure": true }, "Nobody": { "artwork": "" } });
+        assert_eq!(faces(Some(&known)).len(), 2);
+        assert_eq!(sure_faces(Some(&known)).into_iter().collect::<Vec<_>>(), ["Queen"]);
+        assert!(sure_faces(None).is_empty());
+    }
 }

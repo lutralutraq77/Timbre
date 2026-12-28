@@ -154,6 +154,7 @@ pub struct App {
     pub artist_pages: Signal<HashMap<String, Page<ArtistPage>>>,
     /// Photos of the artists in the library, by name
     faces: Signal<HashMap<String, String>>,
+    sure_faces: Signal<HashSet<String>>,
     /// Artists whose photo was looked for in vain since the app opened
     /// Artists without a photo, and when to look again
     faces_missing: Signal<HashMap<String, f64>>,
@@ -190,6 +191,7 @@ impl App {
         let playlists = Signal::new(saved.playlists);
         let positions = Signal::new(saved.positions.into_iter().collect());
         let faces = Signal::new(saved.faces);
+        let sure_faces = Signal::new(saved.sure_faces);
         let library = Memo::new(move || {
             let liked: Vec<SongRef> = favourites.read().iter().chain(playlists.read().iter().flat_map(|p| &p.songs)).cloned().collect();
             let faces = faces.read();
@@ -243,6 +245,7 @@ impl App {
             albums: Signal::default(),
             artist_pages: Signal::default(),
             faces,
+            sure_faces,
             faces_missing: Signal::default(),
             looking_for_faces: Signal::default(),
             album_pages: Signal::default(),
@@ -1053,10 +1056,11 @@ impl App {
             return;
         }
         self.faces.write().insert(name.into(), page.artwork.clone());
+        self.sure_faces.write().insert(name.into());
         data::save_face(name, page);
     }
 
-    /// Looks for the photos that are still missing, whenever the library changes or the artists are opened. Call once, in the outermost component.
+    /// Looks for the photos that are missing or not sure, whenever the library changes or the artists are opened. Call once, in the outermost component.
     pub fn keep_faces(self) {
         use_effect(move || {
             let _ = (self.library.read(), self.place.read());
@@ -1083,6 +1087,7 @@ impl App {
                     match found {
                         Ok(found) if !found.artwork.is_empty() => {
                             data::save_photo(&name, &found.artwork);
+                            self.sure_faces.write().insert(name.clone());
                             self.faces.write().insert(name, found.artwork);
                         }
                         // Without a connection, again when the artists are opened. A missing photo doesn't appear within the day.
@@ -1103,12 +1108,12 @@ impl App {
 
     fn next_face(self, taken: &RefCell<HashSet<String>>) -> Option<ArtistRef> {
         let library = self.library.peek().clone();
-        let (faces, missing) = (self.faces.peek(), self.faces_missing.peek());
+        let (sure, missing) = (self.sure_faces.peek(), self.faces_missing.peek());
         let now = web::now();
         let mut taken = taken.borrow_mut();
         let first = if *self.place.peek() == Place::Artists { web::first_in_view(".home-artist-grid > *") } else { 0 };
         let (above, below) = library.artists.split_at(first.min(library.artists.len()));
-        let next = below.iter().chain(above).filter(|a| !faces.contains_key(&a.name) && missing.get(&a.name).map_or(true, |until| *until <= now) && !taken.contains(&a.name)).find_map(|a| self.online_artist(&a.name))?;
+        let next = below.iter().chain(above).filter(|a| !sure.contains(&a.name) && missing.get(&a.name).map_or(true, |until| *until <= now) && !taken.contains(&a.name)).find_map(|a| self.online_artist(&a.name))?;
         taken.insert(next.name.clone());
         Some(next)
     }

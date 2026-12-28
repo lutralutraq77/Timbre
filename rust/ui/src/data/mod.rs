@@ -95,6 +95,8 @@ pub struct Saved {
     pub plays: Vec<(String, u32)>,
     /// Photos of artists, by name
     pub faces: std::collections::HashMap<String, String>,
+    /// Those of them that need no second look
+    pub sure_faces: std::collections::HashSet<String>,
     pub volume: u32,
     pub paper: bool,
     pub css: String,
