@@ -137,7 +137,7 @@ impl Discord {
 const CONNECTED: &str = "Connected to Discord";
 
 /// Discord wants at least two letters, and at most 128
-fn fit(text: &str) -> String {
+fn within(text: &str) -> String {
     let text: String = text.chars().take(128).collect();
     format!("{text:2}")
 }
@@ -150,14 +150,14 @@ fn activity(status: &Status, hide_books: bool, now: i64) -> (Value, i64) {
     if song.book && hide_books {
         return (json!({ "type": 2, "details": "Listening to an audiobook", "state": "Timbre", "instance": false }), 0);
     }
-    let mut activity = json!({ "type": 2, "status_display_type": 1, "details": fit(&song.title), "state": fit(&song.artist), "instance": false });
+    let mut activity = json!({ "type": 2, "status_display_type": 1, "details": within(&song.title), "state": within(&song.artist), "instance": false });
     let mut assets = json!({});
     // Only pictures that are online already: one from a file stays on this computer
     if let Some(picture) = [&song.artwork, &song.source_artwork].into_iter().find(|picture| picture.starts_with("https://")) {
         assets["large_image"] = picture.clone().into();
     }
     if !song.album.is_empty() {
-        assets["large_text"] = fit(&song.album).into();
+        assets["large_text"] = within(&song.album).into();
     }
     activity["assets"] = assets;
     let mut start = 0;
