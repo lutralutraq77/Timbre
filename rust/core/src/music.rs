@@ -1,5 +1,5 @@
 //! YouTube Music: searching, suggestions, artists, albums and similar songs.
-//! The reading of its answers follows today's `src/search.cjs` and `android/desktop/related.cjs`.
+//! The reading of its answers follows today's `src/search.cjs` and `rust/core/tests/related.cjs`.
 
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};

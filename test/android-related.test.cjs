@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {parseRadio,relatedSongs}=require('../android/desktop/related.cjs');
+const {parseRadio,relatedSongs}=require('../rust/core/tests/related.cjs');
 const seed={id:'aaaaaaaaaaa',kind:'youtube',title:'Song',artist:'Artist'};
 const song=id=>({id,kind:'youtube',title:id});
 const panel=id=>({playlistPanelVideoRenderer:{videoId:id,title:{simpleText:'Song'},longBylineText:{runs:[{text:'Artist'}]},lengthText:{simpleText:'3:20'}}});
