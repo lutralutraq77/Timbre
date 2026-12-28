@@ -2,7 +2,7 @@
 # Builds the Android app. Usage: ANDROID_HOME=... bash rust/android/build.sh OUT.apk [arm64|x86_64]
 # Signing: a throwaway key in $HOME/.timbre/rusttest.keystore, made on first use.
 # With REAL=20 it is Timbre itself, which installs over today's app and takes its library over. That needs
-# Timbre's own key, where scripts/build-android.sh looks for it too. REAL holds the version code, NAME the version.
+# Timbre's own key (see README.md). REAL holds the version code, NAME the version.
 set -euo pipefail
 out=$(realpath -m "$1") kind=${2:-arm64}
 here=$(cd "$(dirname "$0")" && pwd)

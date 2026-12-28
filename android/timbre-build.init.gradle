@@ -1,3 +1,0 @@
-gradle.beforeProject { p ->
-    p.layout.buildDirectory.set(new File(System.getenv('TIMBRE_ANDROID_BUILD_DIR') ?: '/tmp/timbre-android-build', p.path.replace(':', '_')))
-}
