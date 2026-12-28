@@ -23,7 +23,7 @@ For the Android app. The first three need the user's phone. The app for tests 1 
 
 1. The engine on a phone: does it play at least as many songs as the present app? Open
 2. Sound from the Rust core with the screen off: does music go from song to song, without a gap? Open
-3. A real Timbre screen written in Rust (Dioxus, drawn by the web view): does it look the same, scroll smoothly and take typing, and how much memory and space does it take next to the present app? Open
+3. A real Timbre screen written in Rust (Dioxus, drawn by the web view): does it look the same, scroll smoothly and take typing, and how much memory and space does it take next to the present app? On a computer: yes, the same pixel for pixel, at 60 frames a second with 10,000 songs (`spike/screens`). On the phone: open
 4. The present phone library opens without loss, tried on a copy. Open
 
 What a first look at the building blocks found on 28 December 2026, as reported with the spec draft (https://claude.ai/artifact/XTzowZZurU2m7PLXhcQvtY). Nothing has run on a real phone yet:

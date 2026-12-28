@@ -34,6 +34,7 @@ public final class Main extends Activity {
         button(page, "2. Play songs, then turn the screen off", () -> startForegroundService(new Intent(this, Playback.class).setAction("play").putExtra("list", songs())));
         button(page, "Next song", Core::next);
         button(page, "Stop playing", () -> startService(new Intent(this, Playback.class).setAction("stop")));
+        button(page, "3. Look at three screens written in Rust", () -> startActivity(new Intent(this, Screens.class)));
         button(page, "Share the results", () -> startActivity(Intent.createChooser(
             new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, results()), "Share the results")));
         now = new TextView(this);
@@ -50,6 +51,7 @@ public final class Main extends Activity {
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 1);
         if (getIntent().getBooleanExtra("play", false))
             startForegroundService(new Intent(this, Playback.class).setAction("play").putExtra("list", songs()));
+        if (getIntent().getBooleanExtra("screens", false)) startActivity(new Intent(this, Screens.class));
         if (getIntent().getBooleanExtra("engine", false)) Core.testEngine(songs());
     }
 
