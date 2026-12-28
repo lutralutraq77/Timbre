@@ -8,7 +8,7 @@ Follows the user's nine-step **project build workflow** (the `project-build-work
 
 | Step | State |
 | --- | --- |
-| 1. Brief and risk test | open: brief drafted, waiting for approval; risk test not started |
+| 1. Brief and risk test | open: third draft of the brief, Android first, waiting for approval; risk test not started |
 | 2. Mock-up | open |
 | 3. Refine the front end | open |
 | 4. Spec outline | open |
@@ -19,9 +19,12 @@ Follows the user's nine-step **project build workflow** (the `project-build-work
 
 ## Risk test, after the brief is approved
 
-1. Timbre's present screens in a Rust window: do they look and work the same, and how much memory does it take next to today's Timbre? Open
-2. Sound in Rust: local and streamed songs, jumping within a song, and going to the next without a gap. Open
-3. The present library opens without loss, tried on a copy. Open
+For the Android app. The first three need the user's phone.
+
+1. The engine on a phone: does it play at least as many songs as the present app? Open
+2. Sound from the Rust core with the screen off: does music go from song to song, without a gap? Open
+3. Timbre's present screens on top of the Rust core: how much memory and space does that take next to the present app? Open
+4. The present phone library opens without loss, tried on a copy. Open
 
 ## Approvals
 

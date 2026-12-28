@@ -1,38 +1,40 @@
 # Brief: Timbre in Rust
 
-Draft of 28 December 2026, waiting for the user's yes.
+Third draft, 28 December 2026: both apps, Android first, as the user asked. Waiting for the user's yes.
 
-**For:** one person, the user, on their Linux computer, to play their own music and audiobooks and songs from YouTube Music.
+**For:** one person, the user, on their Android phone and later their Linux computer, to play their own music and audiobooks and songs from YouTube Music.
 
-**Why:** the same Timbre, without Electron, Java and Python inside it, so it is lighter and starts sooner.
+**Why:** one Rust core for both apps. The phone gets the engine that played more songs than Timbre's present one in tests on two computers, and loses the N-Zik code it was built on. The computer app later loses Electron, Java and Python.
 
-**Built in:** Rust, with the playback engine from Music Galaxy. Timbre's present screens are kept and shown in a Rust window, so the screens themselves stay JavaScript. Today's Timbre is the reference for how everything looks and works.
+**Built in:** Rust, with the playback engine from Music Galaxy. Timbre's present screens are kept, so the screens themselves stay JavaScript. On Android a thin layer of Kotlin stays too, for what Android only offers that way, such as playing in the background and the lock screen. Today's Timbre is the reference for how everything looks and works.
 
-## Must have
+## Must have: the Android app
 
-1. It opens your present library: songs, playlists, favourites, queue, settings and audiobook positions. The old files stay untouched, so you can go back.
+1. It opens your present library: songs, playlists, favourites, queue, settings and audiobook positions. Nothing in it is lost.
 2. Local music and audiobooks play, with chapters, saved positions and the sleep timer.
 3. Songs and live streams from YouTube Music can be searched and played, and a song that breaks off recovers by itself.
 4. Queue, shuffle, repeat and autoplay work as now, and the next song starts without a wait.
-5. Songs can be downloaded, and play without internet.
-6. The screens look and work as they do now, themes and your own CSS included.
-7. Media keys, the tray icon, playing with the window closed and choosing the sound output work.
-8. Looking after the library works: music folders, tags, duplicates, file checks, repair, export and statistics.
-9. Last.fm, Discord, the Internet Archive and SoundCloud work as now.
-10. It comes as an AppImage that updates itself.
-11. It uses at most half the memory of today's Timbre, measured on your computer while playing the same song.
+5. Music goes on from song to song with the screen off, and the lock screen's buttons work.
+6. Songs can be downloaded, and play without internet.
+7. The screens look and work as they do now, themes and your own CSS included.
+8. Import, export, conversion, Last.fm and choosing the sound output work as now.
+9. It takes no more memory or space than the present app.
+10. In the end it installs over the present Timbre and keeps its library. Until then, test versions install beside it as a separate app, so the present one stays usable.
+
+## Later: the computer app
+
+Everything today's computer app does, on the same core, with at most half its memory. It starts after the Android app is released. Its must-haves are added here then, and need a yes of their own.
 
 ## Not in the first release
 
-- The Android app. It stays as it is, and moving it to Rust gets a brief of its own.
-- New features, a new design, and sync between devices.
+The computer app, new features, a new design, and sync between devices.
 
 ## Time budget
 
-No date. Stop after the third feature and decide whether to go on: by then local and online songs play in the new app, and it can be compared with the old one.
+No date. Stop after the third feature and decide whether to go on: by then local and online songs play on your phone, and it can be compared with the present app.
 
 ## Stop or rethink if
 
-- The present screens don't work properly in a Rust window, or memory doesn't drop by half.
+- Music from the Rust core doesn't keep playing on your phone with the screen off.
+- The new app plays fewer songs than the present one on your phone.
 - Your library can't be carried over without loss.
-- The new app plays fewer songs than today's Timbre on your computer.
