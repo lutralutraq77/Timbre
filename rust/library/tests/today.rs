@@ -65,3 +65,15 @@ fn never_writes_in_the_folder() {
     open(&folder).unwrap();
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
 }
+
+#[test]
+fn a_song_with_a_strange_detail_is_still_shown_and_the_loss_is_noted() {
+    let list = json!([{"id": "local:1", "kind": "local", "title": "One", "trackNumber": "3/12", "book": null, "downloaded": 1, "bitrate": {}}, {"id": "aaaaaaaaaaa", "kind": "other", "title": 1999}]);
+    let today = open(&folder("details", &json!({"library": list, "timbre": {"positions": {"a": null, "b": 4}, "playCounts": null}}))).unwrap();
+    let songs = &today.saved.library.songs;
+    assert_eq!((songs.len(), today.unreadable()), (2, 0));
+    assert_eq!((songs[0].track_number, songs[0].book, songs[0].downloaded, songs[0].kind), (3.0, false, true, Kind::Local));
+    assert_eq!((songs[1].title.as_str(), songs[1].kind), ("1999", Kind::Youtube));
+    assert_eq!(today.saved.choices.positions["b"], 4.0);
+    assert!(today.problems().iter().any(|line| line.ends_with("trackNumber")), "{:?}", today.problems());
+}

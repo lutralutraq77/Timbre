@@ -8,7 +8,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
-use timbre_convert::{convert, file_name, Format, Library};
+use timbre_convert::{convert, file_name, Format, Library, CANCELLED};
 use timbre_downloads::{Broken, Online, Remote};
 use timbre_library::{Kind, Song};
 
@@ -108,7 +108,18 @@ impl Core {
         if let Some(path) = self.store.download_of(&song.id) {
             return Ok(path);
         }
-        self.runtime.block_on(self.cache.keep(&YouTube::new(self.engine.clone(), song), &song.id))
+        let source = YouTube::new(self.engine.clone(), song);
+        let cancelled = async {
+            while !self.work.cancel.load(SeqCst) {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+        };
+        self.runtime.block_on(async {
+            tokio::select! {
+                path = self.cache.keep(&source, &song.id) => path,
+                () = cancelled => Err(CANCELLED.into()),
+            }
+        })
     }
 
     /// Gets a song ready to be saved, and says what to call the file

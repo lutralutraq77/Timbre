@@ -128,6 +128,14 @@ pub fn find(query: &str, library: &Library, found: &Found, playlists: &[Playlist
     Results { words, own, artists, albums, playlists, best, songs }
 }
 
+/// What a link led to, once it was opened
+pub fn behind_link(link: &str, searched: &str, found: &Found) -> Results {
+    if link.trim() != searched {
+        return Results::default();
+    }
+    Results { songs: found.songs.clone(), best: found.songs.first().cloned().map(Best::Song), ..Results::default() }
+}
+
 /// Cuts a title into pieces, telling which ones match a word of the query
 pub fn pieces(text: &str, words: &[String]) -> Vec<(String, bool)> {
     let chars: Vec<char> = text.chars().collect();
@@ -166,7 +174,7 @@ mod tests {
         Rc::new(Song { id: id.into(), title: title.into(), artist: artist.into(), album: album.into(), artist_id, online, ..Song::default() })
     }
     fn library() -> Library {
-        Library::new(&[song("1", "Low Tide", "Finch", "Harbour", false), song("2", "Tide", "Roe", "Dusk", false)], &[], &Default::default())
+        Library::new(&[song("1", "Low Tide", "Finch", "Harbour", false), song("2", "Tide", "Roe", "Dusk", false)], &[], |_, _| None)
     }
 
     #[test]
@@ -201,5 +209,13 @@ mod tests {
         let shown: Vec<_> = pieces("Low TiDE É", &words);
         assert_eq!(shown, [("Low ".into(), false), ("Ti".into(), true), ("DE ".into(), false), ("É".into(), true)]);
         assert_eq!(pieces("Low", &[]), [("Low".to_string(), false)]);
+    }
+
+    #[test]
+    fn a_link_shows_its_song_only_once_it_was_opened() {
+        let found = Found { songs: vec![song("w1", "Somewhere", "Kay", "Sea", true)], ..Found::default() };
+        let opened = behind_link(" https://youtu.be/w1", "https://youtu.be/w1", &found);
+        assert_eq!((opened.songs.len(), opened.own, opened.best), (1, 0, Some(Best::Song(found.songs[0].clone()))));
+        assert_eq!(behind_link("https://youtu.be/w2", "https://youtu.be/w1", &found), Results::default());
     }
 }

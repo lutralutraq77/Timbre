@@ -18,6 +18,9 @@ pub struct Store {
     /// Goes up when songs came or went, so the screens read the library again
     version: AtomicU64,
     writing: Mutex<()>,
+    /// Why the library couldn't be written, until the user was told
+    trouble: Mutex<Option<String>>,
+    failing: AtomicBool,
 }
 
 /// What the screens changed. Only what is there counts.
@@ -57,7 +60,7 @@ impl Store {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         keep_first(folder).map_err(|e| format!("Could not put a copy of the library aside: {e}"))?;
         let library = if folder.join("library.json").exists() || folder.join("library.json.bak").exists() { open(folder)? } else { empty() };
-        Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), version: AtomicU64::new(0), writing: Mutex::default() })
+        Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), version: AtomicU64::new(0), writing: Mutex::default(), trouble: Mutex::default(), failing: AtomicBool::new(false) })
     }
 
     fn library(&self) -> MutexGuard<'_, Opened> {
@@ -254,9 +257,20 @@ impl Store {
             (saved.settings.shuffle, saved.settings.repeat, saved.settings.autoplay) = (shuffle, repeat, autoplay);
             serde_json::to_vec(saved)
         };
-        if text.is_err() || put(&self.folder.join("library.json"), &text.unwrap_or_default()).is_err() {
+        let done = text.map_err(|e| e.to_string()).and_then(|text| put(&self.folder.join("library.json"), &text).map_err(|e| e.to_string()));
+        if let Err(why) = &done {
             self.changed();
+            // It is tried again every two seconds, but said once
+            if !self.failing.load(SeqCst) {
+                *self.trouble.lock().unwrap() = Some(format!("Your library could not be saved: {why}"));
+            }
         }
+        self.failing.store(done.is_err(), SeqCst);
+    }
+
+    /// What the user has to know, once
+    pub fn trouble(&self) -> Option<String> {
+        self.trouble.lock().unwrap().take()
     }
 
     /// Replaces this library with the one in `folder`. The old one stays beside it as `before-….json`.

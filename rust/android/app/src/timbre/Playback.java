@@ -185,7 +185,7 @@ public final class Playback extends Service {
             byte[] data;
             if ("appassets.androidplatform.net".equals(uri.getHost()))
                 data = java.nio.file.Files.readAllBytes(new File(new File(Core.library(this), "covers"), uri.getLastPathSegment()).toPath());
-            else if ("https".equals(uri.getScheme())) {
+            else if ("https".equals(uri.getScheme()) && Main.PICTURES.contains(uri.getHost())) {
                 HttpURLConnection line = (HttpURLConnection) new URL(address).openConnection();
                 line.setConnectTimeout(8000);
                 line.setReadTimeout(8000);

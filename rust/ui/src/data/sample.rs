@@ -59,7 +59,7 @@ fn own(id: usize, title: String, artist: &str, album: &str, seconds: u32, track:
     let lossless = format == "FLAC";
     Song {
         id: format!("t{id}"), title, artist: artist.into(), album: album.into(), year: "2025".into(), track, seconds, format: format.into(),
-        bytes: seconds as u64 * if lossless { 110_000 } else { 32_000 }, bitrate: if lossless { 880_000 } else { 256_000 },
+        bytes: seconds as u64 * if lossless { 110_000 } else { 32_000 }, bitrate: if lossless { 880_000 } else { 256_000 }, sample_rate: 44_100, channels: 2,
         days_since_added: id as u32, artwork: cover(album), ..Song::default()
     }
 }
@@ -184,9 +184,9 @@ pub async fn discover(mood: String) -> Result<Vec<SongRef>, String> {
     Ok(if picks.is_empty() { online().into_iter().take(12).collect() } else { picks })
 }
 
-pub async fn related(_song: SongRef) -> Vec<SongRef> {
+pub async fn related(_song: SongRef) -> Result<Vec<SongRef>, String> {
     sleep(300).await;
-    online().into_iter().take(12).collect()
+    Ok(online().into_iter().take(12).collect())
 }
 
 pub async fn artist_page(artist: ArtistRef) -> Result<ArtistPage, String> {
@@ -207,9 +207,13 @@ pub async fn artist_page(artist: ArtistRef) -> Result<ArtistPage, String> {
     })
 }
 
-pub async fn artist_songs(_list: String) -> Vec<SongRef> {
+pub async fn artist_face(_artist: ArtistRef) -> Result<ArtistRef, String> {
+    Err("There are no photos here.".into())
+}
+
+pub async fn artist_songs(_list: String) -> Result<Vec<SongRef>, String> {
     sleep(300).await;
-    online().into_iter().take(12).collect()
+    Ok(online().into_iter().take(12).collect())
 }
 
 pub async fn album_page(album: AlbumRef) -> Result<AlbumPage, String> {
@@ -230,7 +234,7 @@ pub async fn download(song: SongRef, progress: impl Fn(u32) -> bool) -> Option<S
     }
     Some(Rc::new(Song {
         id: format!("saved-{}", song.id), source_id: song.id.clone(), online: false, downloaded: true, format: "Opus".into(),
-        bytes: song.seconds as u64 * 32_000, bitrate: 160_000, track: 1, days_since_added: 0, ..(*song).clone()
+        bytes: song.seconds as u64 * 32_000, bitrate: 160_000, sample_rate: 44_100, channels: 2, track: 1, days_since_added: 0, ..(*song).clone()
     }))
 }
 

@@ -120,7 +120,7 @@ pub fn BookPage(id: String) -> Element {
 pub fn Files() -> Element {
     let app: App = use_context();
     let mut chosen = use_signal(|| None::<String>);
-    let files: Vec<_> = app.songs.read().iter().map(|s| (file_of(s), s.clone())).collect();
+    let files: Vec<_> = app.songs.read().iter().filter(|s| !s.online).map(|s| (file_of(s), s.clone())).collect();
     let folder_of = |file: &str| file.rsplit_once('/').map_or("", |f| f.0).to_string();
     let mut folders: Vec<String> = files.iter().map(|(file, _)| folder_of(file)).collect();
     folders.sort();

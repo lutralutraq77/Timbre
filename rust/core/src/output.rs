@@ -235,11 +235,13 @@ impl Output {
 
     /// Opens the phone's sound output, again when it goes away, as when headphones are unplugged, and
     /// not at all while nothing plays.
-    pub fn open(self: &Arc<Self>, log: impl Fn(String) + Send + 'static) {
+    /// `log` is for looking into trouble later, `tell` for the user.
+    pub fn open(self: &Arc<Self>, log: impl Fn(String) + Send + 'static, tell: impl Fn(String) + Send + 'static) {
         let output = self.clone();
         std::thread::spawn(move || {
             let mut stream = None;
             let mut quiet = Instant::now();
+            let (mut failing, mut missing) = (false, String::new());
             while !output.closed.load(SeqCst) {
                 let paused = output.paused.load(SeqCst);
                 if !paused {
@@ -252,9 +254,19 @@ impl Output {
                     stream = None;
                 } else if !paused && stream.is_none() {
                     match output.start() {
-                        Ok(started) => stream = Some(started),
+                        Ok((started, gone)) => {
+                            stream = Some(started);
+                            failing = false;
+                            if !gone.is_empty() && gone != missing {
+                                tell("Saved output unavailable. Using the default.".into());
+                            }
+                            missing = gone;
+                        }
                         Err(error) => {
                             log(format!("sound output failed: {error}"));
+                            if !std::mem::replace(&mut failing, true) {
+                                tell("No sound output is available. Timbre keeps trying.".into());
+                            }
                             std::thread::sleep(Duration::from_secs(1));
                         }
                     }
@@ -264,11 +276,13 @@ impl Output {
         });
     }
 
-    fn start(self: &Arc<Self>) -> Result<cpal::Stream, String> {
+    /// With the chosen output, if that one is gone
+    fn start(self: &Arc<Self>) -> Result<(cpal::Stream, String), String> {
         let host = cpal::default_host();
         let chosen = self.device.lock().unwrap().clone();
         let own = if chosen.is_empty() { None } else { host.output_devices().ok().and_then(|mut all| all.find(|device| device.id().is_ok_and(|id| id.id() == chosen))) };
         // Headphones that are gone, for one
+        let gone = if own.is_none() { chosen.clone() } else { String::new() };
         let device = own.or_else(|| host.default_output_device()).ok_or("no sound output")?;
         let config = cpal::StreamConfig { channels: 2, sample_rate: self.rate, buffer_size: cpal::BufferSize::Default };
         let (mine, broken) = (self.clone(), self.clone());
@@ -279,7 +293,7 @@ impl Output {
         };
         let stream = device.build_output_stream(config, move |out: &mut [f32], _: &cpal::OutputCallbackInfo| mine.fill(out), failed, None).map_err(|e| e.to_string())?;
         stream.play().map_err(|e| e.to_string())?;
-        Ok(stream)
+        Ok((stream, gone))
     }
 
     pub fn close(&self) {

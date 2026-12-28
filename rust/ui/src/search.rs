@@ -1,7 +1,7 @@
 //! The search page
 
 use crate::data::SongRef;
-use crate::find::{find, pieces, AlbumHit, ArtistHit, Best, Results};
+use crate::find::{behind_link, find, pieces, AlbumHit, ArtistHit, Best};
 use crate::parts::*;
 use crate::state::{is_link, App, Place};
 use crate::web;
@@ -65,7 +65,7 @@ pub fn Search() -> Element {
     let mut show = use_signal(|| Show::All);
     let results = use_memo(move || {
         let query = app.query.read();
-        if is_link(query.trim()) { Results::default() } else { find(&query, &app.library.read(), &app.found.read(), &app.all_playlists()) }
+        if is_link(query.trim()) { behind_link(&query, &app.searched.read(), &app.found.read()) } else { find(&query, &app.library.read(), &app.found.read(), &app.all_playlists()) }
     });
     let query = app.query.read().trim().to_string();
     if query.is_empty() {

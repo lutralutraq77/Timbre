@@ -18,9 +18,34 @@ use std::collections::BTreeMap;
 
 /// Today's app writes some unknown numbers as `null`, and the year of a song from an online album's
 /// page as text: "2019".
+///
+/// One field that makes no sense must not hide a whole song, so it counts as unknown.
 fn number<'de, D: Deserializer<'de>>(from: D) -> Result<f64, D::Error> {
-    let value = Value::deserialize(from)?;
-    as_number(&value).ok_or_else(|| serde::de::Error::custom(format!("not a number: {value}")))
+    Ok(roughly(&Value::deserialize(from)?))
+}
+
+/// "3/12", as some files number their tracks, is 3
+fn roughly(value: &Value) -> f64 {
+    let start = |text: &str| text.trim().split(|c: char| !c.is_ascii_digit()).next().and_then(|digits| digits.parse().ok());
+    as_number(value).or_else(|| value.as_str().and_then(start)).unwrap_or(0.0)
+}
+
+fn numbers<'de, D: Deserializer<'de>>(from: D) -> Result<BTreeMap<String, f64>, D::Error> {
+    let all = Option::<BTreeMap<String, Value>>::deserialize(from)?.unwrap_or_default();
+    Ok(all.into_iter().map(|(id, value)| (id, roughly(&value))).collect())
+}
+
+fn kind<'de, D: Deserializer<'de>>(from: D) -> Result<Kind, D::Error> {
+    Ok(if Value::deserialize(from)? == "local" { Kind::Local } else { Kind::Youtube })
+}
+
+fn yes<'de, D: Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(match Value::deserialize(from)? {
+        Value::Bool(yes) => yes,
+        Value::Number(number) => number.as_f64() != Some(0.0),
+        Value::String(text) => text == "true",
+        _ => false,
+    })
 }
 
 fn as_number(value: &Value) -> Option<f64> {
@@ -34,7 +59,11 @@ fn as_number(value: &Value) -> Option<f64> {
 }
 
 fn text<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
-    Ok(Option::<String>::deserialize(from)?.unwrap_or_default())
+    Ok(match Value::deserialize(from)? {
+        Value::String(text) => text,
+        Value::Number(number) => number.to_string(),
+        _ => String::new(),
+    })
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +81,7 @@ pub enum Kind {
 pub struct Song {
     /// YouTube's id, `local:` and a name, or that with `:chapter:` and a number
     pub id: String,
+    #[serde(deserialize_with = "kind")]
     pub kind: Kind,
     #[serde(deserialize_with = "text")]
     pub title: String,
@@ -79,6 +109,7 @@ pub struct Song {
     pub sample_rate: f64,
     #[serde(deserialize_with = "number")]
     pub channels: f64,
+    #[serde(deserialize_with = "yes")]
     pub book: bool,
     #[serde(deserialize_with = "text")]
     pub narrator: String,
@@ -92,6 +123,7 @@ pub struct Song {
     /// Milliseconds since 1970
     #[serde(deserialize_with = "number")]
     pub added: f64,
+    #[serde(deserialize_with = "yes")]
     pub downloaded: bool,
     /// The song on YouTube that a download came from
     #[serde(deserialize_with = "text")]
@@ -188,7 +220,9 @@ pub struct Choices {
     #[serde(deserialize_with = "text")]
     pub output_id: String,
     /// Seconds into each audiobook chapter, by song id
+    #[serde(deserialize_with = "numbers")]
     pub positions: BTreeMap<String, f64>,
+    #[serde(deserialize_with = "numbers")]
     pub play_counts: BTreeMap<String, f64>,
     #[serde(flatten)]
     pub other: Map<String, Value>,

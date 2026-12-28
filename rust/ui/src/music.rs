@@ -271,7 +271,8 @@ pub fn Artists() -> Element {
 pub fn Downloads() -> Element {
     let mut app: App = use_context();
     let library = (app.library)();
-    let total = library.songs.len();
+    let here: Vec<SongRef> = library.songs.iter().filter(|song| !song.online).cloned().collect();
+    let total = here.len();
     if total == 0 {
         return rsx! {
             div { class: "status-page",
@@ -290,7 +291,7 @@ pub fn Downloads() -> Element {
         section { "data-screen-label": "Music", class: "page wide-page",
             div { class: "page-toolbar", span { class: "dim-label", {count(total, "song")} " saved on this device" } }
             div { class: "boxed-list track-list",
-                for (index , song) in library.songs.iter().take((app.window)()).cloned().enumerate() {
+                for (index , song) in here.iter().take((app.window)()).cloned().enumerate() {
                     TrackRow { key: "{song.id}", song: song.clone(), actions: actions_if_open(app, &song, None),
                         span { class: "track-num", "{index + 1}" }
                         span { class: "row-text",
@@ -609,8 +610,11 @@ fn Songs(title: &'static str, songs: Vec<SongRef>, #[props(default)] more_of: Op
             if let Some(list) = more_of {
                 busy.set(true);
                 let songs = crate::data::artist_songs(list).await;
-                full.set(Some(songs));
                 busy.set(false);
+                match songs {
+                    Ok(songs) => full.set(Some(songs)),
+                    Err(error) => return app.say(error),
+                }
             }
             all.set(true);
         }
@@ -683,7 +687,7 @@ pub fn TrackPage(song: SongRef) -> Element {
     let cards = [
         ("Plays", plays.to_string(), "since it was added".to_string()),
         ("Length", time(song.seconds), format.clone()),
-        ("Format", format.clone(), "44100 Hz".into()),
+        ("Format", format.clone(), if song.sample_rate > 0 { format!("{} Hz", song.sample_rate) } else { String::new() }),
         ("Size", size_or(&song, "—"), String::new()),
     ];
     let fields = [
@@ -692,7 +696,7 @@ pub fn TrackPage(song: SongRef) -> Element {
         ("Artist", song.artist.clone()),
         ("Format", format),
         ("Bitrate", bitrate(&song)),
-        ("Channels", "2".into()),
+        ("Channels", if song.channels > 0 { song.channels.to_string() } else { "Not reported".into() }),
     ];
     rsx! {
         section { "data-screen-label": "Track", class: "page",

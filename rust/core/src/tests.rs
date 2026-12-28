@@ -429,3 +429,71 @@ fn an_artists_photo_adds_to_what_was_known() {
     store.save(serde_json::from_value(json!({ "artistMetadata": { "A": { "artwork": "new" }, "C": { "artwork": "c" } } })).unwrap());
     assert_eq!(store.whole().unwrap()["choices"]["artistMetadata"], json!({ "A": { "artistId": "UC1", "artwork": "new" }, "B": { "artwork": "b" }, "C": { "artwork": "c" } }));
 }
+
+#[test]
+fn a_message_reaches_the_screens_whoever_else_looks_at_the_player() {
+    let (desk, songs) = desk("messages", &[1.0]);
+    desk.player.play(vec![Song { id: "gone".into(), ..songs[0].clone() }], 0);
+    desk.player.glance();
+    desk.player.previous();
+    assert_eq!(desk.player.status().messages.len(), 1);
+    assert!(desk.player.status().messages.is_empty(), "said once");
+}
+
+#[test]
+fn autoplay_gives_up_with_a_reason() {
+    let (desk, songs) = desk("give-up", &[1.0]);
+    desk.player.choose(None, None, Some(true));
+    desk.player.play(songs.clone(), 0);
+    desk.listen(1.5);
+    let turn = desk.seen.lock().unwrap().asked[0].1;
+    for _ in 0..3 {
+        assert!(desk.player.status().playing);
+        desk.player.found_similar(turn, Err("no connection".into()));
+    }
+    let status = desk.player.status();
+    assert_eq!((status.playing, status.loading, status.messages), (false, false, vec!["Autoplay: no connection".to_string()]));
+}
+
+#[test]
+fn a_finished_chapter_is_remembered_as_heard_and_starts_over() {
+    let home = folder("heard");
+    let file = tone(&home, "book.wav", 10.0, 3277);
+    let core = Core::with(&home, &home, RATE).unwrap();
+    let chapter = |n: u32, start_time: f64, end_time: f64| Song { id: format!("local:b:chapter:{n}"), kind: Kind::Local, book: true, start_time, end_time, duration: end_time - start_time, ..Song::default() };
+    let chapters = vec![chapter(0, 0.0, 4.0), chapter(1, 4.0, 10.0)];
+    core.store.add(chapters.clone(), chapters.iter().map(|c| (c.id.clone(), file.to_string_lossy().into_owned())).collect());
+    let around = core.player.clone();
+    around.play(chapters.clone(), 0);
+    let mut piece = [0f32; 1600];
+    for _ in 0..600 {
+        core.player.tick();
+        std::thread::sleep(Duration::from_millis(1));
+        core.out.fill(&mut piece);
+        if core.player.glance().at == 1 {
+            break;
+        }
+    }
+    core.save();
+    let again = Core::with(&home, &home, RATE).unwrap();
+    assert_eq!(again.tell("library", "null").unwrap()["choices"]["positions"]["local:b:chapter:0"], 4.0);
+    again.player.play_at(0);
+    again.player.tick();
+    assert!(again.player.glance().elapsed < 0.1, "from its start: {}", again.player.glance().elapsed);
+}
+
+#[test]
+fn a_library_that_can_not_be_saved_is_mentioned_once() {
+    let home = folder("full");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    std::fs::create_dir_all(home.join("library.json.new")).unwrap(); // in the way
+    core.save();
+    core.save();
+    let messages = |core: &Core| core.tell("state", "null").unwrap()["messages"].as_array().unwrap().len();
+    assert_eq!((messages(&core), messages(&core)), (1, 0));
+    core.save();
+    assert_eq!(messages(&core), 0, "not again while it goes on");
+    std::fs::remove_dir(home.join("library.json.new")).unwrap();
+    core.save();
+    assert!(home.join("library.json").exists());
+}

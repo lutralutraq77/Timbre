@@ -7,7 +7,7 @@ A piece is done once it is checked and merged.
 ## Pieces
 
 1. The screens (`rust/ui`): in progress. All are there with made-up music; connected to the player, search and downloads in app 0.1; design approved on 28 December 2026. Left: merging
-2. Reading today's library (`rust/library`): in progress. Today's app 1.0.2 can save a copy, and app 0.1 opens it. Left: a try with lutralutra's own library, and merging
+2. Reading today's library (`rust/library`): in progress. Today's app 1.0.2 can save a copy, and app 0.1 opens it. lutralutra's own library opened in 0.3, though not all of it came across, which is fine with them. Left: merging
 3. Importing music and audiobooks (`rust/files`): in progress. Connected in app 0.2: files, folders and audiobooks. Left: a try on the phone, and merging
 4. Downloads and the offline cache (`rust/downloads`): in progress. Both connected in app 0.2, though the cloud can't fetch the sound itself. Left: a try on the phone, and merging
 5. Last.fm (`rust/lastfm`): in progress. Connected in app 0.2, the account encrypted as in today's app. Left: signing in for real, which the cloud can't, and merging

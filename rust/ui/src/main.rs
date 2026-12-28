@@ -28,6 +28,7 @@ fn Timbre() -> Element {
         listen(app);
         app.look();
         app.load_home("All");
+        app.load_faces();
         spawn(async move {
             loop {
                 if web::has_core() {
@@ -112,6 +113,7 @@ fn listen(mut app: App) {
         dioxus::core::Runtime::current().in_scope(ScopeId::ROOT, work);
     };
     let again = inside.clone();
+    let shared_inside = inside.clone();
     let resize = Closure::<dyn FnMut()>::new(move || {
         again(&mut || {
             let width = web::width();
@@ -127,6 +129,9 @@ fn listen(mut app: App) {
     });
     let _ = web::window().add_event_listener_with_callback("resize", resize.as_ref().unchecked_ref());
     let _ = js_sys::Reflect::set(&web::window(), &JsValue::from_str("timbreBack"), back.as_ref());
+    let shared = Closure::<dyn FnMut(String)>::new(move |text: String| shared_inside(&mut || app.open_shared(text.clone())));
+    let _ = js_sys::Reflect::set(&web::window(), &JsValue::from_str("timbreOpen"), shared.as_ref());
+    shared.forget();
     resize.forget();
     back.forget();
 }

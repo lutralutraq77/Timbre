@@ -33,6 +33,13 @@ pub fn random(below: usize) -> usize {
     (js_sys::Math::random() * below as f64) as usize
 }
 
+/// The number of the first element that isn't scrolled out at the top
+pub fn first_in_view(selector: &str) -> usize {
+    let Some(all) = window().document().and_then(|page| page.query_selector_all(selector).ok()) else { return 0 };
+    let shown = |at: &u32| all.item(*at).and_then(|node| node.dyn_into::<web_sys::Element>().ok()).is_some_and(|element| element.get_bounding_client_rect().bottom() > 0.0);
+    (0..all.length()).find(shown).unwrap_or(0) as usize
+}
+
 pub fn width() -> u32 {
     window().inner_width().ok().and_then(|w| w.as_f64()).unwrap_or(412.0) as u32
 }

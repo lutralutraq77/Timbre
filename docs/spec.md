@@ -1,6 +1,6 @@
 # Spec of Timbre in Rust, the Android app
 
-What the app has and does, one line each. Written from the approved screens (`rust/ui`) and the code on 28 December 2026. What is asked for but not built is marked **open**. Not checked yet: see step 5 in [progress.md](progress.md).
+What the app has and does, one line each. Written from the approved screens (`rust/ui`) and the code on 28 December 2026. What is asked for but not built is marked **open**. Checked against the screens and the code the same day: [contradictions.md](contradictions.md) has what is still to be decided.
 
 **Contract:** the data has one typed description, in Rust: `rust/library/src/lib.rs` (songs, playlists, choices, what is saved), `online.rs` (artists, albums, search results) and `queue.rs`. The made-up music of the screens (`rust/ui/src/data/sample.rs`) and the core use the same types. What passes between screens and core is in `rust/ui/src/data/core.rs`. This stands in for the workflow's `src/contract/`.
 
@@ -35,7 +35,7 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | M9 | Downloads | Every song on the device with album, format and length, 400 at a time. Empty: Import Music… and Search Online |
 | M10 | Playlists | New Playlist…, Favourites first, then the user's own. Albums below, sorted by Recent, Title or Artist, each with Play |
 | M11 | Playlist page | Play, Delete Playlist… (not for Favourites), the songs. Empty states for both kinds |
-| M12 | Artists | A photo or a person icon, songs and albums counted. Missing photos are looked up while the page is open. Empty: Search Music |
+| M12 | Artists | A photo, songs and albums counted. Missing photos are looked up when the app opens, five at a time and those in view first, and kept. Until then a person icon. An artist without a photo gets a song's picture. Empty: Search Music |
 | M13 | Artist page | Play, Shuffle, In Your Library, Popular (five, See All), Albums, Singles & EPs, Similar Artists, About (More, Less). Loading and error with Retry. An artist of files only is not looked up |
 | M14 | Own album | Artist, year, tracks and format, Play, Shuffle, the tracks |
 | M15 | Online album | The same from YouTube Music, with loading and error with Retry |
@@ -75,7 +75,7 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | P5 | Queue | A tap plays, × removes. The song that plays can't be removed. Held: M18 |
 | P6 | Sleep timer | Off, 15, 30, 45 minutes, 1 hour, end of this song or chapter, Custom (1 to 600 minutes) |
 | P7 | Shuffle, repeat, autoplay | Repeat goes off, all, one. Shuffle and repeat have buttons only on a wide screen. Autoplay is in Preferences |
-| P8 | Lock screen and notification | Title, artist or YouTube's line with views and likes, cover, position, Previous, Play or Pause, Next |
+| P8 | Lock screen and notification | Title, artist or YouTube's line with views and likes, cover, position, Previous, Play or Pause, Next. Goes away after ten minutes of pause |
 
 ## 6. Dialogs
 
@@ -100,15 +100,17 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | R6 | Offline Cache | How much is held, Clear, a limit from 128 to 4096 MB |
 | R7 | Saved Songs | Space and number, Refresh |
 | R8 | Search History | Number, Clear |
-| R9 | Automatic Updates | Check for Updates opens the page with releases |
+| R9 | Automatic Updates | The version. Check for Updates opens the page with releases |
 
 ## 8. Outside the screens
 
 | ID | What | Does |
 | --- | --- | --- |
-| O1 | Open library copy | Long press on the icon. Asks, then replaces this app's lists and settings with those in the file |
+| O1 | Open library copy | Long press on the icon, or opening the file with Timbre. Asks, then replaces this app's lists and settings with those in the file |
 | O2 | Share what happened | Long press on the icon. The log, with titles but no addresses |
 | O3 | Save a Copy of the Library… | In the menu of today's app 1.0.2 only. **open** here |
+| O4 | Links and shared text | A YouTube link opened with Timbre, or text shared to it, is searched for |
+| O5 | Start fails | "Timbre could not start." and why |
 
 ## Shared rules
 
@@ -123,12 +125,12 @@ What the app has and does, one line each. Written from the approved screens (`ru
 
 **Playing**
 
-7. A song is looked for in downloads, then in the offline cache, then online. A song that played to its end is put in the cache.
+7. A song is looked for in downloads, then in the offline cache, then online. A song is put in the cache once all of it has arrived.
 8. The next song is made ready ahead, so that it starts without a wait.
 9. A song that breaks off is asked for again where it stopped. Songs that YouTube refuses are not.
 10. A song that came by itself and doesn't play is skipped, at most three in a row. One that the user chose stops with a message.
-11. A play counts once half the song or 30 seconds were heard, whichever is less.
-12. A book's chapter goes on where it stopped. A chapter heard to its end starts afresh.
+11. A play counts once the position passes half the song or 30 seconds, whichever is less.
+12. A book's chapter goes on where it stopped. A chapter heard to its end counts as finished, and starts afresh when played again.
 13. When the queue runs out with autoplay on, similar songs follow. Without a connection, music on the device does.
 14. Another app that takes the sound pauses Timbre. So does unplugging headphones.
 15. Live streams from YouTube Music play. **open**: they say they can't be played yet.

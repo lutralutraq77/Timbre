@@ -21,7 +21,7 @@ pub fn Settings() -> Element {
     use_hook(move || app.refresh_settings());
     let (bytes, songs) = (app.cache)();
     let limit = (app.cache_limit)();
-    let own: Vec<_> = app.songs.read().iter().filter(|s| !s.book).cloned().collect();
+    let own: Vec<_> = app.songs.read().iter().filter(|s| !s.book && !s.online).cloned().collect();
     let used: u64 = own.iter().map(|s| s.bytes).sum();
     let searches = app.history.read().len();
     rsx! {

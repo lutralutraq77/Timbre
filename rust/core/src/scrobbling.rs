@@ -72,7 +72,7 @@ impl Scrobbling {
     pub async fn follow(self: Arc<Self>, player: Arc<Player>) {
         let mut listening = Listening::default();
         loop {
-            let status = player.status();
+            let status = player.glance();
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
             // Loading isn't listening
             let event = listening.update(status.song.as_deref(), status.playing && !status.loading, status.duration, now);

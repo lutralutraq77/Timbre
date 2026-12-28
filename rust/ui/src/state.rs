@@ -4,6 +4,7 @@ use crate::data::{self, AlbumPage, AlbumRef, ArtistPage, ArtistRef, Book, Found,
 use crate::web;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use timbre_library::Repeat;
@@ -11,6 +12,8 @@ use timbre_library::Repeat;
 pub type Queue = timbre_library::Queue<SongRef>;
 
 pub const WINDOW: usize = 400;
+/// More would keep a search waiting
+const FACES_AT_ONCE: usize = 5;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Place {
@@ -148,8 +151,9 @@ pub struct App {
     pub artist_pages: Signal<HashMap<String, Page<ArtistPage>>>,
     /// Photos of the artists in the library, by name
     faces: Signal<HashMap<String, String>>,
-    /// Artists whose photo was looked for since the app opened
-    faces_asked: Signal<HashSet<String>>,
+    /// Artists whose photo was looked for in vain since the app opened
+    faces_missing: Signal<HashSet<String>>,
+    looking_for_faces: Signal<bool>,
     pub album_pages: Signal<HashMap<String, Page<AlbumPage>>>,
 
     pub jobs: Signal<BTreeMap<String, (SongRef, String)>>,
@@ -181,9 +185,13 @@ impl App {
         let playlists = Signal::new(saved.playlists);
         let positions = Signal::new(saved.positions.into_iter().collect());
         let faces = Signal::new(saved.faces);
+        let faces_missing = Signal::new(HashSet::<String>::new());
         let library = Memo::new(move || {
             let liked: Vec<SongRef> = favourites.read().iter().chain(playlists.read().iter().flat_map(|p| &p.songs)).cloned().collect();
-            Rc::new(Library::new(&songs.read(), &liked, &faces.read()))
+            let (faces, missing) = (faces.read(), faces_missing.read());
+            // Not a song's picture first and the photo later: until it is known, a plain person
+            let coming = |name: &str, songs: &[SongRef]| web::has_core() && !missing.contains(name) && known_online(songs).is_some();
+            Rc::new(Library::new(&songs.read(), &liked, |name, songs| faces.get(name).cloned().or_else(|| coming(name, songs).then(String::new))))
         });
         Self {
             place: Signal::new(Place::Home),
@@ -231,7 +239,8 @@ impl App {
             albums: Signal::default(),
             artist_pages: Signal::default(),
             faces,
-            faces_asked: Signal::default(),
+            faces_missing,
+            looking_for_faces: Signal::default(),
             album_pages: Signal::default(),
             jobs: Signal::default(),
             importing: Signal::default(),
@@ -352,7 +361,6 @@ impl App {
         }
         match &place {
             Place::Artist(key) => self.load_artist(key),
-            Place::Artists => self.load_faces(),
             Place::Album(key) => self.load_album(key),
             _ => {}
         }
@@ -555,6 +563,7 @@ impl App {
             set(self.songs, saved.songs);
             set(self.favourites, saved.favourites);
             set(self.playlists, saved.playlists);
+            self.load_faces();
         }
         for message in state.messages {
             self.say(message);
@@ -639,7 +648,7 @@ impl App {
                 }
             }
             if self.queue.peek().runs_out() {
-                let similar = data::related(song).await;
+                let similar = data::related(song).await.unwrap_or_default();
                 if *self.loads.peek() == load {
                     self.queue.write().add_similar(similar);
                 }
@@ -656,7 +665,7 @@ impl App {
             if !self.tell("toggle", ()) {
                 self.playing.toggle();
             }
-        } else if let Some(song) = self.library.peek().songs.first() {
+        } else if let Some(song) = self.songs.peek().iter().find(|song| !song.book).or(self.songs.peek().first()) {
             self.play_with_its_album(song);
         }
     }
@@ -882,7 +891,7 @@ impl App {
         spawn_forever(async move {
             let seed = self.current().filter(|s| s.online).filter(|_| mood == "All");
             let songs = match &seed {
-                Some(song) => Ok(data::related(song.clone()).await),
+                Some(song) => data::related(song.clone()).await,
                 None => data::discover(mood.into()).await,
             };
             if *self.mood.peek() != mood {
@@ -897,6 +906,13 @@ impl App {
                 Err(_) => self.feed_error.set("Recommendations are unavailable right now.".into()),
             }
         });
+    }
+
+    /// A link or words that another app shared, or a YouTube address opened with Timbre
+    pub fn open_shared(mut self, text: String) {
+        self.dialog.set(None);
+        self.go_search();
+        if is_link(text.trim()) { self.search(&text) } else { self.type_query(text) }
     }
 
     fn stop_searching(mut self) {
@@ -926,11 +942,14 @@ impl App {
             if *self.searches.peek() != this {
                 return;
             }
-            let suggestions = data::suggest(trimmed.clone()).await;
-            if *self.searches.peek() != this {
-                return;
-            }
-            self.suggestions.set(suggestions);
+            // Neither waits for the other: on a bad connection one of them may take long
+            let words = trimmed.clone();
+            spawn_forever(async move {
+                let suggestions = data::suggest(words).await;
+                if *self.searches.peek() == this {
+                    self.suggestions.set(suggestions);
+                }
+            });
             if trimmed.chars().count() > 1 {
                 web::sleep(30).await;
                 self.run_search(trimmed, this).await;
@@ -1017,7 +1036,7 @@ impl App {
     /// An artist in the library, as YouTube Music may know them
     fn online_artist(self, name: &str) -> Option<ArtistRef> {
         let artist = self.library.peek().artist(name)?;
-        let song = artist.songs.iter().find(|s| s.online || !s.source_id.is_empty())?;
+        let song = known_online(&artist.songs)?;
         Some(ArtistRef { id: song.artist_id.clone(), name: artist.name.clone(), artwork: String::new() })
     }
 
@@ -1029,27 +1048,44 @@ impl App {
         data::save_face(name, page);
     }
 
-    /// Looks for the photos that are still missing, one after the other while the artists are shown
-    fn load_faces(mut self) {
-        spawn_forever(async move {
-            let names: Vec<String> = self.library.peek().artists.iter().map(|a| a.name.clone()).collect();
-            for name in names {
-                if *self.place.peek() != Place::Artists {
-                    break;
+    /// Looks for the photos that are still missing, a few at a time and those in view first. Call when the app opens.
+    pub fn load_faces(mut self) {
+        if !web::has_core() || *self.looking_for_faces.peek() {
+            return;
+        }
+        self.looking_for_faces.set(true);
+        let taken = Rc::new(RefCell::new(HashSet::<String>::new()));
+        let working = Rc::new(std::cell::Cell::new(FACES_AT_ONCE));
+        for _ in 0..FACES_AT_ONCE {
+            let (taken, working) = (taken.clone(), working.clone());
+            spawn_forever(async move {
+                while let Some(artist) = self.next_face(&taken) {
+                    let name = artist.name.clone();
+                    match data::artist_face(artist).await {
+                        Ok(found) if !found.artwork.is_empty() => {
+                            data::save_photo(&name, &found.artwork);
+                            self.faces.write().insert(name, found.artwork);
+                        }
+                        _ => drop(self.faces_missing.write().insert(name)),
+                    }
                 }
-                if self.faces.peek().contains_key(&name) {
-                    continue;
+                working.set(working.get() - 1);
+                if working.get() == 0 {
+                    self.looking_for_faces.set(false);
                 }
-                let Some(artist) = self.online_artist(&name) else { continue };
-                if !self.faces_asked.write().insert(name.clone()) {
-                    continue;
-                }
-                if let Ok(page) = data::artist_page(artist).await {
-                    self.keep_face(&name, &page);
-                }
-                web::sleep(300).await;
-            }
-        });
+            });
+        }
+    }
+
+    fn next_face(self, taken: &RefCell<HashSet<String>>) -> Option<ArtistRef> {
+        let library = self.library.peek().clone();
+        let (faces, missing) = (self.faces.peek(), self.faces_missing.peek());
+        let mut taken = taken.borrow_mut();
+        let first = if *self.place.peek() == Place::Artists { web::first_in_view(".home-artist-grid > *") } else { 0 };
+        let (above, below) = library.artists.split_at(first.min(library.artists.len()));
+        let next = below.iter().chain(above).filter(|a| !faces.contains_key(&a.name) && !missing.contains(&a.name) && !taken.contains(&a.name)).find_map(|a| self.online_artist(&a.name))?;
+        taken.insert(next.name.clone());
+        Some(next)
     }
 
     pub fn load_album(mut self, key: &str) {
@@ -1196,6 +1232,11 @@ impl App {
 pub fn is_link(query: &str) -> bool {
     let query = query.to_lowercase();
     query.starts_with("http:") || query.starts_with("https:")
+}
+
+/// A song through which YouTube Music can be asked about its artist
+fn known_online(songs: &[SongRef]) -> Option<&SongRef> {
+    songs.iter().find(|s| s.online || !s.source_id.is_empty())
 }
 
 /// Songs without the doubles

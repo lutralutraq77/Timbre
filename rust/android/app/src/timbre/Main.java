@@ -35,10 +35,15 @@ import org.json.JSONObject;
 public final class Main extends Activity {
     /** The address that covers have in today's library */
     private static final String HOST = "appassets.androidplatform.net";
+    /** Where YouTube Music keeps its pictures */
+    static final java.util.List<String> PICTURES = java.util.Arrays.asList("i.ytimg.com", "lh3.googleusercontent.com", "yt3.ggpht.com", "yt3.googleusercontent.com");
     private static final int COPY = 4;
-    private final ExecutorService answers = Executors.newFixedThreadPool(4);
+    /** Enough for the artists' photos and a search beside them */
+    private final ExecutorService answers = Executors.newFixedThreadPool(8);
     private final Files files = new Files(this, answers);
     private WebView web;
+    private boolean loaded;
+    private String shared;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -83,8 +88,20 @@ public final class Main extends Activity {
             catch (android.content.ActivityNotFoundException e) { say("This phone has no app to choose a file with."); }
         } else if (action.equals("timbre.REPORT")) {
             startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Core.report() + "\n" + memory()), "Share what happened"));
-        } else if (action.equals(Intent.ACTION_VIEW) && intent.getData() != null) ask(intent.getData());
+        } else if (intent.getStringExtra(Intent.EXTRA_TEXT) != null) search(intent.getStringExtra(Intent.EXTRA_TEXT));
+        else if (action.equals(Intent.ACTION_VIEW) && intent.getData() != null) {
+            String kind = intent.getData().getScheme();
+            if ("content".equals(kind) || "file".equals(kind)) ask(intent.getData());
+            else search(intent.getDataString());
+        }
         else if (action.equals(Intent.ACTION_SEND) && intent.getParcelableExtra(Intent.EXTRA_STREAM) instanceof Uri) ask(intent.getParcelableExtra(Intent.EXTRA_STREAM));
+    }
+
+    /** A YouTube link, or words that another app shared. What comes before the page is there waits for it. */
+    private void search(String words) {
+        if (words.length() > 300 || web == null) return;
+        if (!loaded) { shared = words; return; }
+        web.evaluateJavascript("(()=>{let n=0;const t=setInterval(()=>{if(window.timbreOpen){clearInterval(t);window.timbreOpen(" + JSONObject.quote(words) + ")}else if(++n>200)clearInterval(t)},100)})()", null);
     }
 
     @SuppressWarnings("deprecation") @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -144,6 +161,7 @@ public final class Main extends Activity {
                 name = "pause";
                 about = "true";
             }
+            if (name.equals("version")) return "=" + JSONObject.quote(version(Main.this));
             if (name.equals("releases")) { open("https://github.com/lutralutraq77/Timbre/releases"); return "=null"; }
             if (name.equals("lastfmDisconnect")) { Vault.forget(Main.this); return Core.lastfmAccount(""); }
             String answer = Core.tell(name, about);
@@ -203,13 +221,19 @@ public final class Main extends Activity {
             } catch (IOException e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", Collections.emptyMap(), null); }
         }
 
+        @Override public void onPageFinished(WebView view, String address) {
+            loaded = true;
+            if (shared != null) search(shared);
+            shared = null;
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
 
         private Map<String, String> rules() {
             // Web views from before 2022 don't know the narrower word for running Rust
             String run = chromium() >= 97 ? "'wasm-unsafe-eval'" : "'unsafe-eval'";
             return Collections.singletonMap("Content-Security-Policy", "default-src 'none'; script-src 'self' " + run
-                + "; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' https: data:; base-uri 'none'; form-action 'none'");
+                + "; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' https://" + String.join(" https://", PICTURES) + " data:; base-uri 'none'; form-action 'none'");
         }
     }
 

@@ -21,6 +21,8 @@ import org.json.JSONObject;
 /** Lets the user choose files with Android's own windows, and hands them to the core as open files. */
 final class Files {
     private static final int FIRST = 100;
+    /** Files in one go, as in today's app */
+    private static final int MOST = 2000;
     private final Activity activity;
     private final ExecutorService work;
     /** What waits for the user to choose. Android shows one such window at a time. */
@@ -73,6 +75,7 @@ final class Files {
                 else if (data.getClipData() != null) { ClipData all = data.getClipData(); for (int i = 0; i < all.getItemCount(); i++) files.add(all.getItemAt(i).getUri()); }
                 else if (data.getData() != null) files.add(data.getData());
                 for (Uri file : files) {
+                    if (songs + lost >= MOST) { lost++; continue; }
                     String name = name(file);
                     if (!name.matches("(?i).*\\.(mp3|m4a|m4b|mp4|flac|ogg|opus|wav|aac|webm)")) continue;
                     String one;

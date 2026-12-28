@@ -19,6 +19,8 @@ impl From<timbre_library::Song> for Song {
             seconds: whole(if song.end_time > song.start_time { song.end_time - song.start_time } else { song.duration }),
             bytes: song.size.max(0.0) as u64,
             bitrate: whole(song.bitrate),
+            sample_rate: whole(song.sample_rate),
+            channels: whole(song.channels),
             days_since_added: days,
             online: song.kind == Kind::Youtube,
             id: song.id, title: song.title, artist: song.artist, artist_id: song.artist_id, album: song.album, format: song.format, downloaded: song.downloaded,
@@ -37,6 +39,8 @@ impl From<Song> for timbre_library::Song {
             duration: song.seconds.into(),
             size: song.bytes as f64,
             bitrate: song.bitrate.into(),
+            sample_rate: song.sample_rate.into(),
+            channels: song.channels.into(),
             other: [("albumId".to_string(), Value::from(song.album_id)), ("byline".to_string(), Value::from(song.byline))].into_iter().filter(|(_, id)| id != "").collect(),
             id: song.id, title: song.title, artist: song.artist, artist_id: song.artist_id, album: song.album, format: song.format, downloaded: song.downloaded,
             source_id: song.source_id, book: song.book, narrator: song.narrator, artwork: song.artwork,
@@ -146,6 +150,15 @@ pub fn save_face(name: &str, page: &ArtistPage) {
     save("artistMetadata", json!({ name: { "name": page.name, "description": page.description, "artwork": page.artwork } }));
 }
 
+pub fn save_photo(name: &str, photo: &str) {
+    save("artistMetadata", json!({ name: { "artwork": photo } }));
+}
+
+/// The app's own version
+pub fn version() -> String {
+    web::tell("version", "null").ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
 pub fn load() -> Saved {
     #[derive(Default, Deserialize)]
     #[serde(rename_all = "camelCase", default)]
@@ -204,14 +217,17 @@ pub async fn discover(mood: String) -> Result<Vec<SongRef>, String> {
     };
     search(words.into()).await.map(|found| found.songs)
 }
-pub async fn related(song: SongRef) -> Vec<SongRef> {
-    ask("related", song).await.unwrap_or_default()
+pub async fn related(song: SongRef) -> Result<Vec<SongRef>, String> {
+    ask("related", song).await
 }
 pub async fn artist_page(artist: ArtistRef) -> Result<ArtistPage, String> {
     ask("artist", artist).await
 }
-pub async fn artist_songs(list: String) -> Vec<SongRef> {
-    ask("artistSongs", list).await.unwrap_or_default()
+pub async fn artist_face(artist: ArtistRef) -> Result<ArtistRef, String> {
+    ask("artistFace", artist).await
+}
+pub async fn artist_songs(list: String) -> Result<Vec<SongRef>, String> {
+    ask("artistSongs", list).await
 }
 pub async fn album_page(album: AlbumRef) -> Result<AlbumPage, String> {
     ask("album", album.id).await

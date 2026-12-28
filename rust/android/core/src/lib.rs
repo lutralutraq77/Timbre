@@ -80,7 +80,7 @@ pub extern "system" fn Java_timbre_Core_ask(mut env: JNIEnv, _: JClass, name: JS
 /// What the lock screen shows
 #[no_mangle]
 pub extern "system" fn Java_timbre_Core_status(env: JNIEnv, _: JClass) -> jstring {
-    answer(&env, |core| Ok(shown(&core.player.status(), core.busy())))
+    answer(&env, |core| Ok(shown(&core.player.glance(), core.busy())))
 }
 
 fn shown(status: &timbre_core::Status, busy: bool) -> Value {

@@ -76,6 +76,8 @@ struct Session {
     looking: bool,
     looked: HashSet<String>,
     look_again: Option<Instant>,
+    /// How often that failed while nothing was left to play
+    look_tries: u32,
     waiting: bool,
     sleep: Sleep,
     slept: Option<Instant>,
@@ -113,6 +115,12 @@ fn start_of(song: &Song) -> f64 {
 }
 fn end_of(song: &Song) -> Option<f64> {
     (song.end_time > start_of(song)).then_some(song.end_time)
+}
+
+/// Too close to the end to go on from there, in seconds into the file
+fn last_moment(song: &Song) -> f64 {
+    let end = end_of(song).unwrap_or(if song.duration > 0.0 { start_of(song) + song.duration } else { f64::MAX });
+    end - 0.5
 }
 
 impl Player {
@@ -222,7 +230,7 @@ impl Player {
     }
 
     pub fn previous(&self) {
-        let elapsed = self.status().elapsed;
+        let elapsed = self.glance().elapsed;
         self.change(|s| {
             if elapsed > 3.0 {
                 self.jump(s, 0.0);
@@ -301,6 +309,7 @@ impl Player {
                     let entries = songs.into_iter().map(|song| Self::entry(s, song)).collect();
                     s.queue.add_similar(entries);
                     s.look_again = None;
+                    s.look_tries = 0;
                 }
                 Err(error) => {
                     self.around.log(format!("no similar songs: {error}"));
@@ -308,6 +317,10 @@ impl Player {
                         s.looked.remove(&id);
                     }
                     s.look_again = Some(Instant::now() + Duration::from_secs(if s.waiting { 2 } else { 10 }));
+                    s.look_tries += s.waiting as u32;
+                    if s.look_tries >= 3 {
+                        self.nothing_follows(s, format!("Autoplay: {error}"));
+                    }
                 }
             }
             self.plan_again(s);
@@ -400,10 +413,7 @@ impl Player {
         }
         s.intent = true;
         self.out.pause(false);
-        let start = start_of(&entry);
-        let from = from.or_else(|| s.positions.get(&entry.id).copied().filter(|_| entry.book));
-        let end = end_of(&entry).unwrap_or(if entry.duration > 0.0 { start + entry.duration } else { f64::MAX });
-        let from = from.filter(|at| *at < end - 0.5).unwrap_or(start).max(start);
+        let from = from.filter(|at| *at < last_moment(&entry)).map_or_else(|| self.resume_at(s, &entry), |at| at.max(start_of(&entry)));
         match self.around.load(&entry) {
             Ok(load) => self.out.put(self.deck(&entry, Held::new(load), from)),
             Err(trouble) => {
@@ -411,6 +421,12 @@ impl Player {
                 self.failed(s, trouble, from);
             }
         }
+    }
+
+    /// Where a song begins: a chapter goes on where it stopped, unless it was heard to its end
+    fn resume_at(&self, s: &Session, entry: &Entry) -> f64 {
+        let kept = s.positions.get(&entry.id).copied().filter(|at| entry.book && *at < last_moment(entry));
+        kept.unwrap_or(0.0).max(start_of(entry))
     }
 
     fn deck(&self, entry: &Entry, song: Held, from: f64) -> Deck {
@@ -585,7 +601,7 @@ impl Player {
             None => {}
         }
         let Some(entry) = self.plan(s).map(|index| s.queue.songs[index].clone()) else { return };
-        let from = s.positions.get(&entry.id).copied().filter(|_| entry.book).unwrap_or(0.0).max(start_of(&entry));
+        let from = self.resume_at(s, &entry);
         match self.around.load(&entry) {
             Ok(load) => self.out.put_next(Some(self.deck(&entry, Held::new(load), from))),
             Err(_) => s.next_again = Some(now + Duration::from_secs(3600)),
@@ -601,10 +617,15 @@ impl Player {
             self.around.look_for_similar(entry.song.clone(), s.turn);
         } else if s.waiting {
             // It was asked and gave nothing
-            (s.waiting, s.intent) = (false, false);
-            self.out.pause(true);
-            s.version += 1;
+            self.nothing_follows(s, "No more related songs found. Add songs to the queue or try again.".into());
         }
+    }
+
+    fn nothing_follows(&self, s: &mut Session, why: String) {
+        (s.waiting, s.intent, s.look_tries) = (false, false, 0);
+        self.out.pause(true);
+        s.messages.push(why);
+        s.version += 1;
     }
 
     fn length(&self, entry: &Entry) -> f64 {
@@ -614,8 +635,15 @@ impl Player {
         }
     }
 
+    /// For the screens, which show the messages. Nobody else may take them.
     pub fn status(&self) -> Status {
-        let mut s = self.session();
+        let messages = std::mem::take(&mut self.session().messages);
+        Status { messages, ..self.glance() }
+    }
+
+    /// What plays, without the messages
+    pub fn glance(&self) -> Status {
+        let s = self.session();
         let song = s.queue.current().cloned();
         let look = self.out.now().filter(|look| song.as_ref().is_some_and(|song| song.key == look.key));
         let elapsed = look.as_ref().zip(song.as_ref()).map_or(0.0, |(look, song)| (look.at - start_of(song)).max(0.0));
@@ -629,7 +657,7 @@ impl Player {
             duration: song.as_ref().map_or(0.0, |song| self.length(song)),
             sleep: s.sleep,
             at: s.queue.at,
-            messages: std::mem::take(&mut s.messages),
+            messages: Vec::new(),
             song: song.map(|song| song.song),
         }
     }

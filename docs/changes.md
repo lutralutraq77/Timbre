@@ -11,3 +11,5 @@
 - 28 December 2026: the final app is called just "Timbre", version 1.0.0, tag `android-v1.0.0`. The user's choice. Android goes by the version code, so it has 20 (today's last build has 19).
 - 28 December 2026: the lock screen shows YouTube's whole line, such as "Queen • 2.1B views • 14M likes", as today's app does for songs that autoplay or Home chose. In the app and for Last.fm the artist stays apart. The user's wish.
 - 28 December 2026, Claude's choice: before it writes to a library for the first time, the app puts a copy into `files/desktop/before-rust`.
+- 28 December 2026: the user's real library opened from its copy in app 0.3. Not everything came across, which is fine with the user. They didn't say what was missing.
+- 28 December 2026: photos of artists come from a search, which is quicker than their whole page, five at a time. The user found a minute too long.

@@ -11,6 +11,7 @@ const BROWSER: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML
 /// YouTube Music's own filter for "artists only"
 const ARTISTS_ONLY: &str = "EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D";
 const PICTURE_HOSTS: [&str; 4] = ["i.ytimg.com", "lh3.googleusercontent.com", "yt3.ggpht.com", "yt3.googleusercontent.com"];
+const NO_ARTIST: &str = "YouTube Music has no page for this artist.";
 const UNAVAILABLE: &str = "Music search is temporarily unavailable. Please retry.";
 
 type Result<T> = std::result::Result<T, String>;
@@ -193,6 +194,19 @@ fn artists_in(data: &Value) -> Vec<ArtistRef> {
     }
     artists.truncate(20);
     artists
+}
+
+fn named(answer: &Value, name: &str) -> Result<ArtistRef> {
+    let name = name.trim().to_lowercase();
+    artists_in(answer).into_iter().find(|a| a.name.to_lowercase() == name).ok_or(NO_ARTIST.into())
+}
+
+/// A search shows small pictures, 120 pixels wide. Google makes them in the size that the address asks for.
+fn larger(picture: &str) -> String {
+    match picture.rsplit_once("=w120-h120") {
+        Some((start, end)) => format!("{start}=w544-h544{end}"),
+        None => picture.into(),
+    }
 }
 
 fn album_row(id: &str, title: &str, runs: &[&Value], thumbnail: &Value) -> AlbumRef {
@@ -445,16 +459,26 @@ impl Music {
     }
 
     pub async fn artist_page(&self, artist: &ArtistRef) -> Result<ArtistPage<Song>> {
-        const NONE: &str = "YouTube Music has no page for this artist.";
-        let id = if is_artist(&artist.id) {
-            artist.id.clone()
-        } else {
-            let name = artist.name.trim().to_lowercase();
-            let found = artists_in(&self.keep("search", json!({ "query": tidy(&artist.name)?, "params": ARTISTS_ONLY }), 8, 5).await?);
-            found.into_iter().find(|a| a.name.to_lowercase() == name).ok_or(NONE)?.id
+        let id = if is_artist(&artist.id) { artist.id.clone() } else {
+            let question = json!({ "query": tidy(&artist.name)?, "params": ARTISTS_ONLY });
+            named(&self.keep("search", question, 8, 5).await?, &artist.name)?.id
         };
         let page = artist_page_in(&self.keep("browse", json!({ "browseId": id }), 10, 30).await?, &id);
-        if page.name.is_empty() { Err(NONE.into()) } else { Ok(page) }
+        if page.name.is_empty() { Err(NO_ARTIST.into()) } else { Ok(page) }
+    }
+
+    /// Just the artist's photo. A search has it already, which is quicker than the whole page.
+    pub async fn artist_face(&self, artist: &ArtistRef) -> Result<ArtistRef> {
+        // Not kept, as a library full of artists would push out what the user looked for
+        let answer = self.ask("search", json!({ "query": tidy(&artist.name)?, "params": ARTISTS_ONLY }), 8).await?;
+        if let Ok(found) = named(&answer, &artist.name) {
+            let same = !is_artist(&artist.id) || found.id == artist.id;
+            if same && !found.artwork.is_empty() {
+                return Ok(ArtistRef { artwork: larger(&found.artwork), ..found });
+            }
+        }
+        let page = self.artist_page(artist).await?;
+        Ok(ArtistRef { id: artist.id.clone(), name: page.name, artwork: page.artwork })
     }
 
     pub async fn artist_songs(&self, id: &str) -> Result<Vec<Song>> {
@@ -585,5 +609,18 @@ mod tests {
         assert_eq!([year_in("Album • 1999"), year_in("12019"), year_in("2001")], ["1999", "", "2001"]);
         assert_eq!([date(0), date(951_782_400), date(1_798_761_599)], ["19700101", "20000229", "20261231"]);
         assert!(is_picture("https://i.ytimg.com/a") && !is_picture("https://i.ytimg.com.evil.test/a") && !is_picture("http://i.ytimg.com/a"));
+    }
+
+    #[test]
+    fn an_artists_photo_is_found_by_the_whole_name_and_large_enough() {
+        let row = |id: &str, name: &str| json!({ "musicResponsiveListItemRenderer": {
+            "navigationEndpoint": { "browseEndpoint": { "browseId": id } },
+            "thumbnail": { "thumbnails": [{ "url": "https://yt3.googleusercontent.com/a=w60-h60-p" }, { "url": "https://yt3.googleusercontent.com/a=w120-h120-p-l90-rj" }] },
+            "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": name }] } } }] } });
+        let answer = json!([row("UC0123456789012345678901", "Queen Naija"), row("UC0123456789012345678902", "Queen")]);
+        let found = named(&answer, " queen").unwrap();
+        assert_eq!(found.id, "UC0123456789012345678902");
+        assert_eq!(larger(&found.artwork), "https://yt3.googleusercontent.com/a=w544-h544-p-l90-rj");
+        assert!(named(&answer, "Que").is_err());
     }
 }

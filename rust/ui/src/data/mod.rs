@@ -35,6 +35,9 @@ pub struct Song {
     pub format: String,
     pub bytes: u64,
     pub bitrate: u32,
+    /// 0 for what isn't known, here too
+    pub sample_rate: u32,
+    pub channels: u32,
     pub days_since_added: u32,
     pub online: bool,
     pub downloaded: bool,
@@ -113,14 +116,16 @@ from! {
     suggest(query: String) -> Vec<String>;
     /// Songs for a mood, or "All"
     discover(mood: String) -> Result<Vec<SongRef>, String>;
-    related(song: SongRef) -> Vec<SongRef>;
+    related(song: SongRef) -> Result<Vec<SongRef>, String>;
     artist_page(artist: ArtistRef) -> Result<ArtistPage, String>;
+    /// Their photo, sooner than their whole page
+    artist_face(artist: ArtistRef) -> Result<ArtistRef, String>;
     /// All songs in the list that an artist's page named
-    artist_songs(list: String) -> Vec<SongRef>;
+    artist_songs(list: String) -> Result<Vec<SongRef>, String>;
     album_page(album: AlbumRef) -> Result<AlbumPage, String>;
 }
 
-pub use core::{ask, save, save_face, state, tell, LastFm};
+pub use core::{ask, save, save_face, save_photo, state, tell, LastFm};
 pub use sample::{download, import};
 
 pub fn load() -> Saved {
@@ -142,5 +147,5 @@ pub async fn cache() -> (u64, u32) {
 }
 
 pub fn update_status() -> String {
-    if web::has_core() { "This is a test version".into() } else { sample::update_status() }
+    if web::has_core() { format!("This is version {}", core::version()) } else { sample::update_status() }
 }

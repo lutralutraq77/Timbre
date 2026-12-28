@@ -50,6 +50,8 @@ pub struct Core {
     scratch: PathBuf,
     pub player: Arc<Player>,
     log: Arc<Log>,
+    /// For the user, from parts that aren't the player
+    notices: Arc<Mutex<Vec<String>>>,
 }
 
 /// What happened, for finding out why a song stopped. It holds titles, but no addresses.
@@ -124,7 +126,9 @@ impl Around for Surroundings {
         self.store.count(&song.id);
     }
     fn keep_position(&self, song: &Song, position: Option<f64>) {
-        self.store.keep_position(&song.id, position);
+        // A finished chapter keeps its end, so that its book knows it was heard
+        let end = if song.end_time > song.start_time { song.end_time } else { song.start_time.max(0.0) + song.duration };
+        self.store.keep_position(&song.id, position.or(Some(end).filter(|end| *end > 0.0)));
     }
 }
 
@@ -152,7 +156,7 @@ impl Core {
         let player = Player::new(Box::new(around), out.clone());
         let _ = link.set(Arc::downgrade(&player));
         let downloading = Downloading::new(downloads, cache.clone(), engine.clone(), store.clone());
-        let core = Core { runtime, engine, music, store, out, downloading, cache, scrobbling: Scrobbling::new(http), work: files::Work::default(), audio, scratch: scratch.into(), player, log };
+        let core = Core { runtime, engine, music, store, out, downloading, cache, scrobbling: Scrobbling::new(http), work: files::Work::default(), audio, scratch: scratch.into(), player, log, notices: Arc::default() };
         core.restore();
         Ok(core)
     }
@@ -167,7 +171,8 @@ impl Core {
     /// Starts the sound, and gets the first song's way ready
     pub fn run(&self) {
         let log = self.log.clone();
-        self.out.open(move |line| log.add(line));
+        let notices = self.notices.clone();
+        self.out.open(move |line| log.add(line), move |text| notices.lock().unwrap().push(text));
         self.player.run();
         self.store.clone().run(self.player.clone());
         let engine = self.engine.clone();
@@ -242,8 +247,8 @@ impl Core {
             "cancelDownload" => self.downloading.cancel(&read::<String>(about)?),
             "deleteDownload" => {
                 let id: String = read(about)?;
-                player.forget(&id);
                 self.store.delete_download(&id, &self.audio)?;
+                player.forget(&id);
             }
             "save" => {
                 self.store.save(read::<Changes>(about)?);
@@ -278,6 +283,7 @@ impl Core {
         state["jobs"] = json!(self.downloading.all());
         if let Some(messages) = state["messages"].as_array_mut() {
             messages.extend(self.downloading.messages().into_iter().map(Value::from));
+            messages.extend(self.notices.lock().unwrap().drain(..).chain(self.store.trouble()).map(Value::from));
         }
         if let Some(song) = &status.song {
             state["plays"] = self.store.plays(&song.id).into();
@@ -317,6 +323,7 @@ impl Core {
                 "suggest" => json!(music.suggest(&read::<String>(about)?).await?),
                 "related" => json!(music.related(&read(about)?).await?),
                 "artist" => json!(music.artist_page(&read::<ArtistRef>(about)?).await?),
+                "artistFace" => json!(music.artist_face(&read::<ArtistRef>(about)?).await?),
                 "artistSongs" => json!(music.artist_songs(&read::<String>(about)?).await?),
                 "album" => json!(music.album_page(&read::<String>(about)?).await?),
                 _ => return Err(format!("Timbre doesn't know \"{name}\".")),
