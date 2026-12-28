@@ -70,12 +70,13 @@ This makes a test app that installs beside the real one. [rust/android](rust/and
 | --- | --- |
 | `rust/` | The Android app: core, screens and the Android part around them |
 | `src/`, `ui/` | The Linux app (Electron) and its interface. The Android app uses its style sheet and icons |
+| `rust/linux/` | The Linux app in Rust, which will take the place of the one above. Not released yet |
 | `engine/`, `vendor/` | The Linux app's playback engine, and the code from others that it is built on |
 | `scripts/`, `test/` | Setup, builds and tests |
 | `docs/` | Plans, decisions and lessons |
 | `themes/` | A theme to paste into Preferences → Custom CSS |
 
-Run the tests with `bash scripts/check.sh` for the Linux app, and `cargo test` in a folder of `rust/` for that part of the Android app.
+Run the tests with `bash scripts/check.sh` for the Linux app, and `cargo test` in a folder of `rust/` for that part of the apps in Rust.
 
 ## Licence and credits
 

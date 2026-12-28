@@ -21,13 +21,20 @@ Approved by the user on 28 December 2026. Changed the same day: the screens are 
 9. It takes no more memory or space than the present app.
 10. In the end it installs over the present Timbre and keeps its library. Until then, test versions install beside it as a separate app, so the present one stays usable.
 
-## Later: the computer app
+## Must have: the Linux app
 
-Everything today's computer app does, on the same core, with at most half its memory. It starts after the Android app is released. Its must-haves are added here then, and need a yes of their own.
+Started on 28 December 2026, after the Android release, because the user asked for a Linux release and then for "the rust version". They also want it "small fast and functional like the apk". This list waits for their yes.
+
+1. It does everything today's Linux app does, and its screens look the same.
+2. It opens today's library with nothing lost, and leaves the old app's own library alone.
+3. It takes at most half the memory of today's app, and far less space.
+4. Music files stay where the user has them. Whatever changes one of them can't damage it when it is interrupted.
+5. Closing the window leaves the music on, and the desktop's media keys work.
+6. It is one AppImage that updates itself.
 
 ## Not in the first release
 
-The computer app, new features, a new design, and sync between devices.
+New features, a new design, and sync between devices.
 
 ## Time budget
 
