@@ -80,24 +80,29 @@ impl Cache {
     /// Fails if two others are on their way.
     pub async fn keep<O: Online>(&self, online: &O, id: &str) -> Result<PathBuf, String> {
         check_id(id)?;
-        std::future::poll_fn(|context| {
-            let mut state = self.state();
-            if !state.working.contains(id) {
-                return Poll::Ready(());
+        let (_working, limit, emptied) = loop {
+            std::future::poll_fn(|context| {
+                let mut state = self.state();
+                if !state.working.contains(id) {
+                    return Poll::Ready(());
+                }
+                state.waiting.push(context.waker().clone());
+                Poll::Pending
+            })
+            .await;
+            if let Some(path) = self.get(id) {
+                return Ok(path);
             }
-            state.waiting.push(context.waker().clone());
-            Poll::Pending
-        })
-        .await;
-        if let Some(path) = self.get(id) {
-            return Ok(path);
-        }
-        let (_working, limit, emptied) = {
             let mut state = self.state();
-            if state.working.len() >= AT_ONCE || !state.working.insert(id.into()) {
+            if state.working.contains(id) {
+                // Another one who waited was faster
+                continue;
+            }
+            if state.working.len() >= AT_ONCE {
                 return Err("Other songs are still being fetched.".into());
             }
-            (Working { cache: self, id }, state.limit, state.emptied)
+            state.working.insert(id.into());
+            break (Working { cache: self, id }, state.limit, state.emptied);
         };
         let path = self.place(id);
         let partial = Partial::beside(&path);

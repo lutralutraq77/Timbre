@@ -175,7 +175,11 @@ fn who_asks_for_a_song_on_its_way_waits_for_it() {
     let (hanging, second) = (YouTube::that(vec![1; 9000], 1, Then::Hang), YouTube::new(vec![2; 9000]));
     let alarm = std::sync::Arc::new(Alarm(AtomicU32::new(0)));
     let waker = Waker::from(alarm.clone());
-    let mut waiting = pin!(cache.keep(&second, ID));
+    // The app may wait for it on another thread
+    fn can_move<T: Send>(future: T) -> T {
+        future
+    }
+    let mut waiting = pin!(can_move(cache.keep(&second, ID)));
     {
         let mut first = pin!(cache.keep(&hanging, ID));
         assert!(poll(first.as_mut()).is_pending());
