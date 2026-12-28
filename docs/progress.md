@@ -37,7 +37,7 @@ What a first look at the building blocks found on 28 December 2026, as reported 
 
 - The brief: 28 December 2026, Android first and the computer app later. Changed afterwards (screens in Rust): open
 - The design: approved, 28 December 2026. From here the screens stay as they are; a visible change needs the user's yes
-- The checked spec: open
+- The checked spec: approved, 28 December 2026, with the nine answers in [contradictions.md](contradictions.md)
 - Each feature: open
 - The release: open
 

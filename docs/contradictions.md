@@ -2,9 +2,11 @@
 
 Checked on 28 December 2026 by a separate agent that had only the files. Paths without a folder are in `rust/`.
 
-## Waiting for the user
+## Decided by the user
 
-1. **Live streams.** Brief, must-have 3: "Songs and live streams from YouTube Music can be searched and played". Code (`core/src/load.rs`): "Live streams can't be played yet." Recommended: release without them, and add them next.
+On 28 December 2026 the user said yes to all nine recommendations, and to live streams first. All are built.
+
+1. **Live streams.** Brief, must-have 3: "Songs and live streams from YouTube Music can be searched and played". Code (`core/src/load.rs`): "Live streams can't be played yet." Decided: build them, before the others.
 2. **Shuffle can't be switched off with the phone upright.** "Shuffle" on an album or artist switches it on. The only button that switches it off is in the wide layout. Today's app has this too. Recommended: a shuffle and a repeat button in Now Playing.
 3. **Files shows only the first folder upright.** The list of folders is only in the wide layout. Today's app has this too. Recommended: show the folders above the files.
 4. **"Add Folder…" on Files opens a window for files, not folders.** The same in today's app. Recommended: let it choose a folder.
@@ -14,7 +16,7 @@ Checked on 28 December 2026 by a separate agent that had only the files. Paths w
 8. **"Save a Copy of the Library…"** is in the menu of today's app 1.0.2, not in the Rust app. Recommended: add it.
 9. **"Press Enter to open the link" stays there after the link was opened.** The same in today's app. Recommended: hide it then.
 
-All nine change what the screens show or what the brief promises, so nothing was changed.
+On a phone, question 3 shows one folder, "audio": whatever is imported is copied into that one. More appear only in a library that has files elsewhere.
 
 ## Repaired, because the code did less than today's app and the brief says "as now"
 

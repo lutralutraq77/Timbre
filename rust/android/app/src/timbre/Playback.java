@@ -145,7 +145,7 @@ public final class Playback extends Service {
         boolean loading = status.optBoolean("loading");
         session.setPlaybackState(new PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP
-                | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
+                | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | (status.optLong("duration") > 0 ? PlaybackState.ACTION_SEEK_TO : 0))
             .setState(!playing ? PlaybackState.STATE_PAUSED : loading ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_PLAYING, status.optLong("elapsed"), playing && !loading ? 1 : 0).build());
         if (!status.has("title")) return;
         String address = status.optString("artwork");
@@ -165,7 +165,7 @@ public final class Playback extends Service {
             .putString(MediaMetadata.METADATA_KEY_TITLE, status.optString("title"))
             .putString(MediaMetadata.METADATA_KEY_ARTIST, status.optString("artist"))
             .putString(MediaMetadata.METADATA_KEY_ALBUM, status.optString("album"))
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, status.optLong("duration"));
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, status.optLong("duration") > 0 ? status.optLong("duration") : -1); // a live stream has no length
         if (cover != null) about.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover).putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, cover);
         session.setMetadata(about.build());
         getSystemService(NotificationManager.class).notify(1, notification(status));

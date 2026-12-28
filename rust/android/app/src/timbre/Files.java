@@ -37,6 +37,7 @@ final class Files {
                 case "import": bring(new JSONObject(about), answer); return true;
                 case "saveAudio": save(new JSONObject(about), answer); return true;
                 case "exportLibrary": export(new JSONObject(about), answer); return true;
+                case "copyLibrary": write("application/zip", "Timbre library copy.zip", answer, Core::copyLibrary); return true;
                 default: return false;
             }
         } catch (JSONException e) { answer.accept("!Timbre didn't understand itself: " + e.getMessage()); return true; }

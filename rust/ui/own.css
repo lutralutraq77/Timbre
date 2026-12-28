@@ -2,3 +2,14 @@
 
 /* YouTube puts a wide picture into this square-like one, with black bars above and below */
 img[src$="/hqdefault.jpg"] { object-view-box: inset(13% 0); }
+
+/* Shuffle and repeat in Now Playing: smaller than the buttons between them, and there is room for all five on a small phone */
+.now-playing-transport .btn.now-choice>i { font-size: 20px; }
+@media (max-width: 700px) {
+  .now-controls .now-playing-transport { justify-content: space-between; gap: 0 !important; }
+  .now-playing-transport .btn.now-choice { width: 48px !important; height: 48px !important; }
+  .now-playing-transport .btn.now-choice>i { font-size: 24px !important; }
+}
+
+/* Messages say what went wrong, so they can be longer than one line */
+.toast { box-sizing: border-box; width: max-content; max-width: min(560px, calc(100% - 24px)); border-radius: 20px; }

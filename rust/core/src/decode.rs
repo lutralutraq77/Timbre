@@ -1,14 +1,28 @@
 //! Turns a song into sound, from any second on.
 
-use crate::load::{Held, Source};
+use crate::load::{Broadcast, Held, Source};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
 use timbre_convert::Sound;
 
+/// Of a live stream, in one go
+const PIECES: u32 = if cfg!(test) { 4 } else { 700 };
+
 /// Gives frames of left and right to `push` until the song or `until` ends, or `push` wants no more.
+/// A live stream has no seconds to begin or end at: it is played as it comes.
 pub fn decode(song: &Held, from: f64, until: Option<f64>, rate: u32, stop: &Arc<AtomicBool>, mut push: impl FnMut([f32; 2]) -> bool) -> Result<(), String> {
     let load = song.load().clone();
-    let size = load.size(stop)?;
+    let mut resampler = Resampler::default();
+    let Some(size) = load.size(stop)? else {
+        // The place of every piece is remembered while the file is open, so it is opened anew about once an hour
+        while let Some(first) = load.next_piece(stop).map_err(|e| e.to_string())? {
+            let source = Broadcast { load: load.clone(), piece: std::io::Cursor::new(first), left: PIECES, stop: stop.clone() };
+            if !play(&mut Sound::from_source(source, "this stream")?, &mut resampler, rate, stop, &mut push)? {
+                break;
+            }
+        }
+        return Ok(());
+    };
     let whole = load.whole();
     let source = Source { jumps: from > 0.0 || whole, load, position: 0, size, stop: stop.clone() };
     // The first way also looks for where exactly the song begins and ends, which may be written at the end of the file
@@ -19,21 +33,25 @@ pub fn decode(song: &Held, from: f64, until: Option<f64>, rate: u32, stop: &Arc<
     if from > 0.0 {
         sound.jump(from)?;
     }
+    play(&mut sound, &mut resampler, rate, stop, &mut push).map(drop)
+}
+
+/// False if nobody wants to hear more
+fn play(sound: &mut Sound, resampler: &mut Resampler, rate: u32, stop: &AtomicBool, push: &mut impl FnMut([f32; 2]) -> bool) -> Result<bool, String> {
     let step = f64::from(sound.rate()) / f64::from(rate);
-    let mut resampler = Resampler::default();
     while let Some(frames) = sound.read()? {
         if stop.load(SeqCst) {
-            return Ok(());
+            return Ok(false);
         }
         for frame in frames {
             for frame in resampler.push(*frame, step) {
                 if !push(frame) {
-                    return Ok(());
+                    return Ok(false);
                 }
             }
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// A smooth curve through four samples. Songs at the phone's own rate, as nearly all from YouTube, pass unchanged.

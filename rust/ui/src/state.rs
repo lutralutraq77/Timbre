@@ -271,9 +271,12 @@ impl App {
     pub fn say(mut self, text: impl Into<String>) {
         self.toasts += 1;
         let this = *self.toasts.peek();
-        self.toast.set(Some(text.into()));
+        let text = text.into();
+        // A longer text takes longer to read
+        let time = (text.chars().count() as i32 * 60).clamp(2200, 8000);
+        self.toast.set(Some(text));
         spawn_forever(async move {
-            web::sleep(2200).await;
+            web::sleep(time).await;
             if *self.toasts.peek() == this {
                 self.toast.set(None);
             }
@@ -1187,6 +1190,20 @@ impl App {
         spawn_forever(async move {
             match data::ask::<bool>("exportLibrary", serde_json::json!({ "ids": ids, "format": format })).await {
                 Ok(done) => self.say(if done { "Library exported" } else { "Export cancelled" }),
+                Err(error) => self.say(error),
+            }
+        });
+    }
+
+    /// Songs, playlists and choices as one file, without the music
+    pub fn copy_library(self) {
+        if !web::has_core() {
+            return self.not_yet("Saving a copy of the library");
+        }
+        spawn_forever(async move {
+            match data::ask::<bool>("copyLibrary", serde_json::json!({})).await {
+                Ok(true) => self.say("Copy of the library saved, without the music"),
+                Ok(false) => {}
                 Err(error) => self.say(error),
             }
         });

@@ -128,9 +128,14 @@ pub fn find(query: &str, library: &Library, found: &Found, playlists: &[Playlist
     Results { words, own, artists, albums, playlists, best, songs }
 }
 
+/// Is this a link that still has to be opened?
+pub fn waits_for_enter(link: &str, searched: &str) -> bool {
+    link.trim() != searched
+}
+
 /// What a link led to, once it was opened
 pub fn behind_link(link: &str, searched: &str, found: &Found) -> Results {
-    if link.trim() != searched {
+    if waits_for_enter(link, searched) {
         return Results::default();
     }
     Results { songs: found.songs.clone(), best: found.songs.first().cloned().map(Best::Song), ..Results::default() }
@@ -217,5 +222,6 @@ mod tests {
         let opened = behind_link(" https://youtu.be/w1", "https://youtu.be/w1", &found);
         assert_eq!((opened.songs.len(), opened.own, opened.best), (1, 0, Some(Best::Song(found.songs[0].clone()))));
         assert_eq!(behind_link("https://youtu.be/w2", "https://youtu.be/w1", &found), Results::default());
+        assert!(waits_for_enter("https://youtu.be/w2", "https://youtu.be/w1") && !waits_for_enter("https://youtu.be/w1 ", "https://youtu.be/w1"));
     }
 }

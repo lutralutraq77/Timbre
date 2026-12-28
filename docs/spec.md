@@ -12,12 +12,12 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | F2 | Back | On every other page except Search. Goes to the page before, or to the page's parent if there is none |
 | F3 | Title | Name of the page: Artist, Album, Audiobook, Track Information, Preferences, or the playlist's name |
 | F4 | Search button | Opens Search and puts the cursor in the field |
-| F5 | Main menu | Import Music Files…, Import Folder…, Import Audiobooks…, Export Library…, Preferences, Quit Timbre. Import Folder makes audiobooks when pressed on Books |
+| F5 | Main menu | Import Music Files…, Import Folder…, Import Audiobooks…, Export Library…, Save a Copy of the Library… (O3), Preferences, Quit Timbre. Import Folder makes audiobooks when pressed on Books |
 | F6 | Music tabs | Home, Downloads, Playlists, Artists. An artist's page counts as Artists, an album or playlist as Playlists |
 | F7 | Bottom tabs, upright | Music (the music tab used last), Books, Files, Search |
 | F8 | Sidebar, wide | Music, Artists, Audiobooks, Local files, New playlist, and every playlist with its number of songs. The main menu is here |
 | F9 | Job lines | Import, export and each download, with what it is doing. Export and downloads have Cancel |
-| F10 | Message | A short text over the page that goes away by itself |
+| F10 | Message | A text over the page that goes away by itself, after 2 to 8 seconds depending on its length. If a song can't play it says why, and names "Reload song" if that can help |
 | F11 | Phone's Back | Closes the song menu, then Now Playing and dialogs, then goes to Home. From Home, Downloads and Playlists it leaves the app, and music goes on |
 
 ## 2. Music
@@ -51,7 +51,7 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | S2 | Empty field | Recent searches (six of up to twenty, each removable, Clear) and ten genres |
 | S3 | Kinds | All, Songs, Artists, Albums, Playlists. Only kinds with results are shown |
 | S4 | Results | Top Result with Play, then four songs, six artists, six albums and playlists, each with See All. The user's own come first. Matching words are marked |
-| S5 | A link | "Press Enter to open the link", then the song it leads to |
+| S5 | A link | "Press Enter to open the link" until it is opened, then the song it leads to |
 | S6 | States | "Keep typing", "Searching…", an error with Retry, "No Results" |
 
 ## 4. Books and files
@@ -60,9 +60,8 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | --- | --- | --- |
 | B1 | Audiobooks | Continue Listening with Resume or Start, then every book with its progress. Empty: Import Audiobooks… |
 | B2 | Audiobook | Start listening, Resume or Play again, and the chapters. A tap plays a chapter |
-| B3 | Load Cover from File | Looks for a cover inside the file and shows it. **open**: it always says there is none |
-| B4 | Files | Folders, files with format and size. A tap plays. Upright only the first folder is shown |
-| B5 | Add Folder… | Imports music. Empty: "No Folders" |
+| B4 | Files | Folders, files with format and size. A tap plays. Upright the folders are above the files |
+| B5 | Add Folder… | Lets the user choose a folder and imports its music. Empty: "No Folders" |
 
 ## 5. Playing
 
@@ -74,7 +73,7 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | P4 | Now Playing | Reload song, position, times, Previous, Play, Next, sleep timer, Download song (online songs), queue, File Details |
 | P5 | Queue | A tap plays, × removes. The song that plays can't be removed. Held: M18 |
 | P6 | Sleep timer | Off, 15, 30, 45 minutes, 1 hour, end of this song or chapter, Custom (1 to 600 minutes) |
-| P7 | Shuffle, repeat, autoplay | Repeat goes off, all, one. Shuffle and repeat have buttons only on a wide screen. Autoplay is in Preferences |
+| P7 | Shuffle, repeat, autoplay | Repeat goes off, all, one. Shuffle and repeat have buttons in Now Playing, and in the player bar on a wide screen. Autoplay is in Preferences |
 | P8 | Lock screen and notification | Title, artist or YouTube's line with views and likes, cover, position, Previous, Play or Pause, Next. Goes away after ten minutes of pause |
 
 ## 6. Dialogs
@@ -108,7 +107,7 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | --- | --- | --- |
 | O1 | Open library copy | Long press on the icon, or opening the file with Timbre. Asks, then replaces this app's lists and settings with those in the file |
 | O2 | (gone) | "Share what happened", the log for the tests, was taken out on 28 December 2026 |
-| O3 | Save a Copy of the Library… | In the menu of today's app 1.0.2 only. **open** here |
+| O3 | Save a Copy of the Library… | In the main menu: a ZIP file with the songs, playlists and choices, without the music. It can be opened with "Open library copy" |
 | O4 | Links and shared text | A YouTube link opened with Timbre, or text shared to it, is searched for |
 | O5 | Start fails | "Timbre could not start." and why |
 
@@ -133,7 +132,7 @@ What the app has and does, one line each. Written from the approved screens (`ru
 12. A book's chapter goes on where it stopped. A chapter heard to its end counts as finished, and starts afresh when played again.
 13. When the queue runs out with autoplay on, similar songs follow. Without a connection, music on the device does.
 14. Another app that takes the sound pauses Timbre. So does unplugging headphones.
-15. Live streams from YouTube Music play. **open**: they say they can't be played yet.
+15. Live streams from YouTube Music play. They have no length and nowhere to jump to: Previous goes to the song before, and after a pause of more than half a minute they go on with what is on the air by then. They can't be downloaded or saved.
 
 **Access**
 

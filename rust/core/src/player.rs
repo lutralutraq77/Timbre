@@ -11,6 +11,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use timbre_library::{Playing, Queue, Repeat, Song};
 
+/// After a longer pause than this, a live stream goes on with what is on the air by then
+const LIVE_PAUSE: Duration = Duration::from_secs(30);
+
 /// A song in the queue. The same song can be in it twice, so each entry has a number of its own.
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -69,6 +72,7 @@ struct Session {
     again_at: Option<Instant>,
     next_again: Option<Instant>,
     counted: bool,
+    paused_at: Option<Instant>,
     /// The song played to its end, and nothing came after it
     ended: bool,
     /// Similar songs are on their way
@@ -202,16 +206,22 @@ impl Player {
     pub fn pause(&self, paused: bool) {
         self.change(|s| {
             if paused || s.queue.current().is_none() {
+                if s.intent {
+                    s.paused_at = Some(Instant::now());
+                }
                 s.intent = false;
                 self.out.pause(true);
                 return;
             }
             let look = self.out.now();
+            let late = self.out.is_live() && s.paused_at.is_none_or(|at| at.elapsed() > LIVE_PAUSE);
             if s.ended {
                 // Paused at its end by the sleep timer: go on with the next one
                 self.advance(s, false);
-            } else if look.is_none_or(|look| look.trouble.is_some()) {
+            } else if look.as_ref().is_none_or(|look| look.trouble.is_some()) {
                 self.begin(s, None, false);
+            } else if late {
+                self.begin(s, look.map(|look| look.at), false);
             } else {
                 s.intent = true;
                 self.out.pause(false);
@@ -229,9 +239,9 @@ impl Player {
     }
 
     pub fn previous(&self) {
-        let elapsed = self.glance().elapsed;
+        let back = self.glance().elapsed > 3.0 && !self.out.is_live();
         self.change(|s| {
-            if elapsed > 3.0 {
+            if back {
                 self.jump(s, 0.0);
             } else if s.queue.at > 0 {
                 let before = s.queue.at - 1;
@@ -434,6 +444,9 @@ impl Player {
     /// To another second of the song that is on the deck
     fn jump(&self, s: &mut Session, seconds: f64) {
         let Some(entry) = s.queue.current().cloned() else { return };
+        if self.out.is_live() {
+            return;
+        }
         let from = start_of(&entry) + seconds.max(0.0);
         s.ended = false;
         match self.out.song().filter(|song| song.load().trouble().is_none()) {
@@ -468,13 +481,14 @@ impl Player {
         if next.is_some() {
             s.skips += 1;
             let skips = s.skips;
-            s.messages.push(format!("Skipped {}: it could not play.", entry.title));
+            s.messages.push(format!("Skipped {}. {}", entry.title, sentence(&trouble.text)));
             self.advance(s, true);
             s.skips = skips;
         } else {
             s.intent = false;
             self.out.pause(true);
-            s.messages.push("This track could not play. Try Retry, or choose another song.".into());
+            let advice = if trouble.refused { "Choose another song." } else { "Tap Reload song in Now Playing, or choose another song." };
+            s.messages.push(format!("{} could not play. {} {advice}", entry.title, sentence(&trouble.text)));
         }
         s.version += 1;
     }
@@ -584,6 +598,11 @@ impl Player {
             return;
         }
         match self.out.next() {
+            // What waits of a live stream is soon out of date, so that begins when its turn comes
+            Some(_) if self.out.next_is_live() => {
+                s.next_again = Some(now + Duration::from_secs(3600));
+                return self.out.put_next(None);
+            }
             Some((_, None)) => return,
             Some((_, Some(trouble))) => {
                 // It gets another chance now, and the last one when its turn comes
@@ -620,7 +639,11 @@ impl Player {
         s.version += 1;
     }
 
+    /// In seconds. Zero for a live stream, which has no end, and while it isn't known.
     fn length(&self, entry: &Entry) -> f64 {
+        if self.out.is_live() {
+            return 0.0;
+        }
         match end_of(entry) {
             Some(end) => end - start_of(entry),
             None => self.out.song().and_then(|song| song.load().seconds()).unwrap_or(entry.duration),
@@ -653,6 +676,12 @@ impl Player {
             song: song.map(|song| song.song),
         }
     }
+}
+
+/// What went wrong, written as a sentence of its own
+fn sentence(text: &str) -> String {
+    let mut letters = text.trim().trim_end_matches('.').chars();
+    letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).chain(['.']).collect())
 }
 
 /// A number below `below`, good enough for shuffling

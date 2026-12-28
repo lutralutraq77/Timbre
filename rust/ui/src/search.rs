@@ -1,7 +1,7 @@
 //! The search page
 
 use crate::data::SongRef;
-use crate::find::{behind_link, find, pieces, AlbumHit, ArtistHit, Best};
+use crate::find::{behind_link, find, pieces, waits_for_enter, AlbumHit, ArtistHit, Best};
 use crate::parts::*;
 use crate::state::{is_link, App, Place};
 use crate::web;
@@ -182,7 +182,7 @@ pub fn Search() -> Element {
                 } else if !error.is_empty() {
                     span { "{error}" }
                     button { onclick: move |_| app.search(&again), "Retry" }
-                } else if link {
+                } else if link && waits_for_enter(&query, &app.searched.read()) {
                     "Press Enter to open the link"
                 } else if query.chars().count() == 1 {
                     "Keep typing"

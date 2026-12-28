@@ -146,6 +146,12 @@ impl Core {
         if copied > 0 { Ok(()) } else { Err("Could not save audio".into()) }
     }
 
+    /// Writes the library as it is now into a ZIP file, without the music
+    pub fn copy_library(&self, out: File) -> Result<()> {
+        self.save();
+        self.store.copy(out).map_err(|e| format!("Could not save the copy: {e}"))
+    }
+
     /// Writes songs of the library into a ZIP file. If it fails, what is in `out` is of no use.
     pub fn export_library(&self, out: File, ids: &[String], as_format: &str) -> Result<()> {
         let format = format(as_format)?;

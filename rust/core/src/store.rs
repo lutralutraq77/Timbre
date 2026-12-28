@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+use timbre_convert::zip::{Sum, Zip};
 use timbre_library::{open, Kind, Opened, Playing, Playlist, Saved, Song, Songs};
 
 pub struct Store {
@@ -294,6 +295,23 @@ impl Store {
     /// What the user has to know, once
     pub fn trouble(&self) -> Option<String> {
         self.trouble.lock().unwrap().take()
+    }
+
+    /// Writes the three lists, without the music, into a ZIP file as today's app does
+    pub fn copy(&self, out: impl Write) -> std::io::Result<()> {
+        let _one = self.writing.lock().unwrap_or_else(|broken| broken.into_inner());
+        let mut zip = Zip::new(out);
+        for name in ["library.json", "files.json", "downloads.json"] {
+            // A list that was never written has no file, but a library always has one
+            let bytes = match std::fs::read(self.folder.join(name)) {
+                Err(why) if why.kind() == std::io::ErrorKind::NotFound && name != "library.json" => continue,
+                bytes => bytes?,
+            };
+            let mut sum = Sum::default();
+            sum.add(&bytes);
+            zip.add(name.into(), bytes.len() as u64, sum.get(), &mut &bytes[..])?;
+        }
+        zip.finish()?.flush()
     }
 
     /// Replaces this library with the one in `folder`. The old one stays beside it as `before-….json`.

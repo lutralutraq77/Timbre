@@ -1,18 +1,22 @@
 //! Fetches a song into a nameless file, from wherever it is needed first. The decoder reads it while it comes in.
 
-use playback_engine::{Engine, Error};
+use playback_engine::{Engine, Error, Segment, Stream};
+use std::collections::VecDeque;
 use std::fs::File;
+use std::future::Future;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use symphonia::core::io::MediaSource;
 use timbre_library::Song;
 
 /// Of a very long song, no more than this waits ahead
 const AHEAD: u64 = 64 << 20;
+/// Pieces of a live stream that wait ahead, each of a few seconds
+const PIECES: usize = 3;
 /// Waits between tries while there is no connection, in seconds: about 45 seconds in all
 const WAITS: [u64; 6] = [1, 2, 4, 8, 15, 15];
 
@@ -31,6 +35,15 @@ struct State {
     wanted: u64,
     seconds: Option<f64>,
     trouble: Option<Trouble>,
+    /// Only for a live stream, which has no size and no end
+    live: Option<Live>,
+}
+
+/// What has come of a broadcast and wasn't decoded yet. Nothing of it is kept after that.
+#[derive(Default)]
+struct Live {
+    pieces: VecDeque<Vec<u8>>,
+    over: bool,
 }
 
 impl State {
@@ -55,6 +68,22 @@ impl State {
     fn gap(&self, size: u64) -> Option<u64> {
         let after = self.end(self.wanted.min(size));
         if after < size { Some(after) } else { Some(self.end(0)).filter(|at| *at < size) }
+    }
+}
+
+/// Where the pieces of a live stream come from
+trait Pieces {
+    /// The piece with this number, or the first one. None when the broadcast is over.
+    fn next(&mut self, number: Option<u64>) -> impl Future<Output = Result<Option<Segment>, Error>> + Send;
+}
+
+struct YouTube<'a> {
+    engine: &'a Engine,
+    stream: Stream,
+}
+impl Pieces for YouTube<'_> {
+    async fn next(&mut self, number: Option<u64>) -> Result<Option<Segment>, Error> {
+        self.engine.read_live(&mut self.stream, number).await
     }
 }
 
@@ -113,6 +142,29 @@ impl Load {
         Ok(load)
     }
 
+    /// A made-up broadcast: these pieces, and then this
+    #[cfg(test)]
+    pub fn pretend(runtime: &tokio::runtime::Handle, pieces: Vec<Vec<u8>>, then: Result<(), Error>) -> Arc<Load> {
+        struct Pretend(Vec<Vec<u8>>, Result<(), Error>);
+        impl Pieces for Pretend {
+            async fn next(&mut self, number: Option<u64>) -> Result<Option<Segment>, Error> {
+                let number = number.unwrap_or(0);
+                match self.0.get(number as usize) {
+                    Some(piece) => Ok(Some(Segment { number, bytes: piece.clone() })),
+                    None => self.1.clone().map(|()| None),
+                }
+            }
+        }
+        let load = Load::new(File::open("/dev/null").unwrap());
+        let mine = load.clone();
+        runtime.spawn(async move {
+            if let Err(trouble) = mine.follow(Pretend(pieces, then)).await {
+                mine.state.lock().unwrap().trouble = Some(trouble);
+            }
+        });
+        load
+    }
+
     async fn fetch(&self, engine: &Engine, song: &playback_engine::Song) -> Result<(), Trouble> {
         let mut waits = WAITS.iter();
         let mut stream = loop {
@@ -122,7 +174,7 @@ impl Load {
             }
         };
         if stream.is_live() {
-            return Err(Trouble { text: "Live streams can't be played yet.".into(), refused: true });
+            return self.follow(YouTube { engine, stream }).await;
         }
         let size = stream.size;
         self.state.lock().unwrap().seconds = stream.duration_ms.map(|ms| f64::from(ms) / 1000.0);
@@ -151,6 +203,65 @@ impl Load {
             }
         }
         Ok(())
+    }
+
+    /// Fetches a broadcast piece by piece, never far ahead of what is heard, until it is over or nobody listens.
+    async fn follow(&self, mut from: impl Pieces) -> Result<(), Trouble> {
+        self.state.lock().unwrap().live = Some(Live::default());
+        self.more.notify_all();
+        let (mut waits, mut number) = (WAITS.iter(), None);
+        while !self.dropped.load(SeqCst) {
+            if self.state.lock().unwrap().live.as_ref().is_some_and(|live| live.pieces.len() >= PIECES) {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                continue;
+            }
+            let piece = match from.next(number).await {
+                Ok(piece) => piece,
+                Err(error) => {
+                    self.wait_for_connection(error, &mut waits).await?;
+                    continue;
+                }
+            };
+            waits = WAITS.iter();
+            let over = piece.is_none();
+            if let Some(live) = &mut self.state.lock().unwrap().live {
+                live.over = over;
+                live.pieces.extend(piece.map(|piece| {
+                    number = Some(piece.number + 1);
+                    piece.bytes
+                }));
+            }
+            self.more.notify_all();
+            if over {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// The next piece of a live stream, once it is here. None when the broadcast is over.
+    pub fn next_piece(&self, stop: &AtomicBool) -> std::io::Result<Option<Vec<u8>>> {
+        let mut state = self.state.lock().unwrap();
+        loop {
+            if let Some(live) = &mut state.live {
+                let piece = live.pieces.pop_front();
+                if piece.is_some() || live.over {
+                    return Ok(piece);
+                }
+            }
+            state = self.wait_for_more(state, stop)?;
+        }
+    }
+
+    /// Waits a moment for what comes in, unless nothing will
+    fn wait_for_more<'a>(&'a self, state: MutexGuard<'a, State>, stop: &AtomicBool) -> std::io::Result<MutexGuard<'a, State>> {
+        if let Some(trouble) = &state.trouble {
+            return Err(std::io::Error::other(trouble.text.clone()));
+        }
+        if stop.load(SeqCst) {
+            return Err(std::io::Error::other("stopped"));
+        }
+        Ok(self.more.wait_timeout(state, Duration::from_millis(100)).unwrap().0)
     }
 
     /// Without a connection it pays to wait a little. Any other trouble goes to the player.
@@ -204,20 +315,22 @@ impl Load {
                 let count = into.len().min((end - at) as usize);
                 return self.file.read_at(&mut into[..count], at);
             }
-            if let Some(trouble) = &state.trouble {
-                return Err(std::io::Error::other(trouble.text.clone()));
-            }
-            if stop.load(SeqCst) {
-                return Err(std::io::Error::other("stopped"));
-            }
-            state = self.more.wait_timeout(state, Duration::from_millis(100)).unwrap().0;
+            state = self.wait_for_more(state, stop)?;
         }
     }
 
-    /// The size, once it is known
-    pub fn size(&self, stop: &AtomicBool) -> Result<u64, String> {
-        self.read_at(&mut [0], 0, stop).map_err(|e| e.to_string())?;
-        self.state.lock().unwrap().size.ok_or("nothing came".into())
+    /// The size, once it is known. A live stream has none.
+    pub fn size(&self, stop: &AtomicBool) -> Result<Option<u64>, String> {
+        let mut state = self.state.lock().unwrap();
+        while state.live.is_none() && state.size.is_none() {
+            state = self.wait_for_more(state, stop).map_err(|e| e.to_string())?;
+        }
+        Ok(state.size)
+    }
+
+    /// Known only once the first of it is on its way
+    pub fn is_live(&self) -> bool {
+        self.state.lock().unwrap().live.is_some()
     }
 }
 
@@ -256,6 +369,44 @@ impl MediaSource for Source {
     }
     fn byte_len(&self) -> Option<u64> {
         Some(self.size)
+    }
+}
+
+/// What the decoder reads of a live stream: its pieces one after another, as one file that never ends by itself
+pub struct Broadcast {
+    pub load: Arc<Load>,
+    pub piece: std::io::Cursor<Vec<u8>>,
+    /// So many more pieces, and then it says that it ended
+    pub left: u32,
+    pub stop: Arc<AtomicBool>,
+}
+
+impl Read for Broadcast {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            let count = self.piece.read(into)?;
+            if count > 0 || into.is_empty() || self.left == 0 {
+                return Ok(count);
+            }
+            let Some(piece) = self.load.next_piece(&self.stop)? else { return Ok(0) };
+            self.piece = std::io::Cursor::new(piece);
+            self.left -= 1;
+        }
+    }
+}
+
+impl Seek for Broadcast {
+    fn seek(&mut self, _to: SeekFrom) -> std::io::Result<u64> {
+        Err(std::io::Error::other("a live stream can't be jumped in"))
+    }
+}
+
+impl MediaSource for Broadcast {
+    fn is_seekable(&self) -> bool {
+        false
+    }
+    fn byte_len(&self) -> Option<u64> {
+        None
     }
 }
 
@@ -298,5 +449,18 @@ mod tests {
         assert_eq!(state.gap(100), Some(20), "then the part that was jumped over");
         state.add(20, 70);
         assert_eq!((state.gap(100), state.parts.as_slice()), (None, &[(0, 100)][..]));
+    }
+    #[test]
+    fn of_a_broadcast_only_a_little_waits_ahead() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let load = Load::pretend(runtime.handle(), vec![vec![7; 10]; 50], Ok(()));
+        let stop = AtomicBool::new(false);
+        assert_eq!((load.size(&stop), load.is_live(), load.whole(), load.length()), (Ok(None), true, false, None));
+        for left in (0..50).rev() {
+            std::thread::sleep(Duration::from_millis(if left > 45 { 250 } else { 0 }));
+            assert!(load.state.lock().unwrap().live.as_ref().unwrap().pieces.len() <= PIECES);
+            assert_eq!(load.next_piece(&stop).unwrap(), Some(vec![7; 10]));
+        }
+        assert_eq!(load.next_piece(&stop).unwrap(), None, "the broadcast is over");
     }
 }

@@ -37,6 +37,7 @@ final class Core {
     static native String exportName(String song, String format);
     static native String exportSong(int file, String song, String format);
     static native String exportLibrary(int file, String ids, String format);
+    static native String copyLibrary(int file);
     static native String lastfmConnect(String key, String secret);
     static native String lastfmFinish();
     static native String lastfmAccount(String account);

@@ -47,14 +47,24 @@ struct Seen {
     counted: Vec<String>,
     asked: Vec<(String, u64)>,
     positions: BTreeMap<String, Option<f64>>,
+    tuned_in: usize,
 }
 #[derive(Clone, Default)]
 struct Pretend {
     files: Arc<HashMap<String, PathBuf>>,
+    /// Songs that are live streams: how often their three pieces come, and what happens then
+    live: Arc<Mutex<HashMap<String, (usize, std::result::Result<(), playback_engine::Error>)>>>,
+    runtime: Option<tokio::runtime::Handle>,
     seen: Arc<Mutex<Seen>>,
 }
 impl Around for Pretend {
     fn load(&self, song: &Song) -> std::result::Result<Arc<Load>, Trouble> {
+        if let Some((times, then)) = self.live.lock().unwrap().get(&song.id) {
+            self.seen.lock().unwrap().tuned_in += 1;
+            let pieces = [&include_bytes!("live/1.mp4")[..], include_bytes!("live/2.mp4"), include_bytes!("live/3.mp4")];
+            let all = pieces.iter().cycle().take(times * 3).map(|piece| piece.to_vec()).collect();
+            return Ok(Load::pretend(self.runtime.as_ref().unwrap(), all, then.clone()));
+        }
         Load::local(self.files.get(&song.id).ok_or(Trouble { text: "gone".into(), refused: true })?)
     }
     fn look_for_similar(&self, song: Arc<Song>, turn: u64) {
@@ -199,12 +209,104 @@ fn a_song_that_does_not_play_is_skipped_only_when_it_came_by_itself() {
     desk.player.play(songs.clone(), 0);
     let heard: Vec<char> = desk.listen(2.5).into_iter().map(|h| h.0).collect();
     assert_eq!(heard, ['a', 'c', '-']);
-    assert_eq!(desk.player.status().messages, ["Skipped B: it could not play."]);
+    assert_eq!(desk.player.status().messages, ["Skipped B. Gone."]);
     desk.player.play_at(1);
     desk.listen(0.5);
     let status = desk.player.status();
     assert_eq!((status.playing, status.at), (false, 1));
-    assert_eq!(status.messages, ["This track could not play. Try Retry, or choose another song."]);
+    assert_eq!(status.messages, ["B could not play. Gone. Choose another song."]);
+}
+
+/// "a" is a file of 25 seconds and "b" a live stream
+fn desk_with_live(name: &str, times: usize, then: std::result::Result<(), playback_engine::Error>) -> (Desk, Vec<Song>, tokio::runtime::Runtime) {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let path = tone(&folder(name), "a", 25.0, 3277);
+    let around = Pretend { files: Arc::new([("a".into(), path)].into()), live: Arc::new(Mutex::new([("b".into(), (times, then))].into())), runtime: Some(runtime.handle().clone()), ..Pretend::default() };
+    let (out, seen) = (Output::new(RATE), around.seen.clone());
+    let songs = ["a", "b"].map(|id| Song { id: id.into(), title: id.to_uppercase(), kind: Kind::Youtube, ..Song::default() }).to_vec();
+    let player = Player::new(Box::new(around), out.clone());
+    player.choose(None, None, Some(false));
+    (Desk { player, out, seen }, songs, runtime)
+}
+
+impl Desk {
+    /// Seconds that were loud, and seconds that were silent, in pieces of 20 ms
+    fn loudness(&self, seconds: f64) -> (f64, f64) {
+        let mut piece = [0f32; 320];
+        let (mut loud, mut quiet) = (0, 0);
+        for _ in 0..(seconds * 50.0) as usize {
+            for _ in 0..500 {
+                self.player.tick();
+                if self.out.now().is_none_or(|look| look.ahead >= 0.02 || look.over || look.trouble.is_some()) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            self.out.fill(&mut piece);
+            let power = (piece.iter().map(|sample| sample * sample).sum::<f32>() / 320.0).sqrt();
+            if power > 0.07 { loud += 1 } else { quiet += 1 }
+        }
+        (f64::from(loud) / 50.0, f64::from(quiet) / 50.0)
+    }
+}
+
+#[test]
+fn a_live_stream_plays_without_gaps_and_ends_when_the_broadcast_is_over() {
+    let (desk, songs, _runtime) = desk_with_live("live", 6, Ok(()));
+    desk.player.play(songs[1..].to_vec(), 0);
+    let (loud, quiet) = desk.loudness(31.0);
+    assert!(loud > 30.8 && quiet < 0.2, "pieces are joined without a hole: {loud} {quiet}");
+    let status = desk.player.status();
+    assert!(status.playing && status.duration == 0.0 && status.elapsed > 30.0, "{status:?}");
+    assert_eq!(desk.seen.lock().unwrap().counted, ["b"]);
+    desk.loudness(7.0);
+    assert!(!desk.player.status().playing, "over");
+    assert_eq!(desk.seen.lock().unwrap().tuned_in, 1);
+}
+
+#[test]
+fn a_live_stream_has_no_place_to_jump_to() {
+    let (desk, songs, _runtime) = desk_with_live("livejump", 100, Ok(()));
+    desk.player.play(songs, 1);
+    desk.loudness(5.0);
+    desk.player.seek(60.0);
+    let (loud, _) = desk.loudness(2.0);
+    assert!(loud > 1.9);
+    assert_eq!((desk.player.status().elapsed.round(), desk.seen.lock().unwrap().tuned_in), (7.0, 1), "the bar does nothing");
+    desk.player.pause(true);
+    desk.player.pause(false);
+    assert_eq!(desk.seen.lock().unwrap().tuned_in, 1, "a short pause goes on where it was");
+    desk.player.previous();
+    assert_eq!(desk.player.status().at, 0, "Previous goes to the song before, not to a beginning");
+}
+
+#[test]
+fn a_live_stream_is_not_fetched_before_its_turn() {
+    let (desk, songs, _runtime) = desk_with_live("livenext", 100, Ok(()));
+    desk.player.play(songs, 0);
+    for _ in 0..200 {
+        desk.loudness(0.1);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(desk.out.next().is_none(), "what waits would be out of date");
+    desk.loudness(8.0);
+    let status = desk.player.status();
+    assert!(status.playing && status.at == 1 && status.elapsed > 1.0, "{status:?}");
+    assert_eq!(desk.seen.lock().unwrap().tuned_in, 2, "a look ahead, and then for real");
+}
+
+#[test]
+fn a_live_stream_that_breaks_off_is_tried_again_and_then_says_why() {
+    let (desk, songs, _runtime) = desk_with_live("livebreaks", 0, Err(playback_engine::Error::BrokeOff));
+    desk.player.play(songs[1..].to_vec(), 0);
+    let mut messages = Vec::new();
+    for _ in 0..400 {
+        desk.loudness(0.02);
+        std::thread::sleep(Duration::from_millis(10));
+        messages.extend(desk.player.status().messages);
+    }
+    assert_eq!(messages, ["B could not play. The audio broke off. Tap Reload song in Now Playing, or choose another song."]);
+    assert_eq!(desk.seen.lock().unwrap().tuned_in, 3);
 }
 
 #[test]
@@ -293,6 +395,25 @@ fn the_library_is_kept_with_what_the_screens_do_not_know() {
     let after = whole(&again);
     assert_eq!((&after["choices"]["theme"], &after["searchHistory"], &after["library"]), (&json!("Paper"), &json!(["new"]), &before["library"]));
     assert_eq!(again.player.queue().1.len(), core.player.queue().1.len());
+}
+
+#[test]
+fn a_copy_of_the_library_can_be_taken_over_again() {
+    let home = folder("copy");
+    let core = Core::with(&home, &home, RATE).unwrap();
+    core.take_over(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../library/tests/today")).unwrap();
+    core.tell("save", r#"{"theme":"Paper"}"#).unwrap(); // not written to a file yet
+    core.copy_library(std::fs::File::create(home.join("copy.zip")).unwrap()).unwrap();
+    let there = home.join("unpacked");
+    let unzip = std::process::Command::new("unzip").arg("-q").arg(home.join("copy.zip")).arg("-d").arg(&there).status().unwrap();
+    assert!(unzip.success());
+    let other = folder("copied");
+    let new = Core::with(&other, &other, RATE).unwrap();
+    new.take_over(&there).unwrap();
+    let whole = |core: &Core| core.tell("library", "null").unwrap();
+    assert_eq!(whole(&new), whole(&core));
+    assert_eq!(whole(&new)["choices"]["theme"], "Paper");
+    assert!(!whole(&new)["library"].as_array().unwrap().is_empty());
 }
 
 #[test]

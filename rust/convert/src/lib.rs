@@ -9,7 +9,7 @@ mod sound;
 mod surround;
 #[cfg(target_os = "android")]
 mod system;
-mod zip;
+pub mod zip;
 
 pub use export::{convert, file_name, Format, Library, CANCELLED};
 pub use sound::{Frame, Sound};

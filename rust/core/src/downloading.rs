@@ -36,7 +36,11 @@ fn remote(stream: Stream) -> Remote<Stream> {
 impl Online for YouTube {
     type Stream = Stream;
     async fn open(&self, _id: &str) -> Result<Remote<Stream>, String> {
-        self.engine.stream_song(&self.song, &[]).await.map(|(stream, _)| remote(stream)).map_err(|e| for_people(&e))
+        let (stream, _) = self.engine.stream_song(&self.song, &[]).await.map_err(|e| for_people(&e))?;
+        if stream.is_live() {
+            return Err("Live streams can't be saved.".into());
+        }
+        Ok(remote(stream))
     }
     async fn read(&self, stream: &mut Stream, at: u64) -> Result<Vec<u8>, Broken<Stream>> {
         self.engine.read(stream, at).await.map_err(|error| match error {

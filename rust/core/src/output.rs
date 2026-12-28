@@ -181,6 +181,14 @@ impl Output {
     pub fn song(&self) -> Option<Held> {
         self.decks.lock().unwrap().now.as_ref().map(|deck| deck.song.clone())
     }
+    /// Is a live stream on the deck?
+    pub fn is_live(&self) -> bool {
+        self.song().is_some_and(|song| song.load().is_live())
+    }
+    /// The same for what waits beside it
+    pub fn next_is_live(&self) -> bool {
+        self.decks.lock().unwrap().next.as_ref().is_some_and(|deck| deck.song.load().is_live())
+    }
     /// The entry that waits, and what is wrong with it
     pub fn next(&self) -> Option<(u64, Option<Trouble>)> {
         self.decks.lock().unwrap().next.as_ref().map(|deck| (deck.key, deck.shared.trouble.lock().unwrap().clone()))

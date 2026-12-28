@@ -96,7 +96,6 @@ pub fn BookPage(id: String) -> Element {
                                 _ => "Play again",
                             }
                         }
-                        button { class: "btn pill", onclick: move |_| app.say("No embedded cover found in this file"), "Load Cover from File" }
                     }
                 }
             }
@@ -136,9 +135,9 @@ pub fn Files() -> Element {
                     h1 { class: "title-2", "Local Files" }
                     div { class: "dim-label numeric", if !folders.is_empty() { {count(here.len(), "file")} } }
                 }
-                button { class: "btn suggested", "data-touch": "1", onclick: move |_| app.import(false, false), "Add Folder…" }
+                button { class: "btn suggested", "data-touch": "1", onclick: move |_| app.import(true, false), "Add Folder…" }
             }
-            p { class: "dim-label body-text", "Files stay where they are." }
+            p { class: "dim-label body-text", "Music is copied into Timbre. Your files stay as they are." }
             if folders.is_empty() {
                 div { class: "status-page compact",
                     Icon { name: "folder2-open" }
@@ -147,15 +146,13 @@ pub fn Files() -> Element {
                 }
             } else {
                 div { class: "local-layout", style: if narrow { "grid-template-columns: 1fr;" } else { "grid-template-columns: 220px 1fr;" },
-                    if !narrow {
-                        nav { class: "boxed-list folder-list", "aria-label": "Folders",
-                            for folder in folders {
-                                button { class: "row activatable", key: "{folder}", "aria-current": if folder == current { "page" }, title: "{folder}",
-                                    onclick: { let folder = folder.clone(); move |_| chosen.set(Some(folder.clone())) },
-                                    i { class: "bi bi-folder row-icon" }
-                                    span { class: "row-text", span { class: "row-title", {name(&folder)} } }
-                                    span { class: "dim-label numeric", {files.iter().filter(|(file, _)| file.starts_with(&format!("{folder}/"))).count().to_string()} }
-                                }
+                    nav { class: "boxed-list folder-list", "aria-label": "Folders",
+                        for folder in folders {
+                            button { class: "row activatable", key: "{folder}", "aria-current": if folder == current { "page" }, title: "{folder}",
+                                onclick: { let folder = folder.clone(); move |_| chosen.set(Some(folder.clone())) },
+                                i { class: "bi bi-folder row-icon" }
+                                span { class: "row-text", span { class: "row-title", {name(&folder)} } }
+                                span { class: "dim-label numeric", {files.iter().filter(|(file, _)| file.starts_with(&format!("{folder}/"))).count().to_string()} }
                             }
                         }
                     }

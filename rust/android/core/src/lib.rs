@@ -123,6 +123,12 @@ pub extern "system" fn Java_timbre_Core_exportSong(mut env: JNIEnv, _: JClass, f
     answer(&env, |core| core.export_song(file, song(&about)?, &format).map(|_| Value::Null))
 }
 
+#[no_mangle]
+pub extern "system" fn Java_timbre_Core_copyLibrary(env: JNIEnv, _: JClass, file: RawFd) -> jstring {
+    let file = given(file);
+    answer(&env, |core| core.copy_library(file).map(|_| Value::Null))
+}
+
 /// `ids` is a list in JSON
 #[no_mangle]
 pub extern "system" fn Java_timbre_Core_exportLibrary(mut env: JNIEnv, _: JClass, file: RawFd, ids: JString, format: JString) -> jstring {

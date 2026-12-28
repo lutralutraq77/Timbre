@@ -76,6 +76,7 @@ pub fn MainMenu() -> Element {
     let folder = use_callback(move |()| app.import(true, *app.place.peek() == crate::Place::Books));
     let books = use_callback(move |()| app.import(false, true));
     let export = use_callback(move |()| app.dialog.set(Some(Dialog::Export)));
+    let copy = use_callback(move |()| app.copy_library());
     let preferences = use_callback(move |()| app.go(crate::state::Place::Settings));
     let quit = use_callback(move |()| app.quit());
     rsx! {
@@ -88,6 +89,7 @@ pub fn MainMenu() -> Element {
                     {item("Import Audiobooks…", books)}
                     div { class: "menu-separator", role: "separator" }
                     {item("Export Library…", export)}
+                    {item("Save a Copy of the Library…", copy)}
                     div { class: "menu-separator", role: "separator" }
                     {item("Preferences", preferences)}
                     {item("Quit Timbre", quit)}

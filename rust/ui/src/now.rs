@@ -26,6 +26,31 @@ fn PlayButton() -> Element {
 }
 
 #[component]
+fn ShuffleButton(class: &'static str) -> Element {
+    let app: App = use_context();
+    let shuffle = app.queue.read().shuffle;
+    rsx! {
+        button { class, title: "Shuffle", "aria-label": "Shuffle", "aria-pressed": "{shuffle}", "data-active": "{shuffle}", onclick: move |_| app.toggle_shuffle(), Icon { name: "shuffle" } }
+    }
+}
+
+#[component]
+fn RepeatButton(class: &'static str) -> Element {
+    let app: App = use_context();
+    let repeat = app.queue.read().repeat;
+    let title = match repeat {
+        Repeat::Off => "Repeat off",
+        Repeat::All => "Repeat all",
+        Repeat::One => "Repeat one",
+    };
+    rsx! {
+        button { class, title, "aria-label": title, "aria-pressed": "{repeat != Repeat::Off}", "data-active": "{repeat != Repeat::Off}", onclick: move |_| app.cycle_repeat(),
+            Icon { name: if repeat == Repeat::One { "repeat-1" } else { "repeat" } }
+        }
+    }
+}
+
+#[component]
 fn Time(#[props(default)] left: bool) -> Element {
     let app: App = use_context();
     let total = app.queue.read().current().map_or(0, |s| s.seconds);
@@ -43,12 +68,6 @@ pub fn PlayerBar() -> Element {
     let (title, artist) = titles(app);
     let song = app.queue.read().current().cloned();
     let favourite = song.as_ref().is_some_and(|s| app.is_favourite(s));
-    let (shuffle, repeat) = (app.queue.read().shuffle, app.queue.read().repeat);
-    let repeats = match repeat {
-        Repeat::Off => "Repeat off",
-        Repeat::All => "Repeat all",
-        Repeat::One => "Repeat one",
-    };
     let artwork = song.as_ref().map(|s| s.artwork.clone()).unwrap_or_default();
     let total = song.as_ref().map_or("—".into(), |s| time(s.seconds));
     rsx! {
@@ -73,17 +92,11 @@ pub fn PlayerBar() -> Element {
             }
             div { "data-transport": "1", class: "player-transport",
                 div { class: "transport-buttons",
-                    if !narrow {
-                        button { class: "btn flat icon", title: "Shuffle", "aria-label": "Shuffle", "aria-pressed": "{shuffle}", "data-active": "{shuffle}", onclick: move |_| app.toggle_shuffle(), Icon { name: "shuffle" } }
-                    }
+                    if !narrow { ShuffleButton { class: "btn flat icon" } }
                     button { class: "btn flat icon", title: "Previous", "aria-label": "Previous", onclick: move |_| app.previous(), Icon { name: "skip-start-fill" } }
                     PlayButton {}
                     button { class: "btn flat icon", title: "Next", "aria-label": "Next", onclick: move |_| app.next(), Icon { name: "skip-end-fill" } }
-                    if !narrow {
-                        button { class: "btn flat icon", title: repeats, "aria-label": repeats, "aria-pressed": "{repeat != Repeat::Off}", "data-active": "{repeat != Repeat::Off}", onclick: move |_| app.cycle_repeat(),
-                            Icon { name: if repeat == Repeat::One { "repeat-1" } else { "repeat" } }
-                        }
-                    }
+                    if !narrow { RepeatButton { class: "btn flat icon" } }
                 }
                 div { class: "seek-row",
                     if !narrow { span { class: "time numeric", Time {} } }
@@ -301,9 +314,11 @@ pub fn NowPlaying() -> Element {
                             span { "-" Time { left: true } }
                         }
                         div { class: "now-playing-transport",
+                            ShuffleButton { class: "btn flat circular now-choice" }
                             button { class: "btn flat circular", title: "Previous", "aria-label": "Previous", onclick: move |_| app.previous(), Icon { name: "skip-start-fill" } }
                             PlayButton {}
                             button { class: "btn flat circular", title: "Next", "aria-label": "Next", onclick: move |_| app.next(), Icon { name: "skip-end-fill" } }
+                            RepeatButton { class: "btn flat circular now-choice" }
                         }
                         PhoneSleep {}
                         NowDownload {}
