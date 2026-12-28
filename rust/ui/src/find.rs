@@ -188,7 +188,7 @@ mod tests {
 
     #[test]
     fn finds_online_artists_by_name_and_by_their_songs_but_not_your_own_again() {
-        let artist = |name: &str| ArtistRef { id: format!("A-{name}"), name: name.into(), artwork: String::new() };
+        let artist = |name: &str| ArtistRef { id: format!("A-{name}"), name: name.into(), ..ArtistRef::default() };
         let found = Found { songs: vec![song("w", "Tide Pool", "Kay", "Sea", true)], artists: vec![artist("Kay"), artist("Roe"), artist("Nobody")], albums: vec![] };
         let names = |q: &str| find(q, &library(), &found, &[]).artists.iter().map(|a| (a.name.clone(), a.online)).collect::<Vec<_>>();
         assert_eq!(names("tide"), [("Kay".to_string(), true)]);

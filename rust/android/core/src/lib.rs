@@ -28,35 +28,24 @@ fn answer(env: &JNIEnv, work: impl FnOnce(&Core) -> Result<Value, String>) -> js
     }
 }
 
-/// `settings` holds NAME=value lines, for trying the app in an emulator
 #[no_mangle]
-pub extern "system" fn Java_timbre_Core_start(mut env: JNIEnv, _: JClass, context: JObject, certificates: JString, folder: JString, scratch: JString, settings: JString) -> jstring {
+pub extern "system" fn Java_timbre_Core_start(mut env: JNIEnv, _: JClass, context: JObject, certificates: JString, folder: JString, scratch: JString) -> jstring {
     // The engine looks for trusted certificates where Linux keeps them. This points it to Android's.
     std::env::set_var("SSL_CERT_DIR", text(&mut env, &certificates));
-    for (name, value) in text(&mut env, &settings).lines().filter_map(|line| line.split_once('=')) {
+    let (folder, scratch) = (PathBuf::from(text(&mut env, &folder)), PathBuf::from(text(&mut env, &scratch)));
+    // NAME=value lines
+    #[cfg(feature = "emulator")]
+    for (name, value) in std::fs::read_to_string(folder.with_file_name("env.txt")).unwrap_or_default().lines().filter_map(|line| line.split_once('=')) {
         std::env::set_var(name, value);
     }
-    let (folder, scratch) = (PathBuf::from(text(&mut env, &folder)), PathBuf::from(text(&mut env, &scratch)));
     let (Ok(vm), Ok(context)) = (env.get_java_vm(), env.new_global_ref(context)) else { return give(&env, "!Android didn't let Timbre start.") };
     // SAFETY: both stay valid as long as the app runs, because the reference is never given back.
     // Java calls this once.
     unsafe { ndk_context::initialize_android_context(vm.get_java_vm_pointer().cast(), context.as_raw().cast()) };
     std::mem::forget(context);
 
-    let crashed = scratch.join("crash.txt");
-    let before = std::fs::read_to_string(&crashed).ok();
-    std::panic::set_hook(Box::new(move |panic| {
-        let _ = std::fs::write(&crashed, panic.to_string());
-        if let Some(core) = CORE.get() {
-            core.log().add(format!("CRASH: {panic}"));
-        }
-    }));
     match Core::start(&folder, &scratch) {
         Ok(core) => {
-            if let Some(crash) = before {
-                core.log().add(format!("The app stopped earlier, because of: {crash}"));
-                let _ = std::fs::remove_file(scratch.join("crash.txt"));
-            }
             core.run();
             let _ = CORE.set(core);
             give(&env, "=null")
@@ -104,19 +93,6 @@ pub extern "system" fn Java_timbre_Core_save(_: JNIEnv, _: JClass) {
     if let Some(core) = CORE.get() {
         core.save();
     }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_timbre_Core_note(mut env: JNIEnv, _: JClass, line: JString) {
-    let line = text(&mut env, &line);
-    if let Some(core) = CORE.get() {
-        core.log().add(line);
-    }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_timbre_Core_report(env: JNIEnv, _: JClass) -> jstring {
-    give(&env, &CORE.get().map(|core| core.log().text()).unwrap_or_default())
 }
 
 /// A file that Java opened and gave away

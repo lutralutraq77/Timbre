@@ -26,7 +26,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
-use std::time::Instant;
 use scrobbling::Scrobbling;
 use store::{Changes, Store};
 use timbre_downloads::{Cache, Downloads};
@@ -49,29 +48,8 @@ pub struct Core {
     /// For what may be lost
     scratch: PathBuf,
     pub player: Arc<Player>,
-    log: Arc<Log>,
     /// For the user, from parts that aren't the player
     notices: Arc<Mutex<Vec<String>>>,
-}
-
-/// What happened, for finding out why a song stopped. It holds titles, but no addresses.
-pub struct Log {
-    start: Instant,
-    lines: Mutex<std::collections::VecDeque<String>>,
-}
-
-impl Log {
-    pub fn add(&self, text: impl AsRef<str>) {
-        let seconds = self.start.elapsed().as_secs();
-        let mut lines = self.lines.lock().unwrap();
-        lines.push_back(format!("{:02}:{:02}:{:02} {}", seconds / 3600, seconds / 60 % 60, seconds % 60, text.as_ref()));
-        if lines.len() > 2000 {
-            lines.pop_front();
-        }
-    }
-    pub fn text(&self) -> String {
-        self.lines.lock().unwrap().iter().cloned().collect::<Vec<_>>().join("\n")
-    }
 }
 
 /// The player's way to the rest
@@ -80,7 +58,6 @@ struct Surroundings {
     engine: Arc<Engine>,
     music: Arc<Music>,
     store: Arc<Store>,
-    log: Arc<Log>,
     folder: PathBuf,
     cache: Arc<Cache>,
     player: Arc<OnceLock<Weak<Player>>>,
@@ -88,6 +65,7 @@ struct Surroundings {
 
 impl Around for Surroundings {
     fn load(&self, song: &Song) -> std::result::Result<Arc<Load>, Trouble> {
+        #[cfg(feature = "emulator")]
         if let Some(file) = std::env::var_os("TIMBRE_STAND_IN").filter(|_| song.kind == Kind::Youtube) {
             return Load::local(Path::new(&file)); // for trying it where YouTube can't be reached
         }
@@ -119,9 +97,6 @@ impl Around for Surroundings {
         });
     }
 
-    fn log(&self, line: String) {
-        self.log.add(line);
-    }
     fn count(&self, song: &Song) {
         self.store.count(&song.id);
     }
@@ -149,14 +124,13 @@ impl Core {
         let store = Arc::new(Store::open(folder)?);
         let audio = folder.join("audio");
         let (downloads, cache) = (Downloads::open(&audio)?, Arc::new(Cache::open(scratch.join("desktop-audio"), store.cache_mb())?));
-        let log = Arc::new(Log { start: Instant::now(), lines: Mutex::default() });
         let out = Output::new(rate);
         let link = Arc::new(OnceLock::new());
-        let around = Surroundings { runtime: runtime.handle().clone(), engine: engine.clone(), music: music.clone(), store: store.clone(), log: log.clone(), folder: scratch.join("playing"), cache: cache.clone(), player: link.clone() };
+        let around = Surroundings { runtime: runtime.handle().clone(), engine: engine.clone(), music: music.clone(), store: store.clone(), folder: scratch.join("playing"), cache: cache.clone(), player: link.clone() };
         let player = Player::new(Box::new(around), out.clone());
         let _ = link.set(Arc::downgrade(&player));
         let downloading = Downloading::new(downloads, cache.clone(), engine.clone(), store.clone());
-        let core = Core { runtime, engine, music, store, out, downloading, cache, scrobbling: Scrobbling::new(http), work: files::Work::default(), audio, scratch: scratch.into(), player, log, notices: Arc::default() };
+        let core = Core { runtime, engine, music, store, out, downloading, cache, scrobbling: Scrobbling::new(http), work: files::Work::default(), audio, scratch: scratch.into(), player, notices: Arc::default() };
         core.restore();
         Ok(core)
     }
@@ -170,9 +144,8 @@ impl Core {
 
     /// Starts the sound, and gets the first song's way ready
     pub fn run(&self) {
-        let log = self.log.clone();
         let notices = self.notices.clone();
-        self.out.open(move |line| log.add(line), move |text| notices.lock().unwrap().push(text));
+        self.out.open(move |text| notices.lock().unwrap().push(text));
         self.player.run();
         self.store.clone().run(self.player.clone());
         let engine = self.engine.clone();
@@ -192,10 +165,6 @@ impl Core {
     /// Is something going on besides playing, that must not be cut short?
     pub fn busy(&self) -> bool {
         self.downloading.busy() || self.work.busy()
-    }
-
-    pub fn log(&self) -> &Log {
-        &self.log
     }
 
     /// Takes over the library in another folder, as saved by today's Timbre, in place of this one's

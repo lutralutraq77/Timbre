@@ -8,6 +8,10 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# See rust/android/README.md. Not in the app that users get.
+emulator = ["timbre-core/emulator"]
+
 [dependencies]
 timbre-core = { path = "../../core" }
 timbre-library = { path = "../../library" }

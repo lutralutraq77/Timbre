@@ -68,8 +68,7 @@ public final class Playback extends Service {
 
     private final BroadcastReceiver events = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) { Core.note("headphones gone"); press("pause", "true"); }
-            else Core.note(Intent.ACTION_SCREEN_OFF.equals(intent.getAction()) ? "screen off" : "screen on");
+            press("pause", "true"); // the headphones are gone
         }
     };
 
@@ -79,11 +78,11 @@ public final class Playback extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("play", "Playing", NotificationManager.IMPORTANCE_LOW));
         session = new MediaSession(this, "Timbre");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { Core.note("lock screen: play"); press("pause", "false"); }
-            @Override public void onPause() { Core.note("lock screen: pause"); press("pause", "true"); }
+            @Override public void onPlay() { press("pause", "false"); }
+            @Override public void onPause() { press("pause", "true"); }
             @Override public void onStop() { press("pause", "true"); }
-            @Override public void onSkipToNext() { Core.note("lock screen: next"); press("next", "null"); }
-            @Override public void onSkipToPrevious() { Core.note("lock screen: previous"); press("previous", "null"); }
+            @Override public void onSkipToNext() { press("next", "null"); }
+            @Override public void onSkipToPrevious() { press("previous", "null"); }
             @Override public void onSeekTo(long place) { press("seek", String.valueOf(place / 1000.0)); }
         });
         session.setSessionActivity(open());
@@ -92,16 +91,12 @@ public final class Playback extends Service {
         awake.setReferenceCounted(false);
         wifi = getSystemService(WifiManager.class).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "timbre:playing");
         wifi.setReferenceCounted(false);
-        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
-        filter.addAction(Intent.ACTION_SCREEN_ON);
-        filter.addAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
-        registerReceiver(events, filter);
+        registerReceiver(events, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .setOnAudioFocusChangeListener(change -> {
                 if (change == AudioManager.AUDIOFOCUS_GAIN) { if (pausedByOther) press("pause", "false"); }
                 else if (change != AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && playing) {
-                    Core.note("another app wants the sound");
                     press("pause", "true");
                     pausedByOther = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT;
                 }
@@ -136,10 +131,7 @@ public final class Playback extends Service {
             playing = now;
             if (now) {
                 pausedByOther = false;
-                if (getSystemService(AudioManager.class).requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
-                    Core.note("Android gives the sound to another app");
-                    Core.tell("pause", "true");
-                }
+                if (getSystemService(AudioManager.class).requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) Core.tell("pause", "true");
             } else Core.save();
         }
         // Without a song there is nothing to go on with later

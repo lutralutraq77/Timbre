@@ -35,7 +35,7 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | M9 | Downloads | Every song on the device with album, format and length, 400 at a time. Empty: Import Music… and Search Online |
 | M10 | Playlists | New Playlist…, Favourites first, then the user's own. Albums below, sorted by Recent, Title or Artist, each with Play |
 | M11 | Playlist page | Play, Delete Playlist… (not for Favourites), the songs. Empty states for both kinds |
-| M12 | Artists | A photo, songs and albums counted. Missing photos are looked up when the app opens, five at a time and those in view first, and kept. Until then a person icon. An artist without a photo gets a song's picture. Empty: Search Music |
+| M12 | Artists | A photo, songs and albums counted. Missing photos are looked up when the app opens, five at a time and those in view first, and kept. They are found through a song of the artist, not only by the name. Until then, and without a photo, a person icon. Only an artist you just have files of is not looked up and gets a song's picture. "Queen • 2.1B views • 14M likes", as today's app saved the artist of songs from autoplay, counts as Queen. Empty: Search Music |
 | M13 | Artist page | Play, Shuffle, In Your Library, Popular (five, See All), Albums, Singles & EPs, Similar Artists, About (More, Less). Loading and error with Retry. An artist of files only is not looked up |
 | M14 | Own album | Artist, year, tracks and format, Play, Shuffle, the tracks |
 | M15 | Online album | The same from YouTube Music, with loading and error with Retry |
@@ -107,7 +107,7 @@ What the app has and does, one line each. Written from the approved screens (`ru
 | ID | What | Does |
 | --- | --- | --- |
 | O1 | Open library copy | Long press on the icon, or opening the file with Timbre. Asks, then replaces this app's lists and settings with those in the file |
-| O2 | Share what happened | Long press on the icon. The log, with titles but no addresses |
+| O2 | (gone) | "Share what happened", the log for the tests, was taken out on 28 December 2026 |
 | O3 | Save a Copy of the Library… | In the menu of today's app 1.0.2 only. **open** here |
 | O4 | Links and shared text | A YouTube link opened with Timbre, or text shared to it, is searched for |
 | O5 | Start fails | "Timbre could not start." and why |

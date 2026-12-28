@@ -14,6 +14,9 @@ pub type Queue = timbre_library::Queue<SongRef>;
 pub const WINDOW: usize = 400;
 /// More would keep a search waiting
 const FACES_AT_ONCE: usize = 5;
+/// Milliseconds until the next try after an error, and for an artist who has no photo
+const FACES_WAIT: f64 = 15_000.0;
+const FACES_REST: f64 = 24.0 * 3_600_000.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Place {
@@ -152,12 +155,14 @@ pub struct App {
     /// Photos of the artists in the library, by name
     faces: Signal<HashMap<String, String>>,
     /// Artists whose photo was looked for in vain since the app opened
-    faces_missing: Signal<HashSet<String>>,
+    /// Artists without a photo, and when to look again
+    faces_missing: Signal<HashMap<String, f64>>,
     looking_for_faces: Signal<bool>,
     pub album_pages: Signal<HashMap<String, Page<AlbumPage>>>,
 
     pub jobs: Signal<BTreeMap<String, (SongRef, String)>>,
     pub importing: Signal<bool>,
+    #[cfg(feature = "made-up")]
     imports: Signal<usize>,
 
     pub paper: Signal<bool>,
@@ -185,13 +190,12 @@ impl App {
         let playlists = Signal::new(saved.playlists);
         let positions = Signal::new(saved.positions.into_iter().collect());
         let faces = Signal::new(saved.faces);
-        let faces_missing = Signal::new(HashSet::<String>::new());
         let library = Memo::new(move || {
             let liked: Vec<SongRef> = favourites.read().iter().chain(playlists.read().iter().flat_map(|p| &p.songs)).cloned().collect();
-            let (faces, missing) = (faces.read(), faces_missing.read());
-            // Not a song's picture first and the photo later: until it is known, a plain person
-            let coming = |name: &str, songs: &[SongRef]| web::has_core() && !missing.contains(name) && known_online(songs).is_some();
-            Rc::new(Library::new(&songs.read(), &liked, |name, songs| faces.get(name).cloned().or_else(|| coming(name, songs).then(String::new))))
+            let faces = faces.read();
+            // A song's picture is not the artist: without a photo, a plain person. Only an artist you just have files of is never looked up.
+            let plain = |songs: &[SongRef]| (web::has_core() && known_online(songs).is_some()).then(String::new);
+            Rc::new(Library::new(&songs.read(), &liked, |name, songs| faces.get(name).cloned().or_else(|| plain(songs))))
         });
         Self {
             place: Signal::new(Place::Home),
@@ -239,11 +243,12 @@ impl App {
             albums: Signal::default(),
             artist_pages: Signal::default(),
             faces,
-            faces_missing,
+            faces_missing: Signal::default(),
             looking_for_faces: Signal::default(),
             album_pages: Signal::default(),
             jobs: Signal::default(),
             importing: Signal::default(),
+            #[cfg(feature = "made-up")]
             imports: Signal::default(),
             paper: Signal::new(saved.paper),
             css: Signal::new(saved.css),
@@ -563,7 +568,6 @@ impl App {
             set(self.songs, saved.songs);
             set(self.favourites, saved.favourites);
             set(self.playlists, saved.playlists);
-            self.load_faces();
         }
         for message in state.messages {
             self.say(message);
@@ -1037,7 +1041,8 @@ impl App {
     fn online_artist(self, name: &str) -> Option<ArtistRef> {
         let artist = self.library.peek().artist(name)?;
         let song = known_online(&artist.songs)?;
-        Some(ArtistRef { id: song.artist_id.clone(), name: artist.name.clone(), artwork: String::new() })
+        let on_youtube = if song.online { &song.id } else { &song.source_id };
+        Some(ArtistRef { id: song.artist_id.clone(), name: artist.name.clone(), artwork: String::new(), song: on_youtube.clone() })
     }
 
     fn keep_face(mut self, name: &str, page: &ArtistPage) {
@@ -1048,8 +1053,16 @@ impl App {
         data::save_face(name, page);
     }
 
-    /// Looks for the photos that are still missing, a few at a time and those in view first. Call when the app opens.
-    pub fn load_faces(mut self) {
+    /// Looks for the photos that are still missing, whenever the library changes or the artists are opened. Call once, in the outermost component.
+    pub fn keep_faces(self) {
+        use_effect(move || {
+            let _ = (self.library.read(), self.place.read());
+            self.load_faces();
+        });
+    }
+
+    /// A few at a time, those in view first
+    fn load_faces(mut self) {
         if !web::has_core() || *self.looking_for_faces.peek() {
             return;
         }
@@ -1059,15 +1072,23 @@ impl App {
         for _ in 0..FACES_AT_ONCE {
             let (taken, working) = (taken.clone(), working.clone());
             spawn_forever(async move {
+                let mut wait = FACES_WAIT;
                 while let Some(artist) = self.next_face(&taken) {
                     let name = artist.name.clone();
-                    match data::artist_face(artist).await {
+                    let found = data::artist_face(artist).await;
+                    let trouble = found.is_err();
+                    match found {
                         Ok(found) if !found.artwork.is_empty() => {
                             data::save_photo(&name, &found.artwork);
                             self.faces.write().insert(name, found.artwork);
                         }
-                        _ => drop(self.faces_missing.write().insert(name)),
+                        // Without a connection, again when the artists are opened. A missing photo doesn't appear within the day.
+                        _ => drop(self.faces_missing.write().insert(name, web::now() + if trouble { FACES_WAIT } else { FACES_REST })),
                     }
+                    if trouble {
+                        web::sleep(wait as i32).await;
+                    }
+                    wait = if trouble { wait * 2.0 } else { FACES_WAIT };
                 }
                 working.set(working.get() - 1);
                 if working.get() == 0 {
@@ -1080,10 +1101,11 @@ impl App {
     fn next_face(self, taken: &RefCell<HashSet<String>>) -> Option<ArtistRef> {
         let library = self.library.peek().clone();
         let (faces, missing) = (self.faces.peek(), self.faces_missing.peek());
+        let now = web::now();
         let mut taken = taken.borrow_mut();
         let first = if *self.place.peek() == Place::Artists { web::first_in_view(".home-artist-grid > *") } else { 0 };
         let (above, below) = library.artists.split_at(first.min(library.artists.len()));
-        let next = below.iter().chain(above).filter(|a| !faces.contains_key(&a.name) && !missing.contains(&a.name) && !taken.contains(&a.name)).find_map(|a| self.online_artist(&a.name))?;
+        let next = below.iter().chain(above).filter(|a| !faces.contains_key(&a.name) && missing.get(&a.name).map_or(true, |until| *until <= now) && !taken.contains(&a.name)).find_map(|a| self.online_artist(&a.name))?;
         taken.insert(next.name.clone());
         Some(next)
     }
@@ -1103,7 +1125,7 @@ impl App {
 
     // Songs coming in and going out
 
-    pub fn download(mut self, song: &SongRef) {
+    pub fn download(self, song: &SongRef) {
         if song.online && self.tell("download", song) {
             return;
         }
@@ -1116,6 +1138,12 @@ impl App {
         if self.jobs.peek().contains_key(&song.id) {
             return;
         }
+        #[cfg(feature = "made-up")]
+        self.made_up_download(song);
+    }
+
+    #[cfg(feature = "made-up")]
+    fn made_up_download(mut self, song: &SongRef) {
         self.jobs.write().insert(song.id.clone(), (song.clone(), "Preparing download…".into()));
         let song = song.clone();
         spawn_forever(async move {
@@ -1216,6 +1244,12 @@ impl App {
             });
             return;
         }
+        #[cfg(feature = "made-up")]
+        self.made_up_import(books);
+    }
+
+    #[cfg(feature = "made-up")]
+    fn made_up_import(mut self, books: bool) {
         self.importing.set(true);
         self.imports += 1;
         let turn = *self.imports.peek();
@@ -1234,13 +1268,29 @@ pub fn is_link(query: &str) -> bool {
     query.starts_with("http:") || query.starts_with("https:")
 }
 
-/// A song through which YouTube Music can be asked about its artist
+/// A song through which YouTube Music can be asked about its artist, best one that says who that is
 fn known_online(songs: &[SongRef]) -> Option<&SongRef> {
-    songs.iter().find(|s| s.online || !s.source_id.is_empty())
+    let online = || songs.iter().filter(|s| s.online || !s.source_id.is_empty());
+    online().find(|s| !s.artist_id.is_empty()).or_else(|| online().next())
 }
 
 /// Songs without the doubles
 pub fn once(songs: impl Iterator<Item = SongRef>) -> Vec<SongRef> {
     let mut seen = HashSet::new();
     songs.filter(|s| seen.insert(s.id.clone())).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Today's app doesn't know who sings the songs that autoplay brought
+    #[test]
+    fn asks_about_an_artist_through_the_best_song() {
+        let song = |id: &str, artist_id: &str, online: bool| Rc::new(Song { id: id.into(), artist_id: artist_id.into(), online, ..Song::default() });
+        let id = |songs: &[SongRef]| known_online(songs).map(|s| s.id.clone());
+        assert_eq!(id(&[song("file", "", false)]), None);
+        assert_eq!(id(&[song("file", "", false), song("radio", "", true)]).as_deref(), Some("radio"));
+        assert_eq!(id(&[song("radio", "", true), song("search", "UC1", true)]).as_deref(), Some("search"));
+    }
 }

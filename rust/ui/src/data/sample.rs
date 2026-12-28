@@ -156,7 +156,7 @@ fn albums_of(artist: &str) -> Vec<AlbumRef> {
 }
 
 fn artist_ref(name: &str) -> ArtistRef {
-    ArtistRef { id: format!("A-{name}"), name: name.into(), artwork: String::new() }
+    ArtistRef { id: format!("A-{name}"), name: name.into(), ..ArtistRef::default() }
 }
 
 pub async fn search(query: String) -> Result<Found, String> {

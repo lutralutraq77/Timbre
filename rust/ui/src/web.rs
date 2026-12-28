@@ -48,6 +48,7 @@ pub fn height() -> f64 {
     window().inner_height().ok().and_then(|h| h.as_f64()).unwrap_or(915.0)
 }
 
+#[cfg(feature = "made-up")]
 pub fn address_number(name: &str) -> Option<usize> {
     let search = window().location().search().ok()?;
     search.trim_start_matches('?').split('&').find_map(|part| part.strip_prefix(name)?.strip_prefix('=')?.parse().ok())
@@ -64,13 +65,19 @@ extern "C" {
 }
 
 thread_local! {
+    #[cfg(feature = "made-up")]
     static HAS_CORE: bool = js_sys::Reflect::has(&window(), &JsValue::from_str("TimbreCore")).unwrap_or(false);
     static QUESTIONS: RefCell<(u32, HashMap<u32, js_sys::Function>)> = RefCell::default();
 }
 
 /// Without it, in a browser, the screens show made-up music
+#[cfg(feature = "made-up")]
 pub fn has_core() -> bool {
     HAS_CORE.with(|has| *has)
+}
+#[cfg(not(feature = "made-up"))]
+pub const fn has_core() -> bool {
+    true
 }
 
 fn answer(text: String) -> Result<String, String> {

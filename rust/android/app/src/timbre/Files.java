@@ -82,7 +82,7 @@ final class Files {
                     try (ParcelFileDescriptor open = activity.getContentResolver().openFileDescriptor(file, "r")) { one = Core.importFile(open.detachFd(), name, books); }
                     catch (IOException | RuntimeException e) { one = "!Cannot open " + name; }
                     if (one.startsWith("=")) songs += Integer.parseInt(one.substring(1));
-                    else { lost++; failed = one; Core.note("import: " + one.substring(1)); }
+                    else { lost++; failed = one; }
                 }
             } catch (IOException | RuntimeException e) { failed = "!" + e.getMessage(); lost++; }
             Core.save();

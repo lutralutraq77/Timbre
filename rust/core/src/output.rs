@@ -235,8 +235,8 @@ impl Output {
 
     /// Opens the phone's sound output, again when it goes away, as when headphones are unplugged, and
     /// not at all while nothing plays.
-    /// `log` is for looking into trouble later, `tell` for the user.
-    pub fn open(self: &Arc<Self>, log: impl Fn(String) + Send + 'static, tell: impl Fn(String) + Send + 'static) {
+    /// `tell` is for the user.
+    pub fn open(self: &Arc<Self>, tell: impl Fn(String) + Send + 'static) {
         let output = self.clone();
         std::thread::spawn(move || {
             let mut stream = None;
@@ -262,8 +262,7 @@ impl Output {
                             }
                             missing = gone;
                         }
-                        Err(error) => {
-                            log(format!("sound output failed: {error}"));
+                        Err(_) => {
                             if !std::mem::replace(&mut failing, true) {
                                 tell("No sound output is available. Timbre keeps trying.".into());
                             }

@@ -8,7 +8,6 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Debug;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -86,8 +85,6 @@ public final class Main extends Activity {
         if (action.equals("timbre.COPY")) {
             try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), COPY); }
             catch (android.content.ActivityNotFoundException e) { say("This phone has no app to choose a file with."); }
-        } else if (action.equals("timbre.REPORT")) {
-            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Core.report() + "\n" + memory()), "Share what happened"));
         } else if (intent.getStringExtra(Intent.EXTRA_TEXT) != null) search(intent.getStringExtra(Intent.EXTRA_TEXT));
         else if (action.equals(Intent.ACTION_VIEW) && intent.getData() != null) {
             String kind = intent.getData().getScheme();
@@ -112,7 +109,7 @@ public final class Main extends Activity {
 
     private void ask(Uri copy) {
         new AlertDialog.Builder(this).setTitle("Use this library?")
-            .setMessage("The lists and settings in this file replace the ones in this app. Today's Timbre is not changed.")
+            .setMessage("The lists and settings in this file replace the ones in this app.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Use it", (dialog, button) -> answers.execute(() -> {
                 String answer = open(copy);
@@ -141,10 +138,8 @@ public final class Main extends Activity {
             if (!lists[0].exists()) return "This file is not a copy of a Timbre library.";
             String answer = Core.takeOver(folder.getPath());
             if (answer.startsWith("!")) return answer.substring(1);
-            Core.note(answer);
             return "Your library is here";
         } catch (IOException | RuntimeException e) {
-            Core.note("library copy: " + e);
             return "Could not open this file: " + e.getMessage();
         } finally { for (File list : lists) list.delete(); }
     }
@@ -247,12 +242,6 @@ public final class Main extends Activity {
         catch (PackageManager.NameNotFoundException e) { return "?"; }
     }
 
-    static String memory() {
-        Debug.MemoryInfo memory = new Debug.MemoryInfo();
-        Debug.getMemoryInfo(memory);
-        return "memory: " + memory.getTotalPss() / 1024 + " MB";
-    }
-
     /** Closes what is open on the page first, as today's app does. */
     @SuppressWarnings("deprecation") @Override public void onBackPressed() {
         if (web == null) { finish(); return; }
@@ -266,7 +255,6 @@ public final class Main extends Activity {
         web.onPause();
         web.pauseTimers();
         answers.execute(Core::save);
-        Core.note("in the background, " + memory());
     }
     @Override protected void onStart() {
         super.onStart();

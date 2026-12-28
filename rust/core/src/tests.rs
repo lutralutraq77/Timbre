@@ -47,7 +47,6 @@ struct Seen {
     counted: Vec<String>,
     asked: Vec<(String, u64)>,
     positions: BTreeMap<String, Option<f64>>,
-    log: Vec<String>,
 }
 #[derive(Clone, Default)]
 struct Pretend {
@@ -60,9 +59,6 @@ impl Around for Pretend {
     }
     fn look_for_similar(&self, song: Arc<Song>, turn: u64) {
         self.seen.lock().unwrap().asked.push((song.id.clone(), turn));
-    }
-    fn log(&self, line: String) {
-        self.seen.lock().unwrap().log.push(line);
     }
     fn count(&self, song: &Song) {
         self.seen.lock().unwrap().counted.push(song.id.clone());
@@ -116,7 +112,6 @@ impl Desk {
                 }
             }
         }
-        println!("{}", self.seen.lock().unwrap().log.join("\n"));
         heard.into_iter().map(|(song, count)| (song, count as f64 / f64::from(RATE))).collect()
     }
 }
@@ -146,7 +141,7 @@ fn a_slow_decoder_makes_gaps_and_loses_nothing() {
             heard[(frame[0] * 10.0).round() as usize] += 1;
         }
     }
-    assert_eq!(heard[1..], [RATE, RATE], "{}", desk.seen.lock().unwrap().log.join("\n"));
+    assert_eq!(heard[1..], [RATE, RATE]);
 }
 
 #[test]
@@ -419,6 +414,22 @@ fn todays_library_is_put_aside_before_the_first_change() {
         assert_eq!(std::fs::read_to_string(folder.join("before-rust/library.json")).unwrap(), old, "{text} start");
         std::fs::write(folder.join("library.json"), r#"{"library":[]}"#).unwrap();
     }
+}
+
+#[test]
+fn songs_that_autoplay_saved_belong_to_one_artist() {
+    let folder = folder("bylines");
+    let library = json!({
+        "library": [{ "id": "d", "kind": "local", "sourceId": "abcdefghijk", "title": "D", "artist": "Queen • 5 views" }, { "id": "own", "kind": "local", "title": "O", "artist": "Queen • 5 views" }],
+        "favourites": [{ "id": "aaaaaaaaaaa", "kind": "youtube", "title": "A", "artist": "Queen • 2.1B views • 14M likes" }],
+        "timbre": { "artistMetadata": { "Queen • 2.1B views • 14M likes": { "artwork": "photo" } } },
+    });
+    std::fs::write(folder.join("library.json"), library.to_string()).unwrap();
+    let whole = crate::store::Store::open(&folder).unwrap().whole().unwrap();
+    assert_eq!(whole["library"][0]["artist"], "Queen");
+    assert_eq!(whole["library"][1]["artist"], "Queen • 5 views", "a file's own name stays");
+    assert_eq!((&whole["favourites"][0]["artist"], &whole["favourites"][0]["byline"]), (&json!("Queen"), &json!("Queen • 2.1B views • 14M likes")));
+    assert_eq!(whole["choices"]["artistMetadata"]["Queen"]["artwork"], "photo");
 }
 
 #[test]

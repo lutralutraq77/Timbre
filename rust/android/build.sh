@@ -19,7 +19,7 @@ flags="-Clink-arg=-Wl,-z,max-page-size=16384"
 export "CARGO_TARGET_${upper}_RUSTFLAGS=$flags"
 work=$(mktemp -d)
 target_dir=${CARGO_TARGET_DIR:-$here/core/target}
-cargo build --release --manifest-path "$here/core/Cargo.toml" --target "$target" --target-dir "$target_dir"
+cargo build --release --manifest-path "$here/core/Cargo.toml" --target "$target" --target-dir "$target_dir" ${DEBUGGABLE:+--features emulator}
 mkdir -p "$work/apk/lib/$abi" "$work/assets" "$work/classes"
 cp "$target_dir/$target/release/libtimbre_android.so" "$work/apk/lib/$abi/"
 cp -r "${SCREENS:?made by rust/ui/build.sh}" "$work/assets/screens"

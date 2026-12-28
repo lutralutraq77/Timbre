@@ -20,6 +20,9 @@ pub struct ArtistRef {
     pub id: String,
     pub name: String,
     pub artwork: String,
+    /// A song of theirs on YouTube, which leads to them where the id isn't known
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub song: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

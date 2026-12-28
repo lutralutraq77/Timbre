@@ -41,7 +41,7 @@ fn leave(app: App) {
 fn open_artist(app: App, artist: &ArtistHit) {
     leave(app);
     if artist.online {
-        app.open_artist(crate::data::ArtistRef { id: artist.id.clone(), name: artist.name.clone(), artwork: artist.artwork.clone() });
+        app.open_artist(crate::data::ArtistRef { id: artist.id.clone(), name: artist.name.clone(), artwork: artist.artwork.clone(), ..Default::default() });
     } else {
         app.go(Place::Artist(artist.id.clone()));
     }

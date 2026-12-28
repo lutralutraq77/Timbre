@@ -3,6 +3,7 @@
 
 mod core;
 mod library;
+#[cfg(feature = "made-up")]
 mod sample;
 
 pub use core::Sleep as Sleeping;
@@ -102,11 +103,22 @@ pub struct Saved {
     pub output: String,
 }
 
-/// Asks the core, or the made-up data where there is no core
+/// The core's answer, or a made-up one in a browser
+macro_rules! either {
+    ($core:expr, $made_up:expr) => {{
+        #[cfg(feature = "made-up")]
+        if !web::has_core() {
+            return $made_up;
+        }
+        $core
+    }};
+}
+
+/// Asks the same of either
 macro_rules! from {
     ($($(#[$doc:meta])* $name:ident($($part:ident: $kind:ty),*) -> $answer:ty;)*) => {
         $($(#[$doc])* pub async fn $name($($part: $kind),*) -> $answer {
-            if web::has_core() { core::$name($($part),*).await } else { sample::$name($($part),*).await }
+            either!(core::$name($($part),*).await, sample::$name($($part),*).await)
         })*
     };
 }
@@ -126,26 +138,27 @@ from! {
 }
 
 pub use core::{ask, save, save_face, save_photo, state, tell, LastFm};
+#[cfg(feature = "made-up")]
 pub use sample::{download, import};
 
 pub fn load() -> Saved {
-    if web::has_core() { core::load() } else { sample::load() }
+    either!(core::load(), sample::load())
 }
 
 pub fn file_of(song: &Song) -> String {
-    if web::has_core() { core::file_of(song) } else { sample::file_of(song) }
+    either!(core::file_of(song), sample::file_of(song))
 }
 
 /// Number and name of each
 pub async fn sound_outputs() -> Vec<(String, String)> {
-    if web::has_core() { ask("outputs", ()).await.unwrap_or_default() } else { sample::sound_outputs() }
+    either!(ask("outputs", ()).await.unwrap_or_default(), sample::sound_outputs())
 }
 
 /// Bytes and number of songs kept for playing offline
 pub async fn cache() -> (u64, u32) {
-    if web::has_core() { ask("cache", ()).await.unwrap_or_default() } else { sample::cache() }
+    either!(ask("cache", ()).await.unwrap_or_default(), sample::cache())
 }
 
 pub fn update_status() -> String {
-    if web::has_core() { format!("This is version {}", core::version()) } else { sample::update_status() }
+    either!(format!("This is version {}", core::version()), sample::update_status())
 }

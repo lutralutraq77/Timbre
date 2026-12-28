@@ -658,7 +658,7 @@ pub fn OnlineAlbum(id: String) -> Element {
     let seconds: u32 = songs.iter().map(|s| s.seconds).sum();
     let known = |n: u32, text: String| if n > 0 { text } else { String::new() };
     let meta = dots(&[&album.year, &known(songs.len() as u32, count(songs.len(), "song")), &known(seconds, format!("{} min", (seconds + 30) / 60))]);
-    let artist = ArtistRef { id: album.artist_id.clone(), name: album.artist.clone(), artwork: String::new() };
+    let artist = ArtistRef { id: album.artist_id.clone(), name: album.artist.clone(), ..ArtistRef::default() };
     let retry = id.clone();
     rsx! {
         section { "data-screen-label": "Album", class: "page artist-page", key: "{id}",

@@ -28,7 +28,6 @@ fn Timbre() -> Element {
         listen(app);
         app.look();
         app.load_home("All");
-        app.load_faces();
         spawn(async move {
             loop {
                 if web::has_core() {
@@ -42,6 +41,7 @@ fn Timbre() -> Element {
         });
     });
     app.remember_changes();
+    app.keep_faces();
     let theme = if (app.paper)() { "Paper" } else { "Dark" };
     use_effect(move || {
         if let Some(body) = web::element("body") {

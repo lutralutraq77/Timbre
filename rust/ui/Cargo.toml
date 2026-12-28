@@ -5,6 +5,10 @@ edition = "2021"
 license = "GPL-3.0-only"
 publish = false
 
+[features]
+# Made-up music in a browser, to compare the screens with the design. Not in the app.
+made-up = []
+
 [dependencies]
 dioxus = { version = "=0.7.10", default-features = false, features = ["web", "macro", "html", "mounted", "signals", "hooks", "launch"] }
 js-sys = "0.3"

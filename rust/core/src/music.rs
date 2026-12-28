@@ -189,7 +189,7 @@ fn artists_in(data: &Value) -> Vec<ArtistRef> {
     for item in all(data, "musicResponsiveListItemRenderer") {
         let (id, name) = (page_id(item), columns(item).first().map(|c| text_of(c)).unwrap_or_default());
         if is_artist(id) && !name.is_empty() && artists.iter().all(|a| a.id != id) {
-            artists.push(ArtistRef { id: id.into(), name: cut(&name, 300), artwork: picture_of(&item["thumbnail"]) });
+            artists.push(ArtistRef { id: id.into(), name: cut(&name, 300), artwork: picture_of(&item["thumbnail"]), ..ArtistRef::default() });
         }
     }
     artists.truncate(20);
@@ -201,12 +201,22 @@ fn named(answer: &Value, name: &str) -> Result<ArtistRef> {
     artists_in(answer).into_iter().find(|a| a.name.to_lowercase() == name).ok_or(NO_ARTIST.into())
 }
 
-/// A search shows small pictures, 120 pixels wide. Google makes them in the size that the address asks for.
-fn larger(picture: &str) -> String {
-    match picture.rsplit_once("=w120-h120") {
-        Some((start, end)) => format!("{start}=w544-h544{end}"),
-        None => picture.into(),
+/// A search shows small pictures, 120 pixels wide, and a page a banner of 2880. Google makes them in the size that the address asks for.
+fn square(picture: &str) -> String {
+    let Some((start, size)) = picture.rsplit_once("=w") else { return picture.into() };
+    let mut parts = size.splitn(3, '-');
+    let number = |part: Option<&str>| part.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    if !number(parts.next()) || !number(parts.next().and_then(|part| part.strip_prefix('h'))) {
+        return picture.into();
     }
+    format!("{start}=w544-h544{}", parts.next().map(|rest| format!("-{rest}")).unwrap_or_default())
+}
+
+/// Whose song this is, from what YouTube Music shows while it plays
+fn artist_of(answer: &Value, song: &str) -> Option<String> {
+    let playing = all(answer, "playlistPanelVideoRenderer").into_iter().find(|item| str(&item["videoId"]) == song)?;
+    let runs = [&playing["longBylineText"]["runs"], &playing["shortBylineText"]["runs"]];
+    runs.into_iter().flat_map(list).map(page_id).find(|id| is_artist(id)).map(String::from)
 }
 
 fn album_row(id: &str, title: &str, runs: &[&Value], thumbnail: &Value) -> AlbumRef {
@@ -229,7 +239,7 @@ fn found_in(data: &Value) -> Found<Song> {
         let (lead, thumbnail) = (&card["title"]["runs"][0], &card["thumbnail"]);
         let (id, name) = (page_id(lead), str(&lead["text"]));
         if is_artist(id) {
-            artists.push(ArtistRef { id: id.into(), name: cut(name, 300), artwork: picture_of(thumbnail) });
+            artists.push(ArtistRef { id: id.into(), name: cut(name, 300), artwork: picture_of(thumbnail), ..ArtistRef::default() });
         } else if is_album(id) {
             albums.push(album_row(id, name, &list(&card["subtitle"]["runs"]).iter().collect::<Vec<_>>(), thumbnail));
         }
@@ -285,7 +295,7 @@ fn artist_page_in(data: &Value, id: &str) -> ArtistPage<Song> {
                 continue;
             }
             if is_artist(id) {
-                page.similar.push(ArtistRef { id: id.into(), name: title, artwork });
+                page.similar.push(ArtistRef { id: id.into(), name: title, artwork, ..ArtistRef::default() });
             } else {
                 let album = AlbumRef { id: id.into(), title, artist: name.clone(), artist_id: String::new(), year: year_in(&text_of(&item["subtitle"])), artwork };
                 if single { page.singles.push(album) } else { page.albums.push(album) }
@@ -333,7 +343,15 @@ fn album_page_in(data: &Value, id: &str) -> AlbumPage<Song> {
 }
 
 /// Where a song keeps YouTube's whole line below its title, such as "Queen • 2.1B views • 14M likes"
-const BYLINE: &str = "byline";
+pub const BYLINE: &str = "byline";
+
+/// Who a line like that names. None if it is something else, such as just a name.
+pub fn artist_in(line: &str) -> Option<&str> {
+    let (name, rest) = line.split_once(" • ")?;
+    let last = rest.rsplit(" • ").next()?;
+    let counted = ["view", "views", "like", "likes", "play", "plays"].iter().any(|what| last.rsplit_once(' ').is_some_and(|(n, word)| word == *what && n.starts_with(|c: char| c.is_ascii_digit())));
+    (!name.trim().is_empty() && (counted || is_year(last))).then(|| name.trim())
+}
 
 /// The line below the title on the lock screen: as much as is known
 pub fn byline(song: &Song) -> &str {
@@ -459,7 +477,11 @@ impl Music {
     }
 
     pub async fn artist_page(&self, artist: &ArtistRef) -> Result<ArtistPage<Song>> {
-        let id = if is_artist(&artist.id) { artist.id.clone() } else {
+        let id = if is_artist(&artist.id) {
+            artist.id.clone()
+        } else if let Some(id) = self.artist_of_song(&artist.song).await? {
+            id
+        } else {
             let question = json!({ "query": tidy(&artist.name)?, "params": ARTISTS_ONLY });
             named(&self.keep("search", question, 8, 5).await?, &artist.name)?.id
         };
@@ -467,18 +489,33 @@ impl Music {
         if page.name.is_empty() { Err(NO_ARTIST.into()) } else { Ok(page) }
     }
 
-    /// Just the artist's photo. A search has it already, which is quicker than the whole page.
+    async fn artist_of_song(&self, song: &str) -> Result<Option<String>> {
+        if !is_song(song) {
+            return Ok(None);
+        }
+        Ok(artist_of(&self.ask("next", json!({ "videoId": song, "isAudioOnly": true }), 10).await?, song))
+    }
+
+    /// Just the artist's photo, or no picture if there is none. A search has it already, which is quicker than the whole page.
+    ///
+    /// The name alone isn't enough: today's app saved some as "Queen • 2.1B views • 14M likes", others are
+    /// "Eminem, Rihanna", and several artists share one name.
     pub async fn artist_face(&self, artist: &ArtistRef) -> Result<ArtistRef> {
+        let id = if is_artist(&artist.id) { Some(artist.id.clone()) } else { self.artist_of_song(&artist.song).await? };
+        let artist = &ArtistRef { id: id.unwrap_or_default(), ..artist.clone() };
         // Not kept, as a library full of artists would push out what the user looked for
         let answer = self.ask("search", json!({ "query": tidy(&artist.name)?, "params": ARTISTS_ONLY }), 8).await?;
         if let Ok(found) = named(&answer, &artist.name) {
             let same = !is_artist(&artist.id) || found.id == artist.id;
             if same && !found.artwork.is_empty() {
-                return Ok(ArtistRef { artwork: larger(&found.artwork), ..found });
+                return Ok(ArtistRef { artwork: square(&found.artwork), ..found });
             }
         }
-        let page = self.artist_page(artist).await?;
-        Ok(ArtistRef { id: artist.id.clone(), name: page.name, artwork: page.artwork })
+        match self.artist_page(&ArtistRef { song: String::new(), ..artist.clone() }).await {
+            Ok(page) => Ok(ArtistRef { id: artist.id.clone(), name: page.name, artwork: square(&page.artwork), ..ArtistRef::default() }),
+            Err(none) if none == NO_ARTIST => Ok(artist.clone()),
+            Err(error) => Err(error),
+        }
     }
 
     pub async fn artist_songs(&self, id: &str) -> Result<Vec<Song>> {
@@ -620,7 +657,38 @@ mod tests {
         let answer = json!([row("UC0123456789012345678901", "Queen Naija"), row("UC0123456789012345678902", "Queen")]);
         let found = named(&answer, " queen").unwrap();
         assert_eq!(found.id, "UC0123456789012345678902");
-        assert_eq!(larger(&found.artwork), "https://yt3.googleusercontent.com/a=w544-h544-p-l90-rj");
+        assert_eq!(square(&found.artwork), "https://yt3.googleusercontent.com/a=w544-h544-p-l90-rj");
         assert!(named(&answer, "Que").is_err());
+    }
+
+    #[test]
+    fn pictures_get_one_size() {
+        assert_eq!(square("https://yt3.googleusercontent.com/a=w2880-h1200-p-l90-rj"), "https://yt3.googleusercontent.com/a=w544-h544-p-l90-rj");
+        assert_eq!(square("https://yt3.googleusercontent.com/a=w120-h120"), "https://yt3.googleusercontent.com/a=w544-h544");
+        for other in ["https://yt3.googleusercontent.com/a=s176-c-k-c0x00ffffff-no-rj", "https://i.ytimg.com/vi/abc/hqdefault.jpg", "https://i.ytimg.com/a=wide-high", ""] {
+            assert_eq!(square(other), other);
+        }
+    }
+
+    #[test]
+    fn a_line_names_its_artist() {
+        for line in ["Queen • 2.1B views • 14M likes", "Queen • 1 view", "Queen • A Night at the Opera • 1975"] {
+            assert_eq!(artist_in(line), Some("Queen"), "{line}");
+        }
+        for other in ["Queen", "Day • Night", "Love • many views", " • 5 views", ""] {
+            assert_eq!(artist_in(other), None, "{other}");
+        }
+    }
+
+    /// Songs that today's app added through autoplay know their artist only as "Queen • 2.1B views • 14M likes"
+    #[test]
+    fn a_song_leads_to_its_artist() {
+        let by = |id: &str| json!({ "runs": [{ "text": "Queen", "navigationEndpoint": { "browseEndpoint": { "browseId": id } } }, { "text": " • " }, { "text": "2.1B views" }] });
+        let answer = json!({ "contents": [
+            { "playlistPanelVideoRenderer": { "videoId": "other123456", "longBylineText": by("UC0123456789012345678901") } },
+            { "playlistPanelVideoRenderer": { "videoId": "fJ9rUzIMcZQ", "longBylineText": by("MPREb_01234567"), "shortBylineText": by("UC0123456789012345678902") } },
+        ] });
+        assert_eq!(artist_of(&answer, "fJ9rUzIMcZQ").as_deref(), Some("UC0123456789012345678902"));
+        assert_eq!(artist_of(&answer, "missing1234"), None);
     }
 }

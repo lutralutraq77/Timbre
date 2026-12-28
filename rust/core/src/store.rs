@@ -1,5 +1,6 @@
 //! The library on this device, in the files of today's app, and what changes in it
 
+use crate::music;
 use crate::player::Player;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -55,11 +56,33 @@ fn known(saved: &Saved) -> HashMap<String, Song> {
     lists.flat_map(|list| &list.songs).map(|song| (song.id.clone(), song.clone())).collect()
 }
 
+/// Today's app saves the songs that autoplay brought with YouTube's whole line as their artist, such as
+/// "Queen • 2.1B views • 14M likes". That made an artist of every song. The line stays, for the lock screen.
+fn with_artists(mut library: Opened) -> Opened {
+    let saved = &mut library.saved;
+    let lists = saved.playlists.iter_mut().map(|list| &mut list.tracks).chain([&mut saved.queue, &mut saved.favourites, &mut saved.library]);
+    for song in lists.flat_map(|list| &mut list.songs).filter(|song| song.kind == Kind::Youtube || !song.source_id.is_empty()) {
+        if let Some(name) = music::artist_in(&song.artist).map(String::from) {
+            let line = std::mem::replace(&mut song.artist, name);
+            song.other.entry(music::BYLINE).or_insert(line.into());
+        }
+    }
+    // Their photos were kept under those lines too
+    if let Some(Value::Object(photos)) = saved.choices.other.get_mut("artistMetadata") {
+        let found: Vec<(String, Value)> = photos.iter().filter(|(_, about)| about["artwork"].as_str().is_some_and(|photo| !photo.is_empty()))
+            .filter_map(|(line, about)| Some((music::artist_in(line)?.to_string(), about.clone()))).collect();
+        for (name, about) in found {
+            photos.entry(name).or_insert(about);
+        }
+    }
+    library
+}
+
 impl Store {
     pub fn open(folder: &Path) -> Result<Store, String> {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         keep_first(folder).map_err(|e| format!("Could not put a copy of the library aside: {e}"))?;
-        let library = if folder.join("library.json").exists() || folder.join("library.json.bak").exists() { open(folder)? } else { empty() };
+        let library = if folder.join("library.json").exists() || folder.join("library.json.bak").exists() { with_artists(open(folder)?) } else { empty() };
         Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), version: AtomicU64::new(0), writing: Mutex::default(), trouble: Mutex::default(), failing: AtomicBool::new(false) })
     }
 
@@ -275,7 +298,7 @@ impl Store {
 
     /// Replaces this library with the one in `folder`. The old one stays beside it as `before-….json`.
     pub fn take_over(&self, folder: &Path) -> Result<String, String> {
-        let new = open(folder)?;
+        let new = with_artists(open(folder)?);
         let report = new.to_string().lines().map(String::from).chain(new.problems()).collect::<Vec<_>>().join("\n");
         let _one = self.writing.lock().unwrap_or_else(|broken| broken.into_inner());
         for name in ["library.json", "files.json", "downloads.json"] {

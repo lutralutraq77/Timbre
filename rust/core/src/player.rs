@@ -42,7 +42,6 @@ pub trait Around: Send + Sync + 'static {
     fn load(&self, song: &Song) -> Result<Arc<Load>, Trouble>;
     /// Looks for similar songs, and calls `Player::found_similar` when it knows
     fn look_for_similar(&self, song: Arc<Song>, turn: u64);
-    fn log(&self, line: String);
     /// A song counts as played after half a minute
     fn count(&self, song: &Song);
     /// Seconds into an audiobook chapter's file. `None` once it's finished.
@@ -312,7 +311,6 @@ impl Player {
                     s.look_tries = 0;
                 }
                 Err(error) => {
-                    self.around.log(format!("no similar songs: {error}"));
                     if let Some(id) = s.queue.current().map(|song| song.id.clone()) {
                         s.looked.remove(&id);
                     }
@@ -418,7 +416,7 @@ impl Player {
             Ok(load) => self.out.put(self.deck(&entry, Held::new(load), from)),
             Err(trouble) => {
                 self.out.clear();
-                self.failed(s, trouble, from);
+                self.failed(s, trouble);
             }
         }
     }
@@ -459,9 +457,8 @@ impl Player {
 
     /// Tries again after a lost connection. A song that came by itself is skipped if that doesn't help;
     /// one the user chose stops with an explanation, and so does a run of failures.
-    fn failed(&self, s: &mut Session, trouble: Trouble, at: f64) {
+    fn failed(&self, s: &mut Session, trouble: Trouble) {
         let Some(entry) = s.queue.current().cloned() else { return };
-        self.around.log(format!("{} at {at:.0} s: {} (try {})", entry.title, trouble.text, s.tries + 1));
         if !trouble.refused && s.tries < 2 {
             s.tries += 1;
             s.again_at = Some(Instant::now() + Duration::from_secs(1));
@@ -514,9 +511,6 @@ impl Player {
                 s.queue.go_to(index);
             }
             self.turned(s, true);
-            if let Some(song) = s.queue.current() {
-                self.around.log(format!("now {}, by itself", song.title));
-            }
             return;
         }
         if look.ahead > 0.0 && look.heard {
@@ -531,7 +525,7 @@ impl Player {
         }
         if let (Some(trouble), true) = (&look.trouble, look.ahead == 0.0) {
             match s.again_at {
-                None => self.failed(s, trouble.clone(), look.at),
+                None => self.failed(s, trouble.clone()),
                 Some(at) if at <= now => {
                     s.again_at = None;
                     self.begin(s, Some(look.at), false);
@@ -541,7 +535,6 @@ impl Player {
             return;
         }
         if look.over {
-            self.around.log(format!("{} is over at {:.1} s, gaps {:.2} s", entry.title, look.at, look.gaps));
             if entry.book {
                 s.positions.remove(&entry.id);
                 self.around.keep_position(&entry, None);
@@ -594,7 +587,6 @@ impl Player {
             Some((_, None)) => return,
             Some((_, Some(trouble))) => {
                 // It gets another chance now, and the last one when its turn comes
-                self.around.log(format!("the next song isn't ready: {}", trouble.text));
                 s.next_again = Some(now + Duration::from_secs(if trouble.refused { 3600 } else { 15 }));
                 return self.out.put_next(None);
             }

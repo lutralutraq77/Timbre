@@ -13,3 +13,5 @@
 - 28 December 2026, Claude's choice: before it writes to a library for the first time, the app puts a copy into `files/desktop/before-rust`.
 - 28 December 2026: the user's real library opened from its copy in app 0.3. Not everything came across, which is fine with the user. They didn't say what was missing.
 - 28 December 2026: photos of artists come from a search, which is quicker than their whole page, five at a time. The user found a minute too long.
+- 28 December 2026: test-only parts left the app, as the user finds them bloat: the made-up music, the log with "Share what happened", and the settings for an emulator. The first test apps in `spike/` are gone too. The automated tests stay until the user says otherwise; the app never contained them.
+- 28 December 2026: an artist is found through one of their songs. Today's app saved songs from autoplay with YouTube's whole line as the artist, so each song made an artist of its own that no search could find, with a song's cover for a photo. The new app puts them together when it opens the library.

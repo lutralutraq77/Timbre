@@ -41,7 +41,6 @@ final class Vault {
             cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Arrays.copyOf(bytes, 12)));
             return new String(cipher.doFinal(bytes, 12, bytes.length - 12), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | java.io.IOException | RuntimeException e) {
-            Core.note("the Last.fm account could not be read: " + e.getClass().getSimpleName());
             return "";
         }
     }

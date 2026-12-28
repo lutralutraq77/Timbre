@@ -5,6 +5,10 @@ edition = "2021"
 license = "GPL-3.0-only"
 publish = false
 
+[features]
+# Plays one file in place of every YouTube song, where YouTube can't be reached. Not in the app that users get.
+emulator = []
+
 [dependencies]
 playback-engine = { path = "../../../Music-Galaxy/engine" }
 timbre-convert = { path = "../convert" }

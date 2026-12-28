@@ -1,10 +1,7 @@
 package timbre;
 
 import android.content.Context;
-import android.content.pm.ApplicationInfo;
 import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
 
 /** The Rust side of the app. Answers begin with "=", or with "!" and what went wrong. */
 final class Core {
@@ -17,15 +14,11 @@ final class Core {
         started = true;
         System.loadLibrary("timbre_android");
         // Android 14 and later keep the trusted certificates in a module of their own
-        String module = "/apex/com.android.conscrypt/cacerts", older = "/system/etc/security/cacerts", settings = "";
-        File own = new File(context.getFilesDir(), "env.txt");
-        if ((context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && own.exists())
-            try { settings = new String(Files.readAllBytes(own.toPath())); } catch (IOException ignored) { }
+        String module = "/apex/com.android.conscrypt/cacerts", older = "/system/etc/security/cacerts";
         String answer = start(context.getApplicationContext(), new File(module).isDirectory() ? module + ":" + older : older,
-            library(context).getPath(), context.getCacheDir().getPath(), settings);
+            library(context).getPath(), context.getCacheDir().getPath());
         problem = answer.startsWith("!") ? answer.substring(1) : null;
         if (problem == null) lastfmAccount(Vault.open(context));
-        note("phone: " + android.os.Build.MODEL + ", Android " + android.os.Build.VERSION.RELEASE + ", app " + Main.version(context));
         return problem;
     }
 
@@ -36,7 +29,7 @@ final class Core {
         return folder;
     }
 
-    private static native String start(Context context, String certificates, String folder, String scratch, String settings);
+    private static native String start(Context context, String certificates, String folder, String scratch);
     static native String tell(String name, String about);
     static native String ask(String name, String about);
     static native String status();
@@ -49,6 +42,4 @@ final class Core {
     static native String lastfmAccount(String account);
     static native String takeOver(String folder);
     static native void save();
-    static native void note(String line);
-    static native String report();
 }
