@@ -2305,6 +2305,7 @@ name = "timbre-convert"
 version = "0.1.0"
 dependencies = [
  "mp3lame-encoder",
+ "ndk",
  "opusic-sys",
  "symphonia",
  "symphonia-adapter-libopus",

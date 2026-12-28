@@ -9,8 +9,8 @@ Follows the user's nine-step **project build workflow** (the `project-build-work
 | Step | State |
 | --- | --- |
 | 1. Brief and risk test | open: brief approved, risk test under way on the phone |
-| 2. Mock-up | every screen of the phone app is written in Rust with made-up music (`rust/ui`) and in test app 0.4; the user has not tried them yet |
-| 3. Refine the front end | open |
+| 2. Mock-up | done: every screen of the phone app is written in Rust (`rust/ui`) |
+| 3. Refine the front end | done |
 | 4. Spec outline | open |
 | 5. Check the spec against the front end | open |
 | 6. Build one feature at a time | open |
@@ -23,7 +23,7 @@ For the Android app. The first three need the user's phone. The app for tests 1 
 
 1. The engine on a phone: does it play at least as many songs as the present app? 90 of 100, in three runs, with the same 10 missing: YouTube calls nine unavailable and asks for a sign-in for one. Typically 0.31 s to the first sound data. The present app on the same phone: open
 2. Sound from the Rust core with the screen off: does music go from song to song, without a gap? **Yes**, on the Pixel 9a with app 0.4: three whole songs in a row (277, 204 and 397 s) with 0.00 s of gaps, every change of song with the screen off, and 5.5 minutes of a fourth. In three earlier runs with app 0.2, song 2 began after 5 to 12 seconds and the user says they did not press Next. That did not come back and is not explained, so the app has to keep logging why a song ends
-3. A real Timbre screen written in Rust (Dioxus, drawn by the web view): does it look the same, scroll smoothly and take typing, and how much memory and space does it take next to the present app? On a computer: yes, the same pixel for pixel, at 60 frames a second with 10,000 songs (`spike/screens`). On the phone they load in 0.75 to 1.3 s. Memory there, without the web view's own process: 78 MB before any Rust, 99 MB with the engine ready, 199 MB playing with the screen on, 145 to 160 MB with it off, 270 MB with the screens open. What the present app takes: open. How scrolling and typing feel: open
+3. A real Timbre screen written in Rust (Dioxus, drawn by the web view): does it look the same, scroll smoothly and take typing, and how much memory and space does it take next to the present app? On a computer: yes, the same pixel for pixel, at 60 frames a second with 10,000 songs (`spike/screens`). On the phone they load in 0.75 to 1.3 s. Memory there, without the web view's own process: 78 MB before any Rust, 99 MB with the engine ready, 199 MB playing with the screen on, 145 to 160 MB with it off, 270 MB with the screens open. The present app and the Rust one take about the same in the emulator, web view included: 191 and 188 MB on the home page, 193 MB for the Rust app while it plays with the screen off. The present app on the phone: open. How scrolling and typing feel: open
 4. The present phone library opens without loss, tried on a copy. Partly. `rust/library` opens a library that today's interface saved with made-up music, and writing it back would lose nothing. It showed that a year is sometimes saved as text, which would have made those songs disappear. The user's own library: open. Today's app 1.0.2 can save a copy of it, and app 0.1 opens that
 
 What a first look at the building blocks found on 28 December 2026, as reported with the spec draft (https://claude.ai/artifact/XTzowZZurU2m7PLXhcQvtY). That was before the phone test:
@@ -36,7 +36,7 @@ What a first look at the building blocks found on 28 December 2026, as reported 
 ## Approvals
 
 - The brief: 28 December 2026, Android first and the computer app later. Changed afterwards (screens in Rust): open
-- The design: open
+- The design: approved, 28 December 2026. From here the screens stay as they are; a visible change needs the user's yes
 - The checked spec: open
 - Each feature: open
 - The release: open
@@ -49,4 +49,4 @@ What differs on purpose or is not there yet:
 
 - Pressing Music after looking at Artists goes back to Artists. In today's code that seems to give an empty page.
 - Keyboard shortcuts, arrow keys in menus and dragging rows with a mouse are left for the computer app.
-- In a web view from 2020 the icons are missing and the layout breaks. The user's phone has a current one.
+- Black bars around YouTube's stills are cut off, and artists get their photo. The user asked for it on 28 December 2026.

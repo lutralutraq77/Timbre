@@ -87,7 +87,7 @@ fn shown(status: &timbre_core::Status, busy: bool) -> Value {
     let Some(song) = &status.song else { return json!({ "playing": false, "busy": busy }) };
     json!({
         "busy": busy,
-        "title": song.title, "artist": song.artist, "album": song.album, "artwork": song.artwork,
+        "id": song.id, "title": song.title, "artist": timbre_core::byline(song), "album": song.album, "artwork": song.artwork,
         "playing": status.playing, "loading": status.loading,
         "elapsed": (status.elapsed * 1000.0) as i64, "duration": (status.duration * 1000.0) as i64,
     })

@@ -72,8 +72,9 @@ fn minutes(seconds: u32) -> u32 {
 }
 
 impl Library {
+    /// `faces` are the photos of artists by name. Without one, an artist gets the picture of a song.
     /// `liked` are the songs in favourites and playlists. Their artists show too, also when the song is online.
-    pub fn new(all: &[SongRef], liked: &[SongRef]) -> Self {
+    pub fn new(all: &[SongRef], liked: &[SongRef], faces: &HashMap<String, String>) -> Self {
         let songs: Vec<SongRef> = all.iter().filter(|s| !s.book).cloned().collect();
         let albums: Vec<Rc<Album>> = grouped(songs.iter(), album_id)
             .into_iter()
@@ -102,7 +103,7 @@ impl Library {
             .into_iter()
             .map(|(name, songs)| {
                 let albums = by_artist.remove(name.as_str()).unwrap_or_default();
-                Rc::new(Artist { artwork: first_artwork(&songs), name, songs, albums })
+                Rc::new(Artist { artwork: faces.get(&name).cloned().unwrap_or_else(|| first_artwork(&songs)), name, songs, albums })
             })
             .collect();
         Self { songs, albums, artists }
@@ -165,21 +166,28 @@ mod tests {
 
     #[test]
     fn albums_keep_their_order_and_sort_songs_by_number() {
-        let library = Library::new(&[song("b", "A", "One", 2), song("c", "B", "Two", 1), song("a", "A", "One", 1), chapter("x", 1, 10)], &[]);
+        let library = Library::new(&[song("b", "A", "One", 2), song("c", "B", "Two", 1), song("a", "A", "One", 1), chapter("x", 1, 10)], &[], &HashMap::new());
         let albums: Vec<_> = library.albums.iter().map(|a| (a.title.as_str(), a.songs.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())).collect();
         assert_eq!(albums, [("One", vec!["a", "b"]), ("Two", vec!["c"])]);
         assert_eq!(library.songs.len(), 3, "chapters are not music");
     }
 
     #[test]
+    fn an_artist_shows_a_photo_or_else_a_song() {
+        let with = |artist: &str| Rc::new(Song { artwork: "song.jpg".into(), ..(*song(artist, artist, "", 1)).clone() });
+        let library = Library::new(&[with("A"), with("B")], &[], &HashMap::from([("A".to_string(), "photo.jpg".to_string())]));
+        assert_eq!(library.artists.iter().map(|a| a.artwork.as_str()).collect::<Vec<_>>(), ["photo.jpg", "song.jpg"]);
+    }
+
+    #[test]
     fn same_album_name_by_someone_else_is_another_album() {
-        assert_eq!(Library::new(&[song("a", "A", "", 1), song("b", "B", "", 1)], &[]).albums.len(), 2);
+        assert_eq!(Library::new(&[song("a", "A", "", 1), song("b", "B", "", 1)], &[], &HashMap::new()).albums.len(), 2);
     }
 
     #[test]
     fn artists_include_those_of_liked_online_songs_once() {
         let own = song("a", "A", "One", 1);
-        let library = Library::new(&[own.clone()], &[own, song("web", "C", "", 1)]);
+        let library = Library::new(&[own.clone()], &[own, song("web", "C", "", 1)], &HashMap::new());
         let artists: Vec<_> = library.artists.iter().map(|a| (a.name.as_str(), a.songs.len(), a.albums.len())).collect();
         assert_eq!(artists, [("A", 1, 1), ("C", 1, 0)]);
     }
@@ -187,7 +195,7 @@ mod tests {
     #[test]
     fn a_download_counts_as_owning_the_online_song() {
         let saved = Rc::new(Song { source_id: "web".into(), ..(*song("saved", "A", "", 1)).clone() });
-        let library = Library::new(&[saved], &[]);
+        let library = Library::new(&[saved], &[], &HashMap::new());
         assert!(library.owns(&song("web", "A", "", 1)));
         assert!(!library.owns(&song("other", "A", "", 1)));
     }

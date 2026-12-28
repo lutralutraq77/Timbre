@@ -9,7 +9,7 @@ Turns audio files into sound, and sound into MP3 and Opus files, which today's A
 
 What was fixed around symphonia 0.6.1: M4A files start and end where the song does, a jump lands on the exact frame (Opus in WebM too, where symphonia can land seconds late), and M4A files can be played again after their end. A WebM file can end up to 20 ms late, with silence.
 
-**Missing: HE-AAC and AAC with more than two channels.** Symphonia decodes neither, so such songs and audiobooks can be imported but not played or converted yet, and the error says so. Surround Opus is decoded here with libopus.
+**HE-AAC and AAC with more than two channels** are decoded by Android (`src/system.rs`), because symphonia can't. On a computer such files give an error that says so. The one kind that stays silent is surround AAC without a container (`.aac`) that describes its own channels. Surround Opus is decoded here with libopus.
 
 Differences from today's app: exported files get the tags that Timbre shows, where FFmpeg copied those in the file. Sound with more than two channels becomes stereo. MP3 files are always at 32, 44.1 or 48 kHz, because lower ones can't have 320 kbit/s.
 

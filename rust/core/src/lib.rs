@@ -12,6 +12,7 @@ mod player;
 mod scrobbling;
 mod store;
 
+pub use music::byline;
 pub use player::{Player, Sleep, Status};
 
 use downloading::Downloading;

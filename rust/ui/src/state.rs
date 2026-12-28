@@ -146,6 +146,10 @@ pub struct App {
     pub artists: Signal<HashMap<String, ArtistRef>>,
     pub albums: Signal<HashMap<String, AlbumRef>>,
     pub artist_pages: Signal<HashMap<String, Page<ArtistPage>>>,
+    /// Photos of the artists in the library, by name
+    faces: Signal<HashMap<String, String>>,
+    /// Artists whose photo was looked for since the app opened
+    faces_asked: Signal<HashSet<String>>,
     pub album_pages: Signal<HashMap<String, Page<AlbumPage>>>,
 
     pub jobs: Signal<BTreeMap<String, (SongRef, String)>>,
@@ -176,9 +180,10 @@ impl App {
         let favourites = Signal::new(saved.favourites);
         let playlists = Signal::new(saved.playlists);
         let positions = Signal::new(saved.positions.into_iter().collect());
+        let faces = Signal::new(saved.faces);
         let library = Memo::new(move || {
             let liked: Vec<SongRef> = favourites.read().iter().chain(playlists.read().iter().flat_map(|p| &p.songs)).cloned().collect();
-            Rc::new(Library::new(&songs.read(), &liked))
+            Rc::new(Library::new(&songs.read(), &liked, &faces.read()))
         });
         Self {
             place: Signal::new(Place::Home),
@@ -225,6 +230,8 @@ impl App {
             artists: Signal::default(),
             albums: Signal::default(),
             artist_pages: Signal::default(),
+            faces,
+            faces_asked: Signal::default(),
             album_pages: Signal::default(),
             jobs: Signal::default(),
             importing: Signal::default(),
@@ -345,6 +352,7 @@ impl App {
         }
         match &place {
             Place::Artist(key) => self.load_artist(key),
+            Place::Artists => self.load_faces(),
             Place::Album(key) => self.load_album(key),
             _ => {}
         }
@@ -993,17 +1001,54 @@ impl App {
         if matches!(self.artist_pages.peek().get(key), Some(Page::Loading | Page::Ready(_))) {
             return;
         }
-        let known = self.artists.peek().get(key).cloned().or_else(|| {
-            let artist = self.library.peek().artist(key)?;
-            let song = artist.songs.iter().find(|s| s.online || !s.source_id.is_empty())?;
-            Some(ArtistRef { id: song.artist_id.clone(), name: artist.name.clone(), artwork: String::new() })
-        });
+        let known = self.artists.peek().get(key).cloned().or_else(|| self.online_artist(key));
         let Some(artist) = known else { return };
         let key = key.to_string();
         self.artist_pages.write().insert(key.clone(), Page::Loading);
         spawn_forever(async move {
             let page = data::artist_page(artist).await;
+            if let Ok(page) = &page {
+                self.keep_face(&key, page);
+            }
             self.artist_pages.write().insert(key, page.map_or_else(Page::Failed, Page::Ready));
+        });
+    }
+
+    /// An artist in the library, as YouTube Music may know them
+    fn online_artist(self, name: &str) -> Option<ArtistRef> {
+        let artist = self.library.peek().artist(name)?;
+        let song = artist.songs.iter().find(|s| s.online || !s.source_id.is_empty())?;
+        Some(ArtistRef { id: song.artist_id.clone(), name: artist.name.clone(), artwork: String::new() })
+    }
+
+    fn keep_face(mut self, name: &str, page: &ArtistPage) {
+        if page.artwork.is_empty() || self.library.peek().artist(name).is_none() || self.faces.peek().get(name) == Some(&page.artwork) {
+            return;
+        }
+        self.faces.write().insert(name.into(), page.artwork.clone());
+        data::save_face(name, page);
+    }
+
+    /// Looks for the photos that are still missing, one after the other while the artists are shown
+    fn load_faces(mut self) {
+        spawn_forever(async move {
+            let names: Vec<String> = self.library.peek().artists.iter().map(|a| a.name.clone()).collect();
+            for name in names {
+                if *self.place.peek() != Place::Artists {
+                    break;
+                }
+                if self.faces.peek().contains_key(&name) {
+                    continue;
+                }
+                let Some(artist) = self.online_artist(&name) else { continue };
+                if !self.faces_asked.write().insert(name.clone()) {
+                    continue;
+                }
+                if let Ok(page) = data::artist_page(artist).await {
+                    self.keep_face(&name, &page);
+                }
+                web::sleep(300).await;
+            }
         });
     }
 

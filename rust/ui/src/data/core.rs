@@ -9,9 +9,11 @@ use timbre_library::{Choices, Kind, Playing, Repeat, Songs};
 impl From<timbre_library::Song> for Song {
     fn from(song: timbre_library::Song) -> Self {
         let whole = |n: f64| n.max(0.0).round() as u32;
+        let other = |name: &str| song.other.get(name).and_then(Value::as_str).unwrap_or_default().to_string();
         let days = if song.added > 0.0 { ((web::now() - song.added) / 86_400_000.0).max(0.0) as u32 } else { u32::MAX };
         Song {
-            album_id: song.other.get("albumId").and_then(Value::as_str).unwrap_or_default().into(),
+            album_id: other("albumId"),
+            byline: other("byline"),
             year: if song.year > 0.0 { whole(song.year).to_string() } else { String::new() },
             track: whole(song.track_number),
             seconds: whole(if song.end_time > song.start_time { song.end_time - song.start_time } else { song.duration }),
@@ -35,7 +37,7 @@ impl From<Song> for timbre_library::Song {
             duration: song.seconds.into(),
             size: song.bytes as f64,
             bitrate: song.bitrate.into(),
-            other: [("albumId".to_string(), Value::from(song.album_id))].into_iter().filter(|(_, id)| id != "").collect(),
+            other: [("albumId".to_string(), Value::from(song.album_id)), ("byline".to_string(), Value::from(song.byline))].into_iter().filter(|(_, id)| id != "").collect(),
             id: song.id, title: song.title, artist: song.artist, artist_id: song.artist_id, album: song.album, format: song.format, downloaded: song.downloaded,
             source_id: song.source_id, book: song.book, narrator: song.narrator, artwork: song.artwork,
             ..timbre_library::Song::default()
@@ -134,6 +136,16 @@ impl Serialize for Playlist {
     }
 }
 
+fn faces(known: Option<&Value>) -> std::collections::HashMap<String, String> {
+    let known = known.and_then(Value::as_object).into_iter().flatten();
+    known.filter_map(|(name, about)| Some((name.clone(), about["artwork"].as_str().filter(|photo| !photo.is_empty())?.to_string()))).collect()
+}
+
+/// Remembers an artist's photo in the way today's app does
+pub fn save_face(name: &str, page: &ArtistPage) {
+    save("artistMetadata", json!({ name: { "name": page.name, "description": page.description, "artwork": page.artwork } }));
+}
+
 pub fn load() -> Saved {
     #[derive(Default, Deserialize)]
     #[serde(rename_all = "camelCase", default)]
@@ -159,6 +171,7 @@ pub fn load() -> Saved {
         queue: Vec::new(), // comes with the first look at what plays
         history: whole.search_history,
         plays: whole.choices.play_counts.into_iter().map(|(id, n)| (id, n as u32)).collect(),
+        faces: faces(whole.choices.other.get("artistMetadata")),
         volume: (whole.settings.volume * 100.0).round() as u32,
         paper: whole.choices.theme == "Paper",
         css: whole.choices.css_live,

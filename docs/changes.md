@@ -8,3 +8,6 @@
 - 28 December 2026: the next test app is a real player instead of a tour of the screens. The user found app 0.4 "a bit like a place holder". Importing, exporting and Last.fm follow, and say so when pressed.
 - 28 December 2026: today's app gets "Save a Copy of the Library…" in its menu: the lists and settings, without music. The user's yes.
 - 28 December 2026, Claude's choice: the test app has the name "Timbre Rust", its own place on the phone and a throwaway key. "Open library copy" and "Share what happened" are in the menu that a long press on its icon opens, so that the screens stay as they are today.
+- 28 December 2026: the final app is called just "Timbre", version 1.0.0, tag `android-v1.0.0`. The user's choice. Android goes by the version code, so it has 20 (today's last build has 19).
+- 28 December 2026: the lock screen shows YouTube's whole line, such as "Queen • 2.1B views • 14M likes", as today's app does for songs that autoplay or Home chose. In the app and for Last.fm the artist stays apart. The user's wish.
+- 28 December 2026, Claude's choice: before it writes to a library for the first time, the app puts a copy into `files/desktop/before-rust`.

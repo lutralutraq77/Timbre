@@ -318,6 +318,14 @@ fn album_page_in(data: &Value, id: &str) -> AlbumPage<Song> {
     AlbumPage { songs: songs_in(&shelves).into_iter().enumerate().map(song).collect(), album }
 }
 
+/// Where a song keeps YouTube's whole line below its title, such as "Queen • 2.1B views • 14M likes"
+const BYLINE: &str = "byline";
+
+/// The line below the title on the lock screen: as much as is known
+pub fn byline(song: &Song) -> &str {
+    song.other.get(BYLINE).and_then(Value::as_str).filter(|line| !line.is_empty()).unwrap_or(&song.artist)
+}
+
 /// The songs YouTube Music would play next, without the ones before them twice
 fn radio_in(data: &Value) -> Vec<Song> {
     let panel = all(data, "playlistPanelVideoRenderer").into_iter().filter(|item| item["isPlayable"] != false && is_song(str(&item["videoId"]))).map(|item| {
@@ -331,13 +339,14 @@ fn radio_in(data: &Value) -> Vec<Song> {
         let mut song = Song {
             id: id.into(),
             title: text_of(&item["title"]),
-            artist: if !names.is_empty() { names.join(", ") } else if by.is_empty() { "YouTube Music".into() } else { by },
+            artist: if !names.is_empty() { names.join(", ") } else if by.is_empty() { "YouTube Music".into() } else { by.clone() },
             artist_id: artists.first().map_or("", |run| page_id(run)).into(),
             album: album.map_or("", |run| str(&run["text"])).into(),
             duration: seconds(&text_of(&item["lengthText"])).unwrap_or(0).into(),
             artwork: still(id),
             ..Song::default()
         };
+        song.other.insert(BYLINE.into(), by.into());
         song.other.insert("albumId".into(), album.map_or("", |run| page_id(run)).into());
         song
     });
@@ -543,6 +552,21 @@ mod tests {
             "longBylineText": { "runs": [to("Band", &artist), { "text": " • " }, to("Record", "MPREb_record1"), { "text": " • " }, { "text": "1999" }] } } });
         let songs = radio_in(&data);
         assert_eq!((songs[0].artist.as_str(), songs[0].album.as_str(), songs[0].duration), ("Band", "Record", 213.0));
+        assert_eq!(byline(&songs[0]), "Band • Record • 1999");
+    }
+
+    #[test]
+    fn the_lock_screen_tells_views_and_likes() {
+        let artist = json!({ "text": "Queen", "navigationEndpoint": { "browseEndpoint": { "browseId": format!("UC{}", "a".repeat(22)) } } });
+        let data = json!({ "playlistPanelVideoRenderer": { "videoId": "fJ9rUzIMcZQ", "title": { "runs": [{ "text": "Bohemian Rhapsody" }] }, "lengthText": { "runs": [{ "text": "6:00" }] },
+            "longBylineText": { "runs": [artist, { "text": " • " }, { "text": "2.1B views" }, { "text": " • " }, { "text": "14M likes" }] } } });
+        let song = radio_in(&data).remove(0);
+        assert_eq!(song.artist, "Queen", "the artist stays apart, for Last.fm and the artist's page");
+        assert_eq!(byline(&song), "Queen • 2.1B views • 14M likes");
+        // The screens hand songs back as text
+        let back: Song = serde_json::from_value(json!(song)).unwrap();
+        assert_eq!(byline(&back), "Queen • 2.1B views • 14M likes");
+        assert_eq!(byline(&Song { artist: "Someone".into(), ..Song::default() }), "Someone");
     }
 
     #[test]

@@ -166,7 +166,7 @@ mod tests {
         Rc::new(Song { id: id.into(), title: title.into(), artist: artist.into(), album: album.into(), artist_id, online, ..Song::default() })
     }
     fn library() -> Library {
-        Library::new(&[song("1", "Low Tide", "Finch", "Harbour", false), song("2", "Tide", "Roe", "Dusk", false)], &[])
+        Library::new(&[song("1", "Low Tide", "Finch", "Harbour", false), song("2", "Tide", "Roe", "Dusk", false)], &[], &Default::default())
     }
 
     #[test]

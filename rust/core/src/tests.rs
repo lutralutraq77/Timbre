@@ -408,3 +408,24 @@ fn the_screens_get_the_queue_only_when_it_changed() {
     assert_eq!((same["queue"].is_null(), &same["playing"]), (true, &json!(false)));
     assert!(core.tell("nonsense", "null").is_err() && core.tell("play", "{}").is_err() && core.ask("nonsense", "null").is_err());
 }
+
+#[test]
+fn todays_library_is_put_aside_before_the_first_change() {
+    let folder = folder("aside");
+    let old = r#"{"library":[],"playlists":[{"id":"p","name":"Mine","ids":[]}]}"#;
+    std::fs::write(folder.join("library.json"), old).unwrap();
+    for text in ["first", "second"] {
+        drop(store::Store::open(&folder).unwrap());
+        assert_eq!(std::fs::read_to_string(folder.join("before-rust/library.json")).unwrap(), old, "{text} start");
+        std::fs::write(folder.join("library.json"), r#"{"library":[]}"#).unwrap();
+    }
+}
+
+#[test]
+fn an_artists_photo_adds_to_what_was_known() {
+    let folder = folder("faces");
+    std::fs::write(folder.join("library.json"), r#"{"library":[],"timbre":{"artistMetadata":{"A":{"artistId":"UC1","artwork":"old"},"B":{"artwork":"b"}}}}"#).unwrap();
+    let store = store::Store::open(&folder).unwrap();
+    store.save(serde_json::from_value(json!({ "artistMetadata": { "A": { "artwork": "new" }, "C": { "artwork": "c" } } })).unwrap());
+    assert_eq!(store.whole().unwrap()["choices"]["artistMetadata"], json!({ "A": { "artistId": "UC1", "artwork": "new" }, "B": { "artwork": "b" }, "C": { "artwork": "c" } }));
+}

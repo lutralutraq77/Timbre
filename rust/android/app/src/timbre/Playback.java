@@ -169,11 +169,12 @@ public final class Playback extends Service {
         if (all.equals(shown)) return;
         shown = all;
         MediaMetadata.Builder about = new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, status.optString("id"))
             .putString(MediaMetadata.METADATA_KEY_TITLE, status.optString("title"))
             .putString(MediaMetadata.METADATA_KEY_ARTIST, status.optString("artist"))
             .putString(MediaMetadata.METADATA_KEY_ALBUM, status.optString("album"))
             .putLong(MediaMetadata.METADATA_KEY_DURATION, status.optLong("duration"));
-        if (cover != null) about.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover);
+        if (cover != null) about.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover).putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, cover);
         session.setMetadata(about.build());
         getSystemService(NotificationManager.class).notify(1, notification(status));
     }
@@ -199,7 +200,10 @@ public final class Playback extends Service {
             BitmapFactory.decodeByteArray(data, 0, data.length, size);
             size.inSampleSize = Math.max(1, Math.min(size.outWidth, size.outHeight) / 500);
             size.inJustDecodeBounds = false;
-            return BitmapFactory.decodeByteArray(data, 0, data.length, size);
+            Bitmap whole = BitmapFactory.decodeByteArray(data, 0, data.length, size);
+            // YouTube's still has black bars above and below a wide picture
+            int bar = whole != null && address.endsWith("/hqdefault.jpg") ? whole.getHeight() / 8 : 0;
+            return bar > 0 ? Bitmap.createBitmap(whole, 0, bar, whole.getWidth(), whole.getHeight() - 2 * bar) : whole;
         } catch (java.io.IOException | RuntimeException e) { return null; }
     }
 

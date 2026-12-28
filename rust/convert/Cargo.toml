@@ -14,6 +14,10 @@ symphonia-adapter-libopus = "0.3"
 timbre-files = { path = "../files" }
 timbre-library = { path = "../library" }
 
+# Android's own decoder. cpal brings the same package along.
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", default-features = false, features = ["media", "api-level-26"] }
+
 # Without this, tests that turn whole songs into sound take minutes
 [profile.dev]
 opt-level = 1

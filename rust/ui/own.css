@@ -1,0 +1,4 @@
+/* What the screens need besides today's app's own style */
+
+/* YouTube puts a wide picture into this square-like one, with black bars above and below */
+img[src$="/hqdefault.jpg"] { object-view-box: inset(13% 0); }

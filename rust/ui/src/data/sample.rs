@@ -117,6 +117,7 @@ pub fn load() -> Saved {
         history: ["harbour lights", "teal room", "ida verne"].map(String::from).to_vec(),
         positions: vec![("t101".into(), 1500), ("t102".into(), 900)],
         plays: [("t1", 14), ("t8", 9), ("t11", 6), ("t3", 4)].map(|(id, n)| (id.into(), n)).to_vec(),
+        faces: Default::default(),
         volume: 70,
         paper: false,
         css: String::new(),

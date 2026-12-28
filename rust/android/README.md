@@ -8,3 +8,5 @@ Build: `ANDROID_HOME=... SCREENS=folder bash rust/android/build.sh OUT.apk [arm6
 A long press on the app's icon has "Open library copy", for the file that today's Timbre saves, and "Share what happened", with titles but no addresses.
 
 In an emulator: `DEBUGGABLE=1` when building lets `files/env.txt` in the app's own folder set variables such as `HTTPS_PROXY`, `SSL_CERT_DIR` and `TIMBRE_STAND_IN`.
+
+`REAL=20 NAME=1.0.0` when building makes Timbre itself: its own name, its own package and its own key. It installs over today's app and goes on with its library, of which it first puts a copy into `files/desktop/before-rust`. The number is the version code, which has to rise.

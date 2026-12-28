@@ -2,7 +2,7 @@
 
 use crate::player::Player;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -32,6 +32,8 @@ pub struct Changes {
     theme: Option<String>,
     css_live: Option<String>,
     cache_mb: Option<f64>,
+    /// What is known about artists, by their name in the library. It adds to what was known.
+    artist_metadata: Option<Map<String, Value>>,
 }
 
 fn empty() -> Opened {
@@ -53,6 +55,7 @@ fn known(saved: &Saved) -> HashMap<String, Song> {
 impl Store {
     pub fn open(folder: &Path) -> Result<Store, String> {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        keep_first(folder).map_err(|e| format!("Could not put a copy of the library aside: {e}"))?;
         let library = if folder.join("library.json").exists() || folder.join("library.json.bak").exists() { open(folder)? } else { empty() };
         Ok(Store { folder: folder.into(), library: Mutex::new(library), unsaved: AtomicBool::new(false), version: AtomicU64::new(0), writing: Mutex::default() })
     }
@@ -211,6 +214,18 @@ impl Store {
         choices.theme = changes.theme.unwrap_or(std::mem::take(&mut choices.theme));
         choices.css_live = changes.css_live.unwrap_or(std::mem::take(&mut choices.css_live));
         choices.cache_mb = changes.cache_mb.unwrap_or(choices.cache_mb);
+        if let Some(new) = changes.artist_metadata {
+            let known = choices.other.entry("artistMetadata").or_insert_with(|| json!({}));
+            if !known.is_object() {
+                *known = json!({});
+            }
+            for (name, about) in new {
+                match (&mut known[&name], about) {
+                    (Value::Object(old), Value::Object(new)) => old.extend(new),
+                    (old, new) => *old = new,
+                }
+            }
+        }
     }
 
     /// Something has to be written down soon
@@ -262,6 +277,20 @@ impl Store {
         self.version.fetch_add(1, SeqCst);
         Ok(report)
     }
+}
+
+/// Copies the library as today's Timbre left it, before this app writes to it for the first time
+fn keep_first(folder: &Path) -> std::io::Result<()> {
+    let (kept, new) = (folder.join("before-rust"), folder.join("before-rust.new"));
+    let there: Vec<_> = ["library.json", "files.json", "downloads.json"].into_iter().flat_map(|name| [name.to_string(), format!("{name}.bak")]).filter(|name| folder.join(name).exists()).collect();
+    if kept.exists() || there.is_empty() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&new)?;
+    for name in there {
+        std::fs::copy(folder.join(&name), new.join(&name))?;
+    }
+    std::fs::rename(new, kept)
 }
 
 /// Writes the whole file beside the old one first, so a crash halfway leaves the old one

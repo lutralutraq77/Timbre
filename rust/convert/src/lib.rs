@@ -7,6 +7,8 @@ mod opus;
 mod resample;
 mod sound;
 mod surround;
+#[cfg(target_os = "android")]
+mod system;
 mod zip;
 
 pub use export::{convert, file_name, Format, Library, CANCELLED};

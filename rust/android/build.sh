@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Android app. Usage: ANDROID_HOME=... bash rust/android/build.sh OUT.apk [arm64|x86_64]
 # Signing: a throwaway key in $HOME/.timbre/rusttest.keystore, made on first use.
+# With REAL=20 it is Timbre itself, which installs over today's app and takes its library over. That needs
+# Timbre's own key, where scripts/build-android.sh looks for it too. REAL holds the version code, NAME the version.
 set -euo pipefail
 out=$(realpath -m "$1") kind=${2:-arm64}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -21,15 +23,34 @@ cargo build --release --manifest-path "$here/core/Cargo.toml" --target "$target"
 mkdir -p "$work/apk/lib/$abi" "$work/assets" "$work/classes"
 cp "$target_dir/$target/release/libtimbre_android.so" "$work/apk/lib/$abi/"
 cp -r "${SCREENS:?made by rust/ui/build.sh}" "$work/assets/screens"
-"$tools/aapt2" compile --dir "$here/app/res" -o "$work/res.zip"
+cp -r "$here/app/res" "$work/res"
+cp "$here/app/AndroidManifest.xml" "$work/"
+real=()
+if [ -n "${REAL:-}" ]; then
+  package=io.github.lutralutraq77.timbre
+  sed -i "s/$package\.rust/$package/" "$work/res/xml/shortcuts.xml"
+  sed -i "s/android:label=\"Timbre Rust\"/android:label=\"Timbre\"/; s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$REAL\"/; s/android:versionName=\"[^\"]*\"/android:versionName=\"${NAME:?such as 1.0.0}\"/" "$work/AndroidManifest.xml"
+  real=(--rename-manifest-package "$package")
+fi
+"$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
 mkdir -p "$work/icon/drawable-nodpi"
 cp "$here/../../assets/icon.png" "$work/icon/drawable-nodpi/app_icon.png"
 "$tools/aapt2" compile --dir "$work/icon" -o "$work/icon.zip"
-"$tools/aapt2" link -I "$jar" --manifest "$here/app/AndroidManifest.xml" -A "$work/assets" ${DEBUGGABLE:+--debug-mode} -o "$work/base.apk" "$work/res.zip" "$work/icon.zip" --java "$work"
+"$tools/aapt2" link -I "$jar" --manifest "$work/AndroidManifest.xml" ${real[@]+"${real[@]}"} -A "$work/assets" ${DEBUGGABLE:+--debug-mode} -o "$work/base.apk" "$work/res.zip" "$work/icon.zip" --java "$work"
 javac -nowarn -source 11 -target 11 -classpath "$jar" -d "$work/classes" "$here"/app/src/timbre/*.java $(find "$work/io" -name R.java)
 "$tools/d8" --release --min-api 26 --lib "$jar" --output "$work/apk" $(find "$work/classes" -name '*.class')
 (cd "$work/apk" && zip -qr "$work/base.apk" .)
 "$tools/zipalign" -f -p 4 "$work/base.apk" "$work/aligned.apk"
+if [ -n "${REAL:-}" ]; then
+  settings=${TIMBRE_SIGNING_PROPERTIES:-$HOME/.timbre/signing.properties}
+  setting() { sed -n "s/^$1=//p" "$settings"; }
+  store=$(setting storeFile) KS=$(setting storePassword) KP=$(setting keyPassword)
+  [ -f "$store" ] || store=$(dirname "$settings")/$(basename "$store")
+  export KS KP
+  "$tools/apksigner" sign --ks "$store" --ks-key-alias "$(setting keyAlias)" --ks-pass env:KS --key-pass env:KP --out "$out" "$work/aligned.apk"
+  ls -l "$out"
+  exit
+fi
 key=$HOME/.timbre/rusttest.keystore
 mkdir -p "$HOME/.timbre"
 [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -alias test -keyalg RSA -validity 10000 -dname CN=Test

@@ -6,15 +6,15 @@ A piece is done once it is checked and merged.
 
 ## Pieces
 
-1. The screens (`rust/ui`): in progress. All are there with made-up music; connected to the player, search and downloads in app 0.1; left: lutralutra's approval of the design, and merging
+1. The screens (`rust/ui`): in progress. All are there with made-up music; connected to the player, search and downloads in app 0.1; design approved on 28 December 2026. Left: merging
 2. Reading today's library (`rust/library`): in progress. Today's app 1.0.2 can save a copy, and app 0.1 opens it. Left: a try with lutralutra's own library, and merging
 3. Importing music and audiobooks (`rust/files`): in progress. Connected in app 0.2: files, folders and audiobooks. Left: a try on the phone, and merging
 4. Downloads and the offline cache (`rust/downloads`): in progress. Both connected in app 0.2, though the cloud can't fetch the sound itself. Left: a try on the phone, and merging
 5. Last.fm (`rust/lastfm`): in progress. Connected in app 0.2, the account encrypted as in today's app. Left: signing in for real, which the cloud can't, and merging
-6. Exact sound from files, and export as Original, MP3 320, Opus 128 or a ZIP (`rust/convert`): in progress. Export is connected in app 0.2. Left: HE-AAC and surround AAC, which today's app plays, a try on the phone, and merging
+6. Exact sound from files, and export as Original, MP3 320, Opus 128 or a ZIP (`rust/convert`): in progress. Export is connected in app 0.2. HE-AAC and surround AAC play since app 0.3, with Android's own decoder. Left: a try on the phone, and merging
 7. YouTube search and songs: in progress. Search, artists, albums and suggestions answer in app 0.1 (`rust/core`). Left: a try on the phone, and merging
 8. Player, queue, sleep timer, saved positions and choice of sound output: in progress. Queue, shuffle, repeat, autoplay, sleep timer, saved positions and the lock screen work in app 0.1 in an emulator (`rust/core`, `rust/android`). The choice of sound output is in app 0.2. Left: a try on the phone, and merging
-9. The whole app: pieces 1 to 8 connected, and the library saved: in progress. App 0.2 has all of them. Left: what the phone shows, and installing over today's app
+9. The whole app: pieces 1 to 8 connected, and the library saved: in progress. App 0.2 has all of them. Installing it over today's app works in the emulator with a made-up library. Left: what the phone shows
 10. Tests on lutralutra's phone and the release: not started
 
 Details of the workflow and the phone tests are in [progress.md](progress.md).

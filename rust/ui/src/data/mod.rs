@@ -43,6 +43,8 @@ pub struct Song {
     pub book: bool,
     pub narrator: String,
     pub artwork: String,
+    /// YouTube's line of artist, views and likes, which the lock screen shows
+    pub byline: String,
 }
 
 impl Song {
@@ -87,6 +89,8 @@ pub struct Saved {
     /// Seconds into a chapter
     pub positions: Vec<(String, u32)>,
     pub plays: Vec<(String, u32)>,
+    /// Photos of artists, by name
+    pub faces: std::collections::HashMap<String, String>,
     pub volume: u32,
     pub paper: bool,
     pub css: String,
@@ -116,7 +120,7 @@ from! {
     album_page(album: AlbumRef) -> Result<AlbumPage, String>;
 }
 
-pub use core::{ask, save, state, tell, LastFm};
+pub use core::{ask, save, save_face, state, tell, LastFm};
 pub use sample::{download, import};
 
 pub fn load() -> Saved {

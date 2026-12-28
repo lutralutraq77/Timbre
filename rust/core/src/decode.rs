@@ -3,67 +3,34 @@
 use crate::load::{Held, Source};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
-use symphonia::core::codecs::{audio::AudioDecoderOptions, registry::CodecRegistry};
-use symphonia::core::errors::Error;
-use symphonia::core::formats::{probe::Hint, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::MediaSourceStream;
-use symphonia::core::units::Time;
+use timbre_convert::Sound;
 
 /// Gives frames of left and right to `push` until the song or `until` ends, or `push` wants no more.
 pub fn decode(song: &Held, from: f64, until: Option<f64>, rate: u32, stop: &Arc<AtomicBool>, mut push: impl FnMut([f32; 2]) -> bool) -> Result<(), String> {
     let load = song.load().clone();
     let size = load.size(stop)?;
-    let source = Source { jumps: from > 0.0 || load.whole(), load, position: 0, size, stop: stop.clone() };
-    let stream = MediaSourceStream::new(Box::new(source), Default::default());
-    let mut format = symphonia::default::get_probe().probe(&Hint::new(), stream, Default::default(), Default::default()).map_err(|e| e.to_string())?;
-    let mut codecs = CodecRegistry::new();
-    symphonia::default::register_enabled_codecs(&mut codecs);
-    codecs.register_audio_decoder::<symphonia_adapter_libopus::OpusDecoder>();
-    let track = format.default_track(TrackType::Audio).ok_or("there is no sound in the file")?;
-    let (id, base) = (track.id, track.time_base);
-    let settings = track.codec_params.as_ref().and_then(|c| c.audio()).ok_or("unknown kind of sound")?;
-    let mut decoder = codecs.make_audio_decoder(settings, &AudioDecoderOptions::default()).map_err(|e| e.to_string())?;
-    let seconds = |pts| base.and_then(|base| base.calc_time(pts)).map(|time| time.as_secs_f64());
-    if from > 0.0 {
-        // In WebM a jump can land seconds too late. Then aim earlier, and throw away what comes before.
-        for early in [0.5, 6.0, 15.0, f64::MAX] {
-            let time = Time::try_from_secs_f64((from - early).max(0.0)).ok_or("no such time")?;
-            let landed = format.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(id) }).map_err(|e| e.to_string())?;
-            if early >= from || seconds(landed.actual_ts).is_none_or(|at| at <= from) {
-                break;
-            }
-        }
-        decoder.reset();
+    let whole = load.whole();
+    let source = Source { jumps: from > 0.0 || whole, load, position: 0, size, stop: stop.clone() };
+    // The first way also looks for where exactly the song begins and ends, which may be written at the end of the file
+    let mut sound = if whole { Sound::open(source, "this song") } else { Sound::from_source(source, "this song") }?;
+    if let Some(until) = until {
+        sound.stop_at(until);
     }
-    let mut samples: Vec<f32> = Vec::new();
+    if from > 0.0 {
+        sound.jump(from)?;
+    }
+    let step = f64::from(sound.rate()) / f64::from(rate);
     let mut resampler = Resampler::default();
-    while let Some(packet) = format.next_packet().map_err(|e| e.to_string())? {
+    while let Some(frames) = sound.read()? {
         if stop.load(SeqCst) {
             return Ok(());
         }
-        if packet.track_id != id {
-            continue;
-        }
-        let sound = match decoder.decode(&packet) {
-            Ok(sound) => sound,
-            Err(Error::DecodeError(_)) => continue,
-            Err(error) => return Err(error.to_string()),
-        };
-        let (channels, own) = (sound.num_planes().max(1), f64::from(sound.spec().rate()));
-        sound.copy_to_vec_interleaved(&mut samples);
-        let start = seconds(packet.pts);
-        // Without times in the file, everything counts from the start
-        let skip = start.map_or(0, |start| ((from - start) * own).round().max(0.0) as usize);
-        let keep = until.zip(start).map_or(usize::MAX, |(until, start)| ((until - start) * own).round().max(0.0) as usize);
-        for frame in samples.chunks_exact(channels).take(keep).skip(if from > 0.0 { skip } else { 0 }) {
-            for frame in resampler.push([frame[0], frame[1.min(channels - 1)]], own / f64::from(rate)) {
+        for frame in frames {
+            for frame in resampler.push(*frame, step) {
                 if !push(frame) {
                     return Ok(());
                 }
             }
-        }
-        if keep < samples.len() / channels {
-            return Ok(());
         }
     }
     Ok(())
