@@ -40,10 +40,11 @@ impl Drop for Folder {
     }
 }
 
-pub const FILES: [(&str, &str); 9] = [
+pub const FILES: [(&str, &str); 10] = [
     ("-ac 2 -b:a 192k", "song.mp3"),
     ("-ac 2 -q:a 4", "varying.mp3"),
     ("-ac 2 -c:a aac", "song.m4a"),
+    ("-ac 2 -c:a alac", "lossless.m4a"),
     ("-ac 2 -c:a flac", "song.flac"),
     ("-ac 2 -c:a libvorbis", "song.ogg"),
     ("-ac 2 -c:a libopus", "song.opus"),

@@ -4,8 +4,8 @@
 use std::io::{self, Read, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// From here on, a size or place needs the longer fields
-const LONG: u64 = u32::MAX as u64;
+/// Says that the number is in the longer fields
+const ELSEWHERE: u32 = u32::MAX;
 
 struct Entry {
     name: String,
@@ -19,19 +19,21 @@ pub struct Zip<W: Write> {
     out: W,
     place: u64,
     entries: Vec<Entry>,
+    /// From here on, a size or place needs the longer fields
+    long: u64,
 }
 
 fn field(to: &mut Vec<u8>, numbers: &[u16]) {
     numbers.iter().for_each(|number| to.extend(number.to_le_bytes()));
 }
 
-fn short(number: u64) -> [u8; 4] {
-    (number.min(LONG) as u32).to_le_bytes()
-}
-
 impl<W: Write> Zip<W> {
     pub fn new(out: W) -> Zip<W> {
-        Zip { out, place: 0, entries: Vec::new() }
+        Zip { out, place: 0, entries: Vec::new(), long: ELSEWHERE as u64 }
+    }
+
+    fn short(&self, number: u64) -> [u8; 4] {
+        if number >= self.long { ELSEWHERE } else { number as u32 }.to_le_bytes()
     }
 
     fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
@@ -42,16 +44,14 @@ impl<W: Write> Zip<W> {
     /// The size and the sum come before the file, so it must have been read already.
     pub fn add(&mut self, name: String, size: u64, sum: u32, file: &mut impl Read) -> io::Result<()> {
         let entry = Entry { name, sum, size, place: self.place, time: now() };
-        let long = size >= LONG;
+        let long = size >= self.long;
         let mut head = b"PK\x03\x04".to_vec();
         // Names are UTF-8
         field(&mut head, &[if long { 45 } else { 20 }, 0x0800, 0]);
         head.extend(entry.time);
         head.extend(sum.to_le_bytes());
-        // If one needs the longer field, both have to be there
-        let size_here = if long { LONG } else { size };
-        head.extend(short(size_here));
-        head.extend(short(size_here));
+        head.extend(self.short(size));
+        head.extend(self.short(size));
         field(&mut head, &[entry.name.len() as u16, if long { 20 } else { 0 }]);
         head.extend(entry.name.as_bytes());
         if long {
@@ -85,10 +85,10 @@ impl<W: Write> Zip<W> {
         let entries = std::mem::take(&mut self.entries);
         for entry in &entries {
             let mut long = Vec::new();
-            if entry.size >= LONG {
+            if entry.size >= self.long {
                 long.extend([entry.size.to_le_bytes(), entry.size.to_le_bytes()].concat());
             }
-            if entry.place >= LONG {
+            if entry.place >= self.long {
                 long.extend(entry.place.to_le_bytes());
             }
             let version = if long.is_empty() { 20 } else { 45 };
@@ -96,10 +96,10 @@ impl<W: Write> Zip<W> {
             field(&mut head, &[version, version, 0x0800, 0]);
             head.extend(entry.time);
             head.extend(entry.sum.to_le_bytes());
-            head.extend(short(entry.size));
-            head.extend(short(entry.size));
+            head.extend(self.short(entry.size));
+            head.extend(self.short(entry.size));
             field(&mut head, &[entry.name.len() as u16, if long.is_empty() { 0 } else { long.len() as u16 + 4 }, 0, 0, 0, 0, 0]);
-            head.extend(short(entry.place));
+            head.extend(self.short(entry.place));
             head.extend(entry.name.as_bytes());
             if !long.is_empty() {
                 field(&mut head, &[1, long.len() as u16]);
@@ -110,7 +110,7 @@ impl<W: Write> Zip<W> {
 
         let (end, count) = (self.place, entries.len() as u64);
         let mut tail = Vec::new();
-        if count >= u16::MAX as u64 || end >= LONG {
+        if count >= u16::MAX as u64 || end >= self.long {
             tail.extend(b"PK\x06\x06");
             tail.extend(44u64.to_le_bytes());
             field(&mut tail, &[45, 45, 0, 0, 0, 0]);
@@ -124,8 +124,8 @@ impl<W: Write> Zip<W> {
         tail.extend(b"PK\x05\x06");
         let count = count.min(u16::MAX as u64) as u16;
         field(&mut tail, &[0, 0, count, count]);
-        tail.extend(short(end - start));
-        tail.extend(short(start));
+        tail.extend(self.short(end - start));
+        tail.extend(self.short(start));
         field(&mut tail, &[0]);
         self.write(&tail)?;
         self.out.flush()?;
@@ -205,6 +205,29 @@ impl Sum {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// More than 4 GB would take too long here, so this counts 100 bytes as much. A real one was
+    /// checked by hand in December 2026.
+    #[test]
+    fn large_files_get_the_longer_fields() {
+        let mut zip = Zip { long: 100, ..Zip::new(Vec::new()) };
+        for (name, size) in [("small", 10), ("large", 5000), ("behind", 20)] {
+            let content = vec![b'x'; size];
+            let mut sum = Sum::default();
+            sum.add(&content);
+            zip.add(name.into(), size as u64, sum.get(), &mut content.as_slice()).unwrap();
+        }
+        let path = std::env::temp_dir().join(format!("timbre-zip-{}.zip", std::process::id()));
+        let bytes = zip.finish().unwrap();
+        assert!(bytes.windows(4).any(|part| part == b"PK\x06\x06"));
+        std::fs::write(&path, bytes).unwrap();
+        let script = "import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint([(i.filename, i.file_size) for i in z.infolist()])";
+        let python = std::process::Command::new("python3").args(["-I", "-c", script]).arg(&path).output().unwrap();
+        let unzip = std::process::Command::new("unzip").arg("-tq").arg(&path).output().unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(String::from_utf8_lossy(&python.stdout).trim(), "[('small', 10), ('large', 5000), ('behind', 20)]", "{}", String::from_utf8_lossy(&python.stderr));
+        assert!(unzip.status.success(), "{}", String::from_utf8_lossy(&unzip.stdout));
+    }
 
     #[test]
     fn known_sums_and_dates() {

@@ -170,25 +170,3 @@ fn a_cancelled_library() {
     assert_eq!(library.add(&song(), &file).unwrap_err(), CANCELLED);
     assert_eq!(library.finish().unwrap_err(), CANCELLED);
 }
-
-/// Needs 5 GB of space: `cargo test --release -- --ignored`
-#[test]
-#[ignore]
-fn a_library_of_more_than_4_gb() {
-    let folder = Folder::new("large");
-    let small = folder.noise(1.0, "", "small.wav");
-    let large = folder.0.join("large.wav");
-    // Mostly a hole, which takes no space here, but does in the ZIP file
-    File::create(&large).unwrap().set_len((1 << 32) + 5).unwrap();
-    let zip = folder.0.join("large.zip");
-    let mut library = Library::new(File::create(&zip).unwrap(), Format::Original, &folder.0, &GO);
-    library.add(&song(), &small).unwrap();
-    library.add(&song(), &large).unwrap();
-    library.add(&song(), &small.with_file_name("small.wav")).unwrap();
-    let last = folder.noise(2.0, "", "last.wav");
-    library.add(&song(), &last).unwrap();
-    library.finish().unwrap();
-    let names = listed(&zip);
-    assert_eq!(names.lines().count(), 3);
-    assert!(names.contains(&format!("{}", (1u64 << 32) + 5)));
-}

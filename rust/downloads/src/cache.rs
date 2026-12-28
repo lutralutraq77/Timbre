@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::task::{Poll, Waker};
 use std::time::SystemTime;
 
 pub const LEAST_MB: u32 = 128;
@@ -33,6 +34,8 @@ struct State {
     limit: u64,
     protected: Vec<String>,
     working: HashSet<String>,
+    /// Who to wake when a song is no longer on its way
+    waiting: Vec<Waker>,
     /// Goes up when the user empties the cache, so that songs still on their way don't come back
     emptied: u64,
 }
@@ -73,18 +76,33 @@ impl Cache {
         Some(path)
     }
 
-    /// Fetches a copy, unless there is one already. Fails if two others are on their way.
+    /// Fetches a copy, unless there is one already. If the song is on its way, waits for that copy.
+    /// Fails if two others are on their way.
     pub async fn keep<O: Online>(&self, online: &O, id: &str) -> Result<PathBuf, String> {
         check_id(id)?;
-        if let Some(path) = self.get(id) {
-            return Ok(path);
-        }
-        let (_working, limit, emptied) = {
+        let (_working, limit, emptied) = loop {
+            std::future::poll_fn(|context| {
+                let mut state = self.state();
+                if !state.working.contains(id) {
+                    return Poll::Ready(());
+                }
+                state.waiting.push(context.waker().clone());
+                Poll::Pending
+            })
+            .await;
+            if let Some(path) = self.get(id) {
+                return Ok(path);
+            }
             let mut state = self.state();
-            if state.working.len() >= AT_ONCE || !state.working.insert(id.into()) {
+            if state.working.contains(id) {
+                // Another one who waited was faster
+                continue;
+            }
+            if state.working.len() >= AT_ONCE {
                 return Err("Other songs are still being fetched.".into());
             }
-            (Working { cache: self, id }, state.limit, state.emptied)
+            state.working.insert(id.into());
+            break (Working { cache: self, id }, state.limit, state.emptied);
         };
         let path = self.place(id);
         let partial = Partial::beside(&path);
@@ -99,6 +117,13 @@ impl Cache {
         self.make_room();
         // The limit may have been lowered meanwhile
         self.get(id).ok_or_else(|| "Track exceeds offline cache limit".into())
+    }
+
+    /// Removes a copy that turned out to be damaged
+    pub fn remove(&self, id: &str) {
+        if check_id(id).is_ok() {
+            let _ = fs::remove_file(self.place(id));
+        }
     }
 
     /// The songs that must not make room, such as the one that plays and the next one
@@ -164,6 +189,11 @@ struct Working<'a> {
 
 impl Drop for Working<'_> {
     fn drop(&mut self) {
-        self.cache.state().working.remove(self.id);
+        let waiting = {
+            let mut state = self.cache.state();
+            state.working.remove(self.id);
+            std::mem::take(&mut state.waiting)
+        };
+        waiting.into_iter().for_each(Waker::wake);
     }
 }

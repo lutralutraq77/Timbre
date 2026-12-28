@@ -148,6 +148,51 @@ fn a_song_in_the_cache_is_copied_without_internet() {
 }
 
 #[test]
+fn a_damaged_copy_in_the_cache_is_replaced() {
+    let folder = Folder::new();
+    let cache = cache(&folder);
+    run(cache.keep(&YouTube::new(vec![7; 9000]), ID)).unwrap();
+    let downloads = Downloads::open(folder.0.join("audio")).unwrap();
+    let youtube = YouTube::new(tone(&folder, "a.webm", 1));
+    let done = run(downloads.download(&youtube, &cache, &song(), 0.0, |_, _| {})).unwrap();
+    assert_eq!(fs::read(done.path).unwrap(), youtube.song);
+    assert_eq!(cache.get(ID), None);
+}
+
+/// Counts how often it is woken
+struct Alarm(AtomicU32);
+
+impl std::task::Wake for Alarm {
+    fn wake(self: std::sync::Arc<Self>) {
+        self.0.fetch_add(1, SeqCst);
+    }
+}
+
+#[test]
+fn who_asks_for_a_song_on_its_way_waits_for_it() {
+    let folder = Folder::new();
+    let cache = cache(&folder);
+    let (hanging, second) = (YouTube::that(vec![1; 9000], 1, Then::Hang), YouTube::new(vec![2; 9000]));
+    let alarm = std::sync::Arc::new(Alarm(AtomicU32::new(0)));
+    let waker = Waker::from(alarm.clone());
+    // The app may wait for it on another thread
+    fn can_move<T: Send>(future: T) -> T {
+        future
+    }
+    let mut waiting = pin!(can_move(cache.keep(&second, ID)));
+    {
+        let mut first = pin!(cache.keep(&hanging, ID));
+        assert!(poll(first.as_mut()).is_pending());
+        assert!(waiting.as_mut().poll(&mut Context::from_waker(&waker)).is_pending());
+        assert_eq!((second.opened.load(SeqCst), alarm.0.load(SeqCst)), (0, 0));
+    }
+    // The first was cancelled, so the second fetches the song itself
+    assert_eq!(alarm.0.load(SeqCst), 1);
+    let Poll::Ready(Ok(path)) = waiting.as_mut().poll(&mut Context::from_waker(&waker)) else { panic!() };
+    assert_eq!(fs::read(path).unwrap(), second.song);
+}
+
+#[test]
 fn a_failed_or_cancelled_download_leaves_nothing() {
     let folder = Folder::new();
     let (cache, downloads) = (cache(&folder), Downloads::open(folder.0.join("audio")).unwrap());

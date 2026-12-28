@@ -5,6 +5,7 @@ use crate::left_out;
 use std::io::{Read, Seek, SeekFrom};
 use symphonia::core::formats::{probe::Hint, FormatReader, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
+use symphonia::core::meta::well_known::METADATA_ID_ID3V1;
 use symphonia::core::meta::{ChapterGroup, ChapterGroupItem, MetadataRevision, StandardTag, StandardVisualKey, Tag};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,14 +127,20 @@ pub fn read(mut file: impl Read + Seek + Send + Sync, name: &str) -> Result<Info
     info.chapters = chapters;
     let mut metadata = format.metadata();
     let mut found = Found::default();
-    loop {
-        if let Some(revision) = metadata.current() {
+    // The old tags at the end of an MP3 file cut everything off after 30 letters, and symphonia gives
+    // them first, so they only count for what nothing else says
+    let mut old = Vec::new();
+    while let Some(revision) = metadata.current() {
+        if revision.info.metadata == METADATA_ID_ID3V1 {
+            old.push(revision.clone());
+        } else {
             found.add(revision);
         }
         if metadata.pop().is_none() {
             break;
         }
     }
+    old.iter().for_each(|revision| found.add(revision));
     for (name, text) in &left_out.tags {
         found.named(name, text);
     }
@@ -196,7 +203,6 @@ struct Found {
     narrator: Option<String>,
     composer: Option<String>,
     description: Option<String>,
-    comment: Option<String>,
     date: Option<String>,
     track: Option<String>,
     cover: Option<(bool, Cover)>,
@@ -232,8 +238,9 @@ impl Found {
             // In an MP4 file this is the composer
             Some(StandardTag::Writer(text)) if name == "\u{a9}wrt" => self.named("composer", text),
             Some(StandardTag::Description(text)) => self.named("description", text),
-            Some(StandardTag::Comment(text)) => self.named("comment", text),
             Some(StandardTag::Author(text)) => self.named("author", text),
+            // Day and month without the year
+            Some(StandardTag::RecordingDate(_)) if name == "TDAT" => {}
             Some(StandardTag::RecordingDate(text) | StandardTag::ReleaseDate(text)) => self.named("date", text),
             Some(StandardTag::RecordingYear(year) | StandardTag::ReleaseYear(year)) => self.named("date", &year.to_string()),
             Some(StandardTag::TrackNumber(number)) => self.named("track", &number.to_string()),
@@ -257,7 +264,6 @@ impl Found {
             "narrator" => &mut self.narrator,
             "composer" => &mut self.composer,
             "description" => &mut self.description,
-            "comment" => &mut self.comment,
             "date" => &mut self.date,
             "track" | "part_number" => &mut self.track,
             _ => return,
@@ -273,7 +279,7 @@ impl Found {
         info.album = self.album.unwrap_or_default();
         info.genre = self.genre.unwrap_or_default();
         info.narrator = self.narrator.or(self.composer).unwrap_or_default();
-        info.description = self.description.or(self.comment).unwrap_or_default();
+        info.description = self.description.unwrap_or_default();
         info.year = self.date.and_then(|date| date.get(..4)?.parse().ok()).unwrap_or(0);
         info.track = self.track.and_then(|track| track.split('/').next()?.trim().parse().ok()).unwrap_or(0);
         info.cover = self.cover.map(|(_, cover)| cover);

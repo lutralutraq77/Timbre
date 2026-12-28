@@ -1,6 +1,7 @@
 //! Turns a file into sound, from any second on.
 
 use std::io::{Read, Seek, SeekFrom};
+use symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error;
@@ -9,6 +10,8 @@ use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::packet::Packet;
 use symphonia::core::units::{Time, TimeBase, Timestamp};
 use timbre_files::Source;
+
+use crate::surround::Surround;
 
 /// Left and right
 pub type Frame = [f32; 2];
@@ -19,7 +22,9 @@ const RUN_UP: f64 = 0.25;
 pub struct Sound<'s> {
     /// None only while it is being opened again
     format: Option<Box<dyn FormatReader + 's>>,
-    decoder: Box<dyn AudioDecoder>,
+    decoder: Decoder,
+    /// False while the audio is still arriving
+    seekable: bool,
     name: String,
     track: u32,
     base: TimeBase,
@@ -43,6 +48,14 @@ pub struct Sound<'s> {
     frames: Vec<Frame>,
 }
 
+enum Decoder {
+    Usual(Box<dyn AudioDecoder>),
+    Surround(Surround),
+}
+
+/// Symphonia knows only the plain kind, in mono and stereo
+const OTHER_AAC: &str = "this kind of AAC (HE-AAC or surround) can't be played yet";
+
 fn told(error: Error) -> String {
     match error {
         Error::IoError(error) => error.to_string(),
@@ -64,10 +77,11 @@ impl<'s> Sound<'s> {
 
     /// For audio that is still arriving. Such a source should say that it is not seekable.
     pub fn from_source(source: impl MediaSource + 's, name: &str) -> Result<Sound<'s>, String> {
-        Sound::start(MediaSourceStream::new(Box::new(source), Default::default()), name)
+        let seekable = source.is_seekable();
+        Sound::start(MediaSourceStream::new(Box::new(source), Default::default()), seekable, name)
     }
 
-    fn start(stream: MediaSourceStream<'s>, name: &str) -> Result<Sound<'s>, String> {
+    fn start(stream: MediaSourceStream<'s>, seekable: bool, name: &str) -> Result<Sound<'s>, String> {
         let failed = |why: &dyn std::fmt::Display| format!("Cannot open {name}: {why}");
         let mut hint = Hint::new();
         if let Some((_, ending)) = name.rsplit_once('.') {
@@ -92,13 +106,20 @@ impl<'s> Sound<'s> {
             }
             head[10..12].fill(0);
         }
-        let decoder = codecs.make_audio_decoder(&settings, &AudioDecoderOptions::default()).map_err(|e| failed(&told(e)))?;
+        let decoder = match settings.extra_data.as_deref().and_then(Surround::new) {
+            Some(surround) => Decoder::Surround(surround.map_err(|e| failed(&e))?),
+            None => Decoder::Usual(codecs.make_audio_decoder(&settings, &AudioDecoderOptions::default()).map_err(|e| {
+                let refused = settings.codec == CODEC_ID_AAC && matches!(e, Error::Unsupported(_));
+                failed(&if refused { OTHER_AAC.into() } else { told(e) })
+            })?),
+        };
         let rate = settings.sample_rate.filter(|rate| *rate > 0).ok_or_else(|| failed(&"its sample rate is not known"))?;
         Ok(Sound {
             track: track.id,
             base: track.time_base.or(TimeBase::try_from_recip(rate)).ok_or_else(|| failed(&"it has no clock"))?,
             channels: settings.channels.as_ref().map_or(2, |channels| channels.count()),
             decoder,
+            seekable,
             format: Some(format),
             name: name.into(),
             rate,
@@ -147,7 +168,16 @@ impl<'s> Sound<'s> {
     /// Goes on at exactly this second of the file. After the end, there is no sound.
     pub fn jump(&mut self, seconds: f64) -> Result<(), String> {
         let seconds = seconds.max(0.0);
-        self.from = self.frame_at(seconds);
+        let from = self.frame_at(seconds);
+        if !self.seekable {
+            // What comes later can be waited for
+            if self.at.unwrap_or(0).max(self.from) > from {
+                return Err("This song is still arriving, so it can't go back yet.".into());
+            }
+            self.from = from;
+            return Ok(());
+        }
+        self.from = from;
         let start = self.frame_at((seconds - RUN_UP).max(0.0));
         if self.ended || start <= 0 {
             return self.reopen(start);
@@ -171,10 +201,10 @@ impl<'s> Sound<'s> {
         let format = self.format.take().ok_or("the sound is not open")?;
         let mut stream = format.into_inner();
         stream.seek(SeekFrom::Start(0)).map_err(|e| format!("Cannot open {}: {e}", self.name))?;
-        let again = Sound::start(stream, &self.name)?;
+        let again = Sound::start(stream, self.seekable, &self.name)?;
         *self = Sound { from: self.from, to: self.to, begin: self.begin, end: self.end, ..again };
         if frame > 0 {
-            self.find(frame, usize::MAX)?;
+            self.find(frame, 1)?;
         }
         Ok(())
     }
@@ -182,13 +212,17 @@ impl<'s> Sound<'s> {
     fn seek(&mut self, seconds: f64) -> bool {
         self.waiting = None;
         self.at = None;
-        self.decoder.reset();
+        match &mut self.decoder {
+            Decoder::Usual(decoder) => decoder.reset(),
+            Decoder::Surround(surround) => surround.reset(),
+        }
         let Some(time) = Time::try_from_secs_f64(seconds) else { return false };
         let to = SeekTo::Time { time, track_id: Some(self.track) };
         self.format.as_mut().is_some_and(|format| format.seek(SeekMode::Accurate, to).is_ok())
     }
 
-    /// Reads up to the packet that holds this frame. False if the first ones all begin later.
+    /// Reads up to the packet that holds this frame. False if the first ones all begin later: then
+    /// the last of those comes next.
     fn find(&mut self, frame: i64, most_later: usize) -> Result<bool, String> {
         let (mut later, mut found) = (0, false);
         while let Some(packet) = self.packet()? {
@@ -206,6 +240,7 @@ impl<'s> Sound<'s> {
             } else {
                 later += 1;
                 if later >= most_later {
+                    self.waiting = Some(packet);
                     return Ok(false);
                 }
             }
@@ -247,21 +282,29 @@ impl<'s> Sound<'s> {
                 // The decoder leaves out what the encoder put before the song
                 None => self.begins(&packet) + packet.trim_start.get() as i64,
             };
-            let sound = match self.decoder.decode(&packet) {
-                Ok(sound) => sound,
-                // One damaged piece doesn't stop the song
-                Err(Error::DecodeError(_)) => {
-                    self.at = None;
-                    continue;
-                }
-                Err(error) => return Err(told(error)),
-            };
-            let channels = sound.num_planes().max(1);
-            sound.copy_to_vec_interleaved(&mut self.samples);
             self.frames.clear();
-            self.frames.extend(self.samples.chunks_exact(channels).map(both_sides));
+            match &mut self.decoder {
+                Decoder::Usual(decoder) => match decoder.decode(&packet) {
+                    Ok(sound) => {
+                        // An HE-AAC file can look like a plain one with half the frames
+                        if sound.spec().rate() != self.rate {
+                            return Err(format!("Cannot play {}: {OTHER_AAC}", self.name));
+                        }
+                        let channels = sound.num_planes().max(1);
+                        sound.copy_to_vec_interleaved(&mut self.samples);
+                        self.frames.extend(self.samples.chunks_exact(channels).map(both_sides));
+                    }
+                    // One damaged piece doesn't stop the song
+                    Err(Error::DecodeError(_)) => {}
+                    Err(error) => return Err(told(error)),
+                },
+                Decoder::Surround(surround) => {
+                    let channels = surround.channels();
+                    self.frames.extend(surround.decode(&packet.data).chunks_exact(channels).map(both_sides));
+                }
+            }
             if self.frames.is_empty() {
-                // Vorbis gives nothing for its first packet
+                // Vorbis gives nothing for its first packet, and a damaged one gives nothing either
                 self.at = None;
                 continue;
             }

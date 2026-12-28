@@ -26,7 +26,7 @@ pub fn read(file: &mut (impl Read + Seek)) -> Result<Vec<Chapter>> {
     let Some(moov) = find_moov(file)? else { return Ok(Vec::new()) };
     let tracks: Vec<Track> = atoms(&moov).filter(|(kind, _)| kind == b"trak").filter_map(|(_, trak)| Track::read(trak)).collect();
     for number in tracks.iter().flat_map(|track| &track.chapters_in) {
-        if let Some(track) = tracks.iter().find(|track| track.number == *number) {
+        if let Some(track) = tracks.iter().find(|track| track.number == *number && track.is_text) {
             let chapters = track.texts(file)?;
             if !chapters.is_empty() {
                 return Ok(chapters);
@@ -138,6 +138,8 @@ fn clock(head: &[u8]) -> Option<(u64, u64)> {
 
 struct Track<'a> {
     number: u64,
+    /// Chapters can have pictures too, in a track of their own
+    is_text: bool,
     /// Numbers of the tracks that hold this one's chapters
     chapters_in: Vec<u64>,
     /// Ticks per second
@@ -153,6 +155,7 @@ impl<'a> Track<'a> {
         let chapters_in = path(trak, &[b"tref", b"chap"]).unwrap_or_default();
         Some(Track {
             number: number(head, number_at, 4)?,
+            is_text: matches!(path(trak, &[b"mdia", b"hdlr"]).and_then(|kind| kind.get(8..12)), Some(b"text" | b"sbtl")),
             chapters_in: chapters_in.as_chunks::<4>().0.iter().map(|entry| u32::from_be_bytes(*entry) as u64).collect(),
             scale: path(trak, &[b"mdia", b"mdhd"]).and_then(clock)?.0,
             table: path(trak, &[b"mdia", b"minf", b"stbl"])?,
