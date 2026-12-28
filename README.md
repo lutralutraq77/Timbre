@@ -8,7 +8,7 @@ A music and audiobook player for Android and Linux. It plays your own files and 
 
 Only the old test versions 1.1.x to 1.2.9 can't be updated this way: Android asks you to uninstall them first, which deletes their library, playlists and downloads.
 
-**Linux (x86_64):** download the AppImage from [Releases](https://github.com/lutralutraq77/Timbre/releases), allow it to run and open it:
+**Linux (x86_64):** install FFmpeg with your package manager, download the AppImage from [Releases](https://github.com/lutralutraq77/Timbre/releases), allow it to run and open it:
 
 ```sh
 chmod +x Timbre-*.AppImage
