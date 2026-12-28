@@ -8,14 +8,14 @@ A music and audiobook player for Android and Linux. It plays your own files and 
 
 Only the old test versions 1.1.x to 1.2.9 can't be updated this way: Android asks you to uninstall them first, which deletes their library, playlists and downloads.
 
-**Linux (x86_64):** install FFmpeg with your package manager, download the AppImage from [Releases](https://github.com/lutralutraq77/Timbre/releases), allow it to run and open it:
+**Linux (x86_64):** install WebKitGTK 4.1 and FFmpeg with your package manager (on Arch: `sudo pacman -S webkit2gtk-4.1 ffmpeg`), download the AppImage from [Releases](https://github.com/lutralutraq77/Timbre/releases), allow it to run and open it:
 
 ```sh
 chmod +x Timbre-*.AppImage
 ./Timbre-*.AppImage
 ```
 
-It updates itself: a new version downloads in the background and installs when you choose Quit Timbre. If it says that FUSE is missing, start it with `--appimage-extract-and-run` after its name. You can also [build it yourself](#linux).
+It updates itself: a new version downloads in the background and installs when you choose Quit Timbre. You can also [build it yourself](#linux). Versions before 2.0 were another app. The first start copies its library.
 
 ## What it does
 
@@ -34,7 +34,19 @@ Your library stays on your device, and Timbre has no analytics. Online features 
 
 ### Linux
 
-You need Node.js 22 or newer, npm, Python 3 with pip, and FFmpeg.
+You need Rust with the target `wasm32-unknown-unknown`, `wasm-bindgen` (see [rust/ui](rust/ui/README.md) for its version), Node.js, WebKitGTK 4.1, `squashfs-tools`, FFmpeg, and [Music Galaxy](https://github.com/lutralutraq77/Music-Galaxy) cloned beside this folder, because Timbre uses its playback engine.
+
+```sh
+npm ci && npm run build-ui
+COMPUTER=1 CSS=src bash rust/ui/build.sh /tmp/screens
+SCREENS=/tmp/screens bash rust/linux/build.sh dist
+```
+
+The AppImage ends up in `dist/`. [rust/linux](rust/linux/README.md) explains test versions and releases. The library is kept in `~/.local/share/timbre`.
+
+### The Linux app before 2.0
+
+It needs Node.js 22 or newer, npm, Python 3 with pip, and FFmpeg.
 
 ```sh
 ./scripts/setup.sh          # installs everything, tests it and adds Timbre to the application menu
@@ -68,15 +80,14 @@ This makes a test app that installs beside the real one. [rust/android](rust/and
 
 | Folder | What it holds |
 | --- | --- |
-| `rust/` | The Android app: core, screens and the Android part around them |
-| `src/`, `ui/` | The Linux app (Electron) and its interface. The Android app uses its style sheet and icons |
-| `rust/linux/` | The Linux app in Rust, which will take the place of the one above. Not released yet |
-| `engine/`, `vendor/` | The Linux app's playback engine, and the code from others that it is built on |
+| `rust/` | Both apps: core, screens, and the parts around them for Android (`rust/android`) and Linux (`rust/linux`) |
+| `src/`, `ui/` | The Linux app before 2.0 (Electron) and its interface. The new apps use its style sheet and icons |
+| `engine/`, `vendor/` | That app's playback engine, and the code from others that it is built on |
 | `scripts/`, `test/` | Setup, builds and tests |
 | `docs/` | Plans, decisions and lessons |
 | `themes/` | A theme to paste into Preferences → Custom CSS |
 
-Run the tests with `bash scripts/check.sh` for the Linux app, and `cargo test` in a folder of `rust/` for that part of the apps in Rust.
+Run the tests with `cargo test` in a folder of `rust/` for that part of the apps, and `bash scripts/check.sh` for the Linux app before 2.0.
 
 ## Licence and credits
 

@@ -1,3 +1,5 @@
+# Builds the Linux app. Pushing the tag v<version of rust/linux/Cargo.toml>, or publishing a release with it,
+# puts the files into that release. Started by hand it only builds, and the files are under the run.
 name: Release Timbre
 on:
   push:
@@ -5,30 +7,59 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+env:
+  # The commit of Music Galaxy whose playback engine this version was tested with
+  ENGINE: 5593d338cde50cb8686848a3574dfe24ff649d60
 jobs:
   release:
+    # The app needs at least the glibc of the system it is built on
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+        with:
+          path: Timbre
+      - uses: actions/checkout@v7
+        with:
+          repository: lutralutraq77/Music-Galaxy
+          ref: ${{ env.ENGINE }}
+          path: Music-Galaxy
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: npm
-      - name: Validate release version
-        run: node -e 'if (process.env.GITHUB_EVENT_NAME !== "workflow_dispatch" && process.env.GITHUB_REF_NAME !== "v" + require("./package.json").version) process.exit(1)'
-      - name: Install audio tooling
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Set release tag
-        run: echo "RELEASE_TAG=v$(node -p 'require("./package.json").version')" >> "$GITHUB_ENV"
-      - run: npm ci
-      - run: npm run prepare-release
-      - name: Build and publish AppImage and update manifest
-        run: npm run release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Attach corresponding source
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compare the tag with the version
+        if: github.event_name == 'push'
+        working-directory: Timbre
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' rust/linux/Cargo.toml | head -1)"
+      - name: Install what the build needs
+        working-directory: Timbre
         run: |
-          git archive --format=tar.gz --prefix=Timbre/ -o Timbre-source.tar.gz HEAD
-          gh release upload "$RELEASE_TAG" Timbre-source.tar.gz --clobber
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libwebkit2gtk-4.1-dev libasound2-dev squashfs-tools
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+          cargo install --locked wasm-bindgen-cli --version "$(grep -A1 '^name = "wasm-bindgen"$' rust/ui/Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')"
+      - name: Test
+        working-directory: Timbre/rust/linux
+        run: cargo test --locked --release
+      - name: Build
+        working-directory: Timbre
+        run: |
+          npm ci && npm run build-ui
+          COMPUTER=1 CSS=src bash rust/ui/build.sh "$RUNNER_TEMP/screens"
+          SCREENS="$RUNNER_TEMP/screens" bash rust/linux/build.sh out
+          git archive --format=tar.gz --prefix=Timbre/ -o out/Timbre-source.tar.gz HEAD
+          git -C ../Music-Galaxy archive --format=tar.gz --prefix=Music-Galaxy/ -o "$PWD/out/Music-Galaxy-source.tar.gz" HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Timbre
+          path: Timbre/out/
+      - name: Put the files into the release
+        if: github.event_name == 'push'
+        working-directory: Timbre
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Timbre ${GITHUB_REF_NAME#v}"
+          # The list last: installed copies look for the new version as soon as it is there
+          gh release upload "$GITHUB_REF_NAME" out/*.AppImage out/*-source.tar.gz --clobber
+          gh release upload "$GITHUB_REF_NAME" out/latest-linux.yml --clobber

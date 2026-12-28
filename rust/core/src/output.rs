@@ -22,6 +22,12 @@ struct Shared {
     trouble: Mutex<Option<Trouble>>,
 }
 
+/// How much sound the system takes at a time. Two of these wait there, and are still heard after a press
+/// of Pause or Next. Left to itself PulseAudio takes two seconds, while a phone takes little anyway.
+fn piece(rate: u32) -> cpal::BufferSize {
+    if cfg!(target_os = "linux") { cpal::BufferSize::Fixed(rate / 20) } else { cpal::BufferSize::Default }
+}
+
 /// A song that is being decoded, from some second on
 pub struct Deck {
     /// The entry in the queue
@@ -294,14 +300,18 @@ impl Output {
         // Headphones that are gone, for one
         let gone = if own.is_none() { chosen.clone() } else { String::new() };
         let device = own.or_else(|| host.default_output_device()).ok_or("no sound output")?;
-        let config = cpal::StreamConfig { channels: 2, sample_rate: self.rate, buffer_size: cpal::BufferSize::Default };
-        let (mine, broken) = (self.clone(), self.clone());
-        let failed = move |error: cpal::Error| {
-            if !matches!(error.kind(), cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied) {
-                broken.broken.store(true, SeqCst);
-            }
+        let build = |buffer_size| {
+            let config = cpal::StreamConfig { channels: 2, sample_rate: self.rate, buffer_size };
+            let (mine, broken) = (self.clone(), self.clone());
+            let failed = move |error: cpal::Error| {
+                if !matches!(error.kind(), cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied) {
+                    broken.broken.store(true, SeqCst);
+                }
+            };
+            device.build_output_stream(config, move |out: &mut [f32], _: &cpal::OutputCallbackInfo| mine.fill(out), failed, None)
         };
-        let stream = device.build_output_stream(config, move |out: &mut [f32], _: &cpal::OutputCallbackInfo| mine.fill(out), failed, None).map_err(|e| e.to_string())?;
+        let wanted = piece(self.rate);
+        let stream = build(wanted).or_else(|why| if wanted == cpal::BufferSize::Default { Err(why) } else { build(cpal::BufferSize::Default) }).map_err(|e| e.to_string())?;
         stream.play().map_err(|e| e.to_string())?;
         Ok((stream, gone))
     }
@@ -309,5 +319,15 @@ impl Output {
     pub fn close(&self) {
         self.closed.store(true, SeqCst);
         self.clear();
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    #[test]
+    fn only_a_moment_of_sound_waits_outside_timbre() {
+        let cpal::BufferSize::Fixed(frames) = super::piece(48000) else { panic!("PulseAudio would take two seconds") };
+        // Less than this and a busy computer makes gaps, more and it is noticed
+        assert!((1200..=3600).contains(&frames), "{frames}");
     }
 }

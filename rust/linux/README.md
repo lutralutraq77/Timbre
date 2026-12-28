@@ -21,7 +21,11 @@ COMPUTER=1 bash rust/ui/build.sh /tmp/screens
 SCREENS=/tmp/screens bash rust/linux/build.sh /tmp/out
 ```
 
-With `TRIAL=1` before the second line it becomes "Timbre (trial)", which has its own library and doesn't update itself. Without it, `/tmp/out` also gets `latest-linux.yml`. A release needs both files and has to be marked as latest, as installed copies look there.
+With `TRIAL=1` before the second line it becomes "Timbre (trial)", which has its own library and doesn't update itself. Without it, `/tmp/out` also gets `latest-linux.yml`.
+
+## Release
+
+Raise `version` in `Cargo.toml`, merge, then publish a release on GitHub with the tag `v` and that version, marked as latest: installed copies look there. `.github/workflows/release.yml` builds the files and puts them into it, in about ten minutes. It takes the playback engine from the commit in `ENGINE`: change that with the engine you tested.
 
 ## Test
 

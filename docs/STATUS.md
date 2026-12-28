@@ -2,17 +2,17 @@
 
 ## The Linux app
 
-**0 of 7 done: all are built, none is merged yet.** Finished means: the Rust app does everything today's Linux app does, looks the same, takes at most half its memory, and is released.
+**6 of 7 done.** Finished means: the Rust app does everything today's Linux app does, looks the same, takes at most half its memory, and is released.
 
-A piece is done once it is checked and merged. Each of these was tried in the real window, unless it says otherwise.
+A piece is done once it is checked and merged.
 
-1. The window, music, and closing it without stopping the music: in progress. Left: lutralutra's try, and merging
-2. Today's library opens, and a copy of it is kept first: in progress. Left: lutralutra's own library, and merging
-3. Import, export and downloads, with files staying in their folders: in progress. Left: a download from YouTube, whose sound the cloud can't fetch, and merging
-4. Media keys, tray icon, keyboard shortcuts and mouse menus: in progress. Left: a try on a real desktop, and merging
-5. Song tags, duplicates, damaged files, repairs and watched folders: in progress. Left: merging
-6. Internet Archive, SoundCloud, tag matches and Discord: in progress. Only tried with made-up answers, as the cloud can't reach them. Left: a real try, and merging
-7. The AppImage, its updates, and the release: in progress. 8 MB instead of 395 MB. Left: merging, building it on GitHub (`release.yml` still builds the Electron app; changing it needs lutralutra's yes), and the release
+1. The window, music, and closing it without stopping the music: done
+2. Today's library opens, and a copy of it is kept first: done
+3. Import, export and downloads, with files staying in their folders: done
+4. Media keys, tray icon, keyboard shortcuts and mouse menus: done
+5. Song tags, duplicates, damaged files, repairs and watched folders: done
+6. Internet Archive, SoundCloud, tag matches and Discord: done. Only tried with made-up answers, as the cloud can't reach them
+7. The AppImage, its updates, and the release: in progress. Left: merging the change that lets GitHub build it, and publishing 2.0.0
 
 ## The Android app
 
