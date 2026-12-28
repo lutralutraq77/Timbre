@@ -162,6 +162,11 @@ impl Core {
         self.runtime.block_on(self.scrobbling.finish())
     }
 
+    /// Where the file of a song on this device is
+    pub fn place(&self, id: &str) -> Option<PathBuf> {
+        self.store.path(id)
+    }
+
     /// Is something going on besides playing, that must not be cut short?
     pub fn busy(&self) -> bool {
         self.downloading.busy() || self.work.busy()
