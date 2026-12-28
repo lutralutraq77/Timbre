@@ -1,12 +1,12 @@
 # Brief: Timbre in Rust
 
-Approved by the user on 28 December 2026. A change to it needs their yes again.
+Approved by the user on 28 December 2026. Changed the same day: the screens are written again in Rust too, as the user asked. That change is waiting for their yes.
 
 **For:** one person, the user, on their Android phone and later their Linux computer, to play their own music and audiobooks and songs from YouTube Music.
 
 **Why:** one Rust core for both apps. The phone gets the engine that played more songs than Timbre's present one in tests on two computers, and loses the N-Zik code it was built on. The computer app later loses Electron, Java and Python.
 
-**Built in:** Rust, with the playback engine from Music Galaxy. Timbre's present screens are kept, so the screens themselves stay JavaScript. On Android a thin layer of Kotlin stays too, for what Android only offers that way, such as playing in the background and the lock screen. Today's Timbre is the reference for how everything looks and works.
+**Built in:** Rust, with the playback engine from Music Galaxy. The screens are written again in Rust too, with today's as the design to copy exactly. They are still laid out with CSS and drawn by Android's web view, so the look, themes, your own CSS, typing and screen readers stay the same. On Android a thin layer of Kotlin stays too, for what Android only offers that way, such as playing in the background and the lock screen. Today's Timbre is the reference for how everything looks and works.
 
 ## Must have: the Android app
 
