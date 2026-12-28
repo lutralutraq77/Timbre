@@ -1,6 +1,6 @@
 # Brief: Timbre in Rust
 
-Third draft, 28 December 2026: both apps, Android first, as the user asked. Waiting for the user's yes.
+Approved by the user on 28 December 2026. A change to it needs their yes again.
 
 **For:** one person, the user, on their Android phone and later their Linux computer, to play their own music and audiobooks and songs from YouTube Music.
 

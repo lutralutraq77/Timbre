@@ -2,13 +2,13 @@
 
 Follows the user's nine-step **project build workflow** (the `project-build-workflow` skill).
 
-**Size: Full**, because the app has many features. Assumed, to be confirmed with the brief: only the user will use it and it holds no sensitive data, so one Final check replaces steps 7 and 8. Choose again if that changes.
+**Size: Full**, because the app has many features. Only the user will use it and it holds no sensitive data, so one Final check replaces steps 7 and 8. Choose again if that changes.
 
 ## Steps
 
 | Step | State |
 | --- | --- |
-| 1. Brief and risk test | open: third draft of the brief, Android first, waiting for approval; risk test not started |
+| 1. Brief and risk test | open: brief approved, risk test under way |
 | 2. Mock-up | open |
 | 3. Refine the front end | open |
 | 4. Spec outline | open |
@@ -35,7 +35,7 @@ What a first look at the building blocks found on 28 December 2026, as reported 
 
 ## Approvals
 
-- The brief: open
+- The brief: 28 December 2026, Android first and the computer app later
 - The design: open
 - The checked spec: open
 - Each feature: open
