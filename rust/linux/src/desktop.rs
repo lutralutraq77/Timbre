@@ -95,7 +95,11 @@ fn property(core: &Core, name: &str, picture: impl FnOnce() -> Option<String>) -
 
 fn change(core: &Core, name: &str, value: &glib::Variant) -> bool {
     let done = match name {
-        "Volume" => value.get::<f64>().map(|volume| core.tell("volume", &volume.clamp(0.0, 1.0).to_string())),
+        "Volume" => value.get::<f64>().map(|volume| {
+            let volume = volume.clamp(0.0, 1.0);
+            // Remembered here too, because the window can be closed
+            core.tell("volume", &volume.to_string()).and_then(|_| core.tell("save", &serde_json::json!({ "volume": volume }).to_string()))
+        }),
         "Shuffle" => value.get::<bool>().map(|on| core.tell("choose", &format!(r#"{{"shuffle":{on}}}"#))),
         "LoopStatus" => value.str().map(|how| core.tell("choose", &format!(r#"{{"repeat":"{}"}}"#, match how { "Track" => "one", "Playlist" => "all", _ => "off" }))),
         "Rate" => Some(Ok(serde_json::Value::Null)),
@@ -196,4 +200,18 @@ pub fn follow(actions: Actions, covers: PathBuf) {
         });
     };
     gio::bus_own_name(gio::BusType::Session, &name, gio::BusNameOwnerFlags::NONE, ready, |_, _| {}, |_, _| {});
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_volume_from_the_desktop_is_remembered() {
+        let home = std::env::temp_dir().join(format!("timbre-desktop-{}", std::process::id()));
+        let core = Core::start(&home.join("library"), &home.join("scratch")).unwrap();
+        assert!(change(&core, "Volume", &0.25.to_variant()));
+        assert_eq!(core.player.volume(), 0.25);
+        assert_eq!(core.tell("library", "null").unwrap()["settings"]["volume"], 0.25);
+    }
 }

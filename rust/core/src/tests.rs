@@ -767,3 +767,40 @@ fn a_cancelled_import_keeps_what_it_has() {
     let paths = ["One.wav", "Two.wav"].map(|name| tone(&home.join("music"), name, 1.0, 3277));
     assert_eq!(core.add_files(&paths, false, "", |at| at < 1).unwrap().songs.len(), 1);
 }
+
+#[test]
+fn what_is_no_longer_in_a_file_leaves_the_library() {
+    let home = folder("own-less");
+    std::fs::create_dir_all(home.join("music")).unwrap();
+    let core = Core::with(&home.join("library"), &home.join("scratch"), RATE).unwrap();
+    let path = tone(&home.join("music"), "Book.wav", 1.0, 3277);
+    let id = core.add_files(std::slice::from_ref(&path), false, "", |_| true).unwrap().songs[0].id.clone();
+    // As if it had been read when it still had chapters
+    let chapter = |at: usize| Song { id: format!("{id}:chapter:{at}"), kind: Kind::Local, title: format!("Chapter {at}"), book: true, ..Song::default() };
+    core.merge(&[chapter(0), chapter(1)], (0..2).map(|at| (chapter(at).id, path.to_str().unwrap().to_string())).collect());
+    assert_eq!(core.own_files().len(), 3);
+    core.add_files(std::slice::from_ref(&path), false, "", |_| true).unwrap();
+    assert_eq!(core.own_files().iter().map(|(song, place)| (song.id.clone(), place.clone())).collect::<Vec<_>>(), [(id.clone(), path.clone())]);
+
+    // The file says nothing: another program may just not know, but what Timbre wrote is what the user wants
+    let named = Song { album: "First".into(), artist: "Ada".into(), ..core.song(&id).unwrap() };
+    core.merge(&[named], Default::default());
+    core.add_files(std::slice::from_ref(&path), false, "", |_| true).unwrap();
+    assert_eq!(core.song(&id).unwrap().album, "First");
+    core.add_written(path, "").unwrap();
+    let song = core.song(&id).unwrap();
+    assert_eq!((song.album.as_str(), song.artist.as_str()), ("", "Unknown artist"));
+}
+
+#[test]
+fn a_silent_server_can_be_left() {
+    let home = folder("silent");
+    let core = Core::with(&home.join("library"), &home.join("scratch"), RATE).unwrap();
+    // It takes the call and says nothing
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/song", server.local_addr().unwrap());
+    let (start, mut asked) = (std::time::Instant::now(), 0);
+    let done = core.fetch_file(&address, "test", &home.join("song"), |_, _| { asked += 1; asked < 2 });
+    assert_eq!(done, Err("Cancelled".into()));
+    assert!(start.elapsed().as_secs() < 10);
+}

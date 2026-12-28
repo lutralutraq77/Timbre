@@ -13,14 +13,24 @@ const COVERS_BEFORE: &str = "musical://app/cover/";
 pub const COVERS: &str = "/cover/";
 /// A copy of what was found is kept here, beside the new library
 const KEPT: &str = "before-rust-linux";
+/// This is there while the library could not be brought over
+const FAILED: &str = "not-moved-in";
 
 /// What the user has to know, if there is anything to say. `None` if there was nothing to bring.
 pub fn move_in(core: &Core, before: &Path, library: &Path, scratch: &Path) -> Option<Result<String, String>> {
-    // Once there is a library here, that one counts
-    if library.join("library.json").exists() || !before.join("library.json").exists() {
+    // Once there is a library here, that one counts. An empty one doesn't, if the last try failed.
+    let failed = library.join(FAILED);
+    let again = failed.exists() && is_empty(core);
+    if library.join("library.json").exists() && !again || !before.join("library.json").exists() {
         return None;
     }
-    Some(bring(core, before, library, scratch).map_err(|why| format!("Your library could not be brought over: {why} It is still where it was.")))
+    let done = bring(core, before, library, scratch);
+    let _ = if done.is_ok() { fs::remove_file(&failed) } else { fs::write(&failed, "") };
+    Some(done.map_err(|why| format!("Your library could not be brought over: {why} It is still where it was.")))
+}
+
+fn is_empty(core: &Core) -> bool {
+    core.tell("library", "null").is_ok_and(|all| ["library", "favourites", "playlists"].iter().all(|name| all[*name].as_array().is_none_or(Vec::is_empty)))
 }
 
 fn bring(core: &Core, before: &Path, library: &Path, scratch: &Path) -> Result<String, String> {
@@ -172,6 +182,14 @@ mod tests {
         assert!(why.starts_with("Your library could not be brought over"), "{why}");
         assert_eq!(fs::read_to_string(before.join("library.json")).unwrap(), "{\"library\":[");
         assert_eq!(core.tell("library", "null").unwrap()["library"], json!([]));
+
+        // At the next start it is tried again, though there is a library now
+        core.save();
+        assert!(library.join("library.json").exists());
+        fs::write(before.join("library.json"), todays().to_string()).unwrap();
+        assert!(move_in(&core, &before, &library, &scratch).unwrap().is_ok());
+        assert_eq!(core.tell("library", "null").unwrap()["library"].as_array().unwrap().len(), 3);
+        assert!(!library.join(FAILED).exists() && move_in(&core, &before, &library, &scratch).is_none());
     }
 
     #[test]

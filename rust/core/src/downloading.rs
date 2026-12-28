@@ -124,7 +124,10 @@ impl Downloading {
                 None => mine.folder.download(&online, &mine.cache, &wanted_song, now(), progress).await,
                 Some((elsewhere, covers)) => match mine.ask_place(&online, &wanted_song, elsewhere.choose).await {
                     Ok(Some(place)) => match mine.folder.download(&online, &mine.cache, &wanted_song, now(), progress).await {
-                        // From here on it can't be cancelled
+                        Ok(saved) if !mine.keep(&id) => {
+                            let _ = std::fs::remove_file(saved.path);
+                            return;
+                        }
                         Ok(saved) => tokio::task::spawn_blocking(move || put_elsewhere(saved, place, elsewhere.finish, &covers)).await.unwrap_or(Err("Could not save downloaded audio.".into())),
                         Err(why) => Err(why),
                     },
@@ -162,9 +165,17 @@ impl Downloading {
     }
 
     pub fn cancel(&self, id: &str) {
-        if let Some(task) = self.jobs().remove(id).and_then(|job| job.task) {
+        let mut jobs = self.jobs();
+        if let Some(task) = jobs.get_mut(id).and_then(|job| job.task.take()) {
+            jobs.remove(id);
             task.abort();
         }
+    }
+
+    /// The file is about to go where the user wants it, so from here on this can't be cancelled.
+    /// The answer is no if that has happened already.
+    fn keep(&self, id: &str) -> bool {
+        self.jobs().get_mut(id).map(|job| job.task = None).is_some()
     }
 }
 
@@ -190,4 +201,24 @@ fn put_elsewhere(mut saved: Downloaded, place: PathBuf, finish: Box<dyn FnOnce(&
     }
     saved.path = place;
     Ok(saved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_on_its_way_to_its_place_can_not_be_cancelled() {
+        let home = std::env::temp_dir().join(format!("timbre-keep-{}", std::process::id()));
+        let core = crate::Core::start(&home.join("library"), &home.join("scratch")).unwrap();
+        let mine = &core.downloading;
+        let task = core.runtime.spawn(std::future::pending::<()>());
+        for id in ["one", "two"] {
+            mine.jobs().insert(id.into(), Job { song: Song::default(), label: String::new(), task: Some(task.abort_handle()) });
+        }
+        mine.cancel("one");
+        assert!(!mine.keep("one") && mine.keep("two"));
+        mine.cancel("two");
+        assert_eq!(mine.all().len(), 1);
+    }
 }

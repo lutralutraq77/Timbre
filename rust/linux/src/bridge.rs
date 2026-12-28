@@ -65,8 +65,14 @@ impl Bridge {
     pub fn quit(&self) {
         self.core.player.pause(true);
         self.tasks.cancel();
+        // What is cancelled ends within moments, FFmpeg too
+        let start = std::time::Instant::now();
+        while self.tasks.busy() && start.elapsed().as_secs() < 3 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         self.core.save();
         self.updates.install();
+        tags::clear();
         self.app.quit();
     }
 
@@ -100,6 +106,7 @@ impl Bridge {
                 if let Some(messages) = state["messages"].as_array_mut() {
                     messages.extend(self.messages.borrow_mut().drain(..).map(Value::from));
                 }
+                state["volume"] = self.core.player.volume().into();
                 state["task"] = self.tasks.text();
                 state["discord"] = self.discord.shown();
                 state["update"] = self.updates.shown();
@@ -163,19 +170,7 @@ impl Bridge {
         }
         let (core, folders) = (self.core.clone(), self.folders.clone());
         aside(move || {
-            let files = if folder {
-                let (files, problems) = folders::walk(&chosen[0], &|| false);
-                if files.is_empty() && problems.contains(&chosen[0]) {
-                    return Err("This folder could not be read.".into());
-                }
-                folders.lock().unwrap().add(&chosen[0], book)?;
-                files
-            } else {
-                chosen
-            };
-            let added = core.add_files(&files, book, COVERS, |_| true)?;
-            folders.lock().unwrap().remember(&files)?;
-            Ok(json!([added.songs.len(), added.lost]))
+            if folder { folders::import(&core, &folders, &chosen[0], book) } else { folders::add(&core, &folders, &chosen, |_| book) }
         }).await
     }
 
@@ -323,8 +318,8 @@ fn library_files(core: &Core, music: bool) -> Vec<Listed> {
 
 /// Reads a file that Timbre itself wrote. The next check of the folders need not look at it.
 fn add_again(core: &Core, folders: &Mutex<Folders>, file: PathBuf) -> Result<Value, String> {
+    let added = core.add_written(file.clone(), COVERS)?;
     let files = [file];
-    let added = core.add_files(&files, false, COVERS, |_| true)?;
     folders.lock().unwrap_or_else(|broken| broken.into_inner()).remember(&files)?;
     added.songs.first().map(|song| json!(song.title)).ok_or("The file was written, but could not be read again.".into())
 }
@@ -357,7 +352,7 @@ fn write_beside(place: &Path, write: impl FnOnce(&Path, File) -> Result<(), Stri
         std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => "Timbre does not have permission to save there.".to_string(),
         _ => format!("Could not save the file: {why}"),
     };
-    let new = Temporary(tags::beside(place, &place.extension().unwrap_or_default().to_string_lossy()));
+    let new = Temporary::new(tags::beside(place, &place.extension().unwrap_or_default().to_string_lossy()));
     match write(&new.0, File::create(&new.0).map_err(said)?) {
         Err(why) if why == "Export cancelled" => return Ok(false.into()),
         done => done?,

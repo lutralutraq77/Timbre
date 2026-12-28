@@ -69,7 +69,7 @@ pub fn repair(file: &Path, kind: &str, format: &str, length: f64, working: &Work
         }
         _ => return Err("Choose a repair and a format.".into()),
     };
-    let new = Temporary(beside(file, ending));
+    let new = Temporary::new(beside(file, ending));
     let said = |why: std::io::Error| match why.kind() {
         std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => "Timbre does not have permission to save beside this song.".to_string(),
         _ => format!("This song could not be repaired: {why}"),

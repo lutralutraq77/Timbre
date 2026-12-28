@@ -71,7 +71,9 @@ pub struct State {
     /// What to say about the export that is under way
     pub export: Option<String>,
     pub lastfm: LastFm,
-    /// These three only on a computer
+    /// These four only on a computer, where the desktop can change it too
+    #[serde(default)]
+    pub volume: Option<f64>,
     #[serde(default)]
     pub task: Option<String>,
     #[serde(default)]

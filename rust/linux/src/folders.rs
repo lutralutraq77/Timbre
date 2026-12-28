@@ -136,6 +136,11 @@ impl Folders {
         self.folders.iter().filter(|folder| file.starts_with(&folder.path)).max_by_key(|folder| folder.path.as_os_str().len())
     }
 
+    /// What the nearest folder of the user holds
+    pub fn is_book(&self, file: &Path) -> Option<bool> {
+        self.of(file).map(|folder| folder.book)
+    }
+
     /// `library` holds the files that Timbre knows
     fn look(&self, library: &BTreeSet<PathBuf>, cancelled: &dyn Fn() -> bool) -> Found {
         let mut found = Found::default();
@@ -221,7 +226,7 @@ pub fn check(core: &Core, folders: &Mutex<Folders>, working: &Working) -> Result
     let (mut before, mut counts) = (0, [0; 2]);
     for (kind, files) in [&found.changed, &found.fresh].into_iter().enumerate() {
         for book in [false, true] {
-            let is_book = |file: &PathBuf| library.get(file).and_then(|songs| songs.first()).map_or_else(|| folders.of(file).is_some_and(|folder| folder.book), |song| song.book);
+            let is_book = |file: &PathBuf| library.get(file).and_then(|songs| songs.first()).map_or_else(|| folders.is_book(file).unwrap_or(false), |song| song.book);
             let files: Vec<PathBuf> = files.iter().filter(|file| is_book(file) == book).cloned().collect();
             let mut reached = 0;
             let added = core.add_files(&files, book, COVERS, |at| {
@@ -237,6 +242,33 @@ pub fn check(core: &Core, folders: &Mutex<Folders>, working: &Working) -> Result
     folders.save()?;
     let missing: Vec<&String> = found.missing.iter().flat_map(|file| &library[file]).map(|song| &song.id).collect();
     Ok(json!({ "added": counts[1], "updated": counts[0], "moved": found.moved.len(), "missing": missing, "unavailable": found.unavailable.len() }))
+}
+
+/// Adds a folder that the user chose, with everything in it
+pub fn import(core: &Core, folders: &Mutex<Folders>, folder: &Path, book: bool) -> Result<Value, String> {
+    let (files, problems) = walk(folder, &|| false);
+    if files.is_empty() && problems.iter().any(|problem| problem == folder) {
+        return Err("This folder could not be read.".into());
+    }
+    let mut watched = folders.lock().unwrap_or_else(|broken| broken.into_inner());
+    watched.add(folder, book)?;
+    // A folder of books can be inside a folder of music
+    let books: BTreeSet<PathBuf> = files.iter().filter(|file| watched.is_book(file).unwrap_or(book)).cloned().collect();
+    drop(watched);
+    add(core, folders, &files, |file| books.contains(file))
+}
+
+/// Gives how many songs came, and how many files could not be read
+pub fn add(core: &Core, folders: &Mutex<Folders>, files: &[PathBuf], is_book: impl Fn(&Path) -> bool) -> Result<Value, String> {
+    let mut counts = [0; 2];
+    for book in [false, true] {
+        let some: Vec<PathBuf> = files.iter().filter(|file| is_book(file) == book).cloned().collect();
+        let added = core.add_files(&some, book, COVERS, |_| true)?;
+        counts[0] += added.songs.len();
+        counts[1] += added.lost;
+    }
+    folders.lock().unwrap_or_else(|broken| broken.into_inner()).remember(files)?;
+    Ok(json!(counts))
 }
 
 /// Removes songs from the library. Their files stay, or go to the trash.
@@ -328,6 +360,19 @@ mod tests {
         let report = desk.check();
         assert_eq!((&report["missing"], &report["unavailable"]), (&json!([]), &json!(1)));
         assert_eq!(desk.core.own_files().len(), 2);
+    }
+
+    #[test]
+    fn books_inside_a_folder_of_music_stay_books() {
+        let desk = desk("books-inside");
+        let music = desk.home.join("music");
+        song(&music.join("One.wav"), 100);
+        song(&music.join("deep/Book.wav"), 200);
+        let books = || desk.core.own_files().into_iter().filter(|(song, _)| song.book).map(|(song, _)| song.title).collect::<Vec<_>>();
+        assert_eq!(import(&desk.core, &desk.folders, &music.join("deep"), true).unwrap(), json!([1, 0]));
+        assert_eq!(books(), ["Book"]);
+        assert_eq!(import(&desk.core, &desk.folders, &music, false).unwrap(), json!([2, 0]));
+        assert_eq!((books(), desk.core.own_files().len()), (vec!["Book".to_string()], 2));
     }
 
     #[test]

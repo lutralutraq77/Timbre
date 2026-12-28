@@ -208,6 +208,12 @@ impl Store {
         Some(id.split(":chapter:").next().unwrap_or(id).into())
     }
 
+    /// The songs that come from the file with this id
+    pub fn ids_in(&self, id: &str) -> Vec<String> {
+        let library = self.library();
+        library.saved.library.songs.iter().map(|song| &song.id).filter(|known| known.split(":chapter:").next() == Some(id)).cloned().collect()
+    }
+
     pub fn own_files(&self) -> Vec<(Song, PathBuf)> {
         let library = self.library();
         library.saved.library.songs.iter().filter(|song| song.kind == Kind::Local).filter_map(|song| Some((song.clone(), library.path(&song.id)?))).collect()

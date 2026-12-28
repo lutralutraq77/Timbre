@@ -45,14 +45,31 @@ pub async fn open(title: &str, button: Option<&str>, what: What) -> Vec<PathBuf>
 
 /// Where to save a file with this name. The desktop asks before one is replaced.
 pub async fn save(title: &str, button: Option<&str>, name: &str, folder: glib::UserDirectory) -> Option<PathBuf> {
-    let chooser = FileChooserNative::new(Some(title), window().as_ref(), FileChooserAction::Save, button, None);
-    chooser.set_do_overwrite_confirmation(true);
-    chooser.set_current_folder(folder_for(folder));
-    chooser.set_current_name(name);
-    let place = ask(chooser).await.pop()?;
-    // Whoever deletes the ending with the old name still wants a file that opens
-    let ending = Path::new(name).extension()?;
-    Some(if place.extension().is_some() { place } else { place.with_extension(ending) })
+    let ending = Path::new(name).extension()?.to_str()?;
+    let (mut folder, mut name) = (folder_for(folder), name.to_string());
+    loop {
+        let chooser = FileChooserNative::new(Some(title), window().as_ref(), FileChooserAction::Save, button, None);
+        chooser.set_do_overwrite_confirmation(true);
+        chooser.set_current_folder(&folder);
+        chooser.set_current_name(&name);
+        match whole(ask(chooser).await.pop()?, ending) {
+            Ok(place) => return Some(place),
+            // The desktop asked about another name than this one, so it has to ask again
+            Err(place) => {
+                folder = place.parent()?.into();
+                name = place.file_name()?.to_string_lossy().into();
+            }
+        }
+    }
+}
+
+/// Whoever deletes the ending with the old name still wants a file that opens. It is an error if that one is there already.
+fn whole(place: PathBuf, ending: &str) -> Result<PathBuf, PathBuf> {
+    if place.extension().is_some() {
+        return Ok(place);
+    }
+    let place = place.with_extension(ending);
+    if place.exists() { Err(place) } else { Ok(place) }
 }
 
 /// The same from another thread, which waits for the answer
@@ -62,4 +79,21 @@ pub fn save_from_afar(title: &'static str, button: &'static str, name: String, f
         glib::spawn_future_local(async move { tell.send(save(title, Some(button), &name, folder).await) });
     });
     told.recv().ok().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_without_its_ending_never_replaces_a_file_unasked() {
+        let folder = std::env::temp_dir().join(format!("timbre-choose-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Song.mp3"), "there").unwrap();
+        assert_eq!(whole(folder.join("Song"), "mp3"), Err(folder.join("Song.mp3")));
+        assert_eq!(whole(folder.join("Other"), "mp3"), Ok(folder.join("Other.mp3")));
+        // About this name the desktop asked itself
+        assert_eq!(whole(folder.join("Song.mp3"), "mp3"), Ok(folder.join("Song.mp3")));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

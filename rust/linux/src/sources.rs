@@ -242,7 +242,7 @@ fn wanted(core: &Core, provider: &str, id: &str, names: &[String]) -> Result<(St
 
 /// Fetches one, adds the tags it lacks and gives its place
 fn fetch(core: &Core, wanted: &Wanted, folder: &Path, progress: impl FnMut(u64, Option<u64>) -> bool) -> Result<PathBuf, String> {
-    let new = Temporary(beside(&folder.join("song"), "part"));
+    let new = Temporary::new(beside(&folder.join("song"), "part"));
     core.fetch_file(&wanted.address, AGENT, &new.0, progress)?;
     let found = look(&new.0).ok_or("This song is in a format Timbre cannot play.")?;
     let ending = wanted.ending.as_deref().unwrap_or(found);
@@ -265,6 +265,8 @@ fn fetch(core: &Core, wanted: &Wanted, folder: &Path, progress: impl FnMut(u64, 
 
 fn safe(name: &str) -> String {
     let name: String = name.chars().map(|letter| if letter < ' ' || "/\\:*?\"<>|".contains(letter) { '_' } else { letter }).take(100).collect();
+    // Folders count in bytes, and there are up to four in a letter
+    let name = &name[..name.floor_char_boundary(200)];
     // A name that begins with a dot is hidden
     let name = name.trim().trim_start_matches('.').to_string();
     if name.is_empty() { "Untitled".into() } else { name }
@@ -333,5 +335,6 @@ mod tests {
     #[test]
     fn names_are_safe_in_every_folder() {
         assert_eq!([safe("AC/DC: Live"), safe("..hidden"), safe(" ")], ["AC_DC_ Live", "hidden", "Untitled"]);
+        assert_eq!(safe(&"大".repeat(120)), "大".repeat(66));
     }
 }

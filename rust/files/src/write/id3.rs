@@ -11,6 +11,8 @@ struct Frame {
 
 pub struct Tag {
     version: u8,
+    /// Version 4 says once more in its beginning that there are zeros in its frames
+    stuffed: bool,
     frames: Vec<Frame>,
 }
 
@@ -27,7 +29,8 @@ fn without_stuffing(bytes: &[u8]) -> Vec<u8> {
     bytes.iter().copied().filter(|byte| { let keep = !(last == 0xff && *byte == 0); last = *byte; keep }).collect()
 }
 
-fn frames(mut rest: &[u8], version: u8, size: fn(&[u8]) -> usize) -> Option<Vec<Frame>> {
+/// Also gives whether only zeros come after them
+fn frames(mut rest: &[u8], version: u8, size: fn(&[u8]) -> usize) -> Option<(Vec<Frame>, bool)> {
     let (id, head) = if version == 2 { (3, 6) } else { (4, 10) };
     let mut all = Vec::new();
     while rest.len() > head && rest[0] != 0 {
@@ -39,12 +42,12 @@ fn frames(mut rest: &[u8], version: u8, size: fn(&[u8]) -> usize) -> Option<Vec<
         all.push(Frame { id: rest[..id].into(), flags, body: rest.get(head..end)?.into() });
         rest = &rest[end..];
     }
-    Some(all)
+    Some((all, rest.iter().all(|byte| *byte == 0)))
 }
 
 impl Tag {
     pub fn new() -> Tag {
-        Tag { version: 4, frames: Vec::new() }
+        Tag { version: 4, stuffed: false, frames: Vec::new() }
     }
 
     /// `bytes` begin with "ID3"
@@ -64,8 +67,14 @@ impl Tag {
         };
         let rest = body.get(skip..).ok_or(wrong("its tag is damaged"))?;
         // Some programs write version 4 with the sizes of version 3
-        let found = if version == 4 { frames(rest, 4, safe).or_else(|| frames(rest, 4, plain)) } else { frames(rest, version, plain) };
-        Ok(Tag { version, frames: found.ok_or(wrong("its tag is damaged"))? })
+        let sizes: &[fn(&[u8]) -> usize] = if version == 4 { &[safe, plain] } else { &[plain] };
+        let mut found: Vec<_> = sizes.iter().filter_map(|size| frames(rest, version, *size)).collect();
+        // Read with the wrong sizes, it stops in the middle of a frame
+        let right = found.iter().position(|(_, to_the_end)| *to_the_end).unwrap_or(0);
+        if found.is_empty() {
+            return Err(wrong("its tag is damaged"));
+        }
+        Ok(Tag { version, stuffed: version == 4 && flags & 0x80 != 0, frames: found.swap_remove(right).0 })
     }
 
     fn text(&self, id: &[u8]) -> Option<String> {
@@ -134,7 +143,7 @@ impl Tag {
         if body.len() >= 1 << 28 {
             return Err(wrong("its tag would be too large"));
         }
-        let mut all = vec![b'I', b'D', b'3', self.version, 0, 0];
+        let mut all = vec![b'I', b'D', b'3', self.version, 0, if self.stuffed { 0x80 } else { 0 }];
         all.extend(four(body.len()));
         all.extend(body);
         Ok(all)

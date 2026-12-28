@@ -115,3 +115,39 @@ fn a_damaged_file_is_refused() {
     }
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// A tag of version 4 with a title, a picture and a comment, whose sizes and beginning are up to the test
+fn tag(size: fn(usize) -> [u8; 4], flags: u8, picture: &[u8]) -> Vec<u8> {
+    let mut frames = Vec::new();
+    for (id, body) in [(b"TIT2", &b"\0Old"[..]), (b"APIC", picture), (b"COMM", &b"\0eng\0Kept"[..])] {
+        frames.extend(id);
+        frames.extend(size(body.len()));
+        frames.extend([0, 0]);
+        frames.extend(body);
+    }
+    frames.extend([0; 50]);
+    let mut all = b"ID3\x04\0".to_vec();
+    all.push(flags);
+    all.extend(safe_size(frames.len()));
+    all.extend(frames);
+    all
+}
+fn safe_size(size: usize) -> [u8; 4] {
+    [0, (size >> 14) as u8 & 127, (size >> 7) as u8 & 127, size as u8 & 127]
+}
+
+#[test]
+fn tags_of_other_programs_keep_their_picture_and_what_comes_after_it() {
+    // Zeros where the wrong size ends look like the room after the last frame
+    let picture: Vec<u8> = b"\0image/png\0\x03\0".iter().copied().chain([0; 400]).collect();
+    let changes = vec![(Field::Title, "New".to_string())];
+    for (size, flags) in [((|size| (size as u32).to_be_bytes()) as fn(usize) -> [u8; 4], 0), (safe_size, 0), (safe_size, 0x80)] {
+        let mut new = Vec::new();
+        id3::write(&mut std::io::Cursor::new(tag(size, flags, &picture)), &mut new, &changes).unwrap();
+        let has = |part: &[u8]| new.windows(part.len()).any(|here| here == part);
+        assert!(has(b"\0New") && !has(b"\0Old"));
+        assert!(has(&picture) && has(b"\0eng\0Kept"));
+        // The zeros inside the frames are still announced
+        assert_eq!(new[5], flags);
+    }
+}

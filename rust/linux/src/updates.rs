@@ -129,7 +129,7 @@ impl Updates {
         }
         self.set("downloading", format!("Downloading Timbre {}…", newest.version));
         // Beside the old one, so that it can take its place in one step
-        let new = Temporary(program.with_file_name(".timbre-update.AppImage"));
+        let new = Temporary::new(program.with_file_name(".timbre-update.AppImage"));
         core.fetch_file(&format!("{}/download/v{}/{}", self.releases, newest.version, newest.file), AGENT, &new.0, |come, all| {
             if let Some(all) = all.filter(|all| *all > 0) {
                 self.set("downloading", format!("Downloading update: {}%", come * 100 / all));
@@ -180,7 +180,7 @@ mod tests {
         fs::write(&new, "abc").unwrap();
         assert_eq!(sum(&new).unwrap(), "3a81oZNherrMQXNJriBBMRLm+k6JqX6iCp7u5ktV05ohkpkqJ0/BqDa6PCOj/uu9RU1EI2Q86A4qmslPpUyknw==");
         let updates = Updates::new(Some(old.clone()));
-        updates.state().ready = Some(Temporary(new.clone()));
+        updates.state().ready = Some(Temporary::new(new.clone()));
         assert_eq!(fs::read(&old).unwrap(), b"old");
         updates.install();
         assert_eq!(fs::read(&old).unwrap(), b"abc");

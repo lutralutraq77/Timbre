@@ -1,10 +1,12 @@
 //! Writes tags into the user's own files, so that an interruption can't damage them
 
 use crate::ffmpeg;
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, MutexGuard};
 use timbre_core::Song;
 use timbre_files::{write_tags, Tags, TAGGED};
 
@@ -18,10 +20,32 @@ pub fn beside(path: &Path, ending: &str) -> PathBuf {
     path.with_file_name(format!(".timbre-{id}.{ending}"))
 }
 
+/// The files that are being written now
+static UNDER_WAY: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+fn under_way() -> MutexGuard<'static, BTreeSet<PathBuf>> {
+    UNDER_WAY.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+/// A file that goes away again, unless it got another name in time
 pub struct Temporary(pub PathBuf);
+impl Temporary {
+    pub fn new(path: PathBuf) -> Temporary {
+        under_way().insert(path.clone());
+        Temporary(path)
+    }
+}
 impl Drop for Temporary {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
+        under_way().remove(&self.0);
+    }
+}
+
+/// When Timbre ends, nobody else takes these away
+pub fn clear() {
+    for path in under_way().iter() {
+        let _ = fs::remove_file(path);
     }
 }
 
@@ -56,7 +80,7 @@ pub fn save(file: &Path, tags: Tags) -> Result<(), String> {
     };
     let look = || fs::metadata(&target).and_then(|about| Ok((about.len(), about.modified()?, about.permissions())));
     let before = look().map_err(said)?;
-    let new = Temporary(beside(&target, &kind));
+    let new = Temporary::new(beside(&target, &kind));
     // Asked first, because the errors below don't say why
     File::create(&new.0).map_err(said)?;
     if kind == "webm" { webm(&target, &new.0, &tags)? } else { write_tags(&target, &new.0, &tags)? }
@@ -92,6 +116,24 @@ pub fn tag_download(song: &Song, file: &Path) {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn nothing_half_written_stays_behind() {
+        let folder = std::env::temp_dir().join(format!("timbre-temporary-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let [ended, going] = ["ended", "going"].map(|name| Temporary::new(folder.join(name)));
+        for file in [&ended, &going] {
+            fs::write(&file.0, "half").unwrap();
+        }
+        drop(ended);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        assert!(under_way().contains(&going.0));
+        // `clear` would take those of the other tests too
+        let place = going.0.clone();
+        drop(going);
+        assert!(!place.exists() && !under_way().contains(&place));
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_song_gets_its_tags_in_place() {

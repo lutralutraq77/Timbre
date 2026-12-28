@@ -64,25 +64,44 @@ pub(crate) fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
 impl Core {
     /// Adds files that the user chose, without copying them, and reads those again that are in the library.
     /// `go_on` is asked before each file with its number, and ends the work with a no.
-    pub fn add_files(&self, paths: &[PathBuf], book: bool, covers: &str, mut go_on: impl FnMut(usize) -> bool) -> Result<Added> {
+    pub fn add_files(&self, paths: &[PathBuf], book: bool, covers: &str, go_on: impl FnMut(usize) -> bool) -> Result<Added> {
+        self.add(paths, book, covers, true, go_on)
+    }
+
+    /// The same for a song whose tags Timbre itself wrote: what the file doesn't say, the user took away
+    pub fn add_written(&self, path: PathBuf, covers: &str) -> Result<Added> {
+        self.add(&[path], false, covers, false, |_| true)
+    }
+
+    fn add(&self, paths: &[PathBuf], book: bool, covers: &str, keep: bool, mut go_on: impl FnMut(usize) -> bool) -> Result<Added> {
         let mut added = Added::default();
+        let mut gone = HashSet::new();
         let mut files = BTreeMap::new();
         for (at, path) in paths.iter().enumerate() {
             if !go_on(at) {
                 break;
             }
-            let id = match self.store.id_of(path) {
-                Some(known) => known,
+            let known = self.store.id_of(path);
+            let id = match &known {
+                Some(known) => known.clone(),
                 None => timbre_files::new_id().map_err(|why| why.to_string())?,
             };
+            let old = self.song(&id).filter(|_| keep);
             // A name that is no text can't be written into the library
-            let (Some(place), Ok(songs)) = (path.to_str(), read(path, &id, book, covers, self.song(&id).as_ref())) else {
+            let (Some(place), Ok(songs)) = (path.to_str(), read(path, &id, book, covers, old.as_ref())) else {
                 added.lost += 1;
                 continue;
             };
+            if known.is_some() {
+                // A book that has fewer chapters now, or a song that is a book now
+                gone.extend(self.store.ids_in(&id).into_iter().filter(|old| songs.iter().all(|song| song.id != *old)));
+            }
             files.insert(id, place.to_string());
             files.extend(songs.iter().map(|song| (song.id.clone(), place.to_string())));
             added.songs.extend(songs);
+        }
+        if !gone.is_empty() {
+            self.remove_songs(&gone, None);
         }
         self.merge(&added.songs, files);
         Ok(added)

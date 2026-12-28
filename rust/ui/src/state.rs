@@ -598,6 +598,9 @@ impl App {
         if web::COMPUTER {
             set(self.care.task, state.task);
             set(self.care.discord, state.discord);
+            if let Some(volume) = state.volume {
+                set(self.volume, (volume * 100.0).round() as u32);
+            }
             set(self.care.update, state.update);
         }
         set(self.jobs, state.jobs.into_iter().map(|job| (job.song.id.clone(), (job.song, job.label))).collect());

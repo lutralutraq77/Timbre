@@ -690,10 +690,18 @@ fn take_over(fields: &Fields, found: &Match) -> Fields {
     std::array::from_fn(|at| if new[at].is_empty() { fields[at].clone() } else { new[at].clone() })
 }
 
+/// The fields without what the match before gave them. What the user typed since then stays.
+fn without(fields: &Fields, given: &Option<(Fields, Fields)>) -> Fields {
+    let Some((before, after)) = given else { return fields.clone() };
+    std::array::from_fn(|at| if fields[at] == after[at] { before[at].clone() } else { fields[at].clone() })
+}
+
 #[component]
 fn EditTags(song: SongRef) -> Element {
     let mut app: App = use_context();
     let mut fields = use_signal(|| fields_of(&song));
+    // The fields before and after the last match
+    let mut given = use_signal(|| None::<(Fields, Fields)>);
     // What a match knows beside the fields
     let mut extra = use_signal(Match::default);
     let mut query = use_signal(String::new);
@@ -735,8 +743,10 @@ fn EditTags(song: SongRef) -> Element {
                     Err(why) => error.set(format!("{why} The year and track number are missing.")),
                 }
             }
-            let new = take_over(&fields.peek(), &full);
-            fields.set(new);
+            let before = without(&fields.peek(), &given.peek());
+            let new = take_over(&before, &full);
+            fields.set(new.clone());
+            given.set(Some((before, new)));
             extra.set(full);
             busy.set("");
         });
@@ -1063,6 +1073,12 @@ mod tests {
         let fields = ["Old", "Ada", "", "1999", "3"].map(String::from);
         let found = Match { title: "New".into(), album: "First".into(), track_number: 4, ..Match::default() };
         assert_eq!(take_over(&fields, &found), ["New", "Ada", "First", "1999", "4"]);
+        // Another match: nothing of the first one stays, but what was typed does
+        let mut typed = take_over(&fields, &found);
+        let given = Some((fields.clone(), typed.clone()));
+        typed[1] = "Bo".into();
+        let other = Match { title: "Other".into(), ..Match::default() };
+        assert_eq!(take_over(&without(&typed, &given), &other), ["Other", "Bo", "", "1999", "3"]);
         let song = Rc::new(Song { title: "T".into(), artist: "Unknown artist".into(), album: "Singles".into(), ..Song::default() });
         assert_eq!(fields_of(&song), ["T", "", "", "", ""]);
     }
